@@ -48,6 +48,20 @@ function Home() {
     });
   };
 
+  // Quick practice: a room with 3 bots that starts straight away.
+  const practice = () => {
+    if (needName()) return;
+    socket.emit('createRoom', { playerId, name }, (r) => {
+      if (!r.ok) return setError(r.error);
+      history.replaceState(null, '', `/r/${r.code}`);
+      const addOne = (left: number) => {
+        if (!left) return socket.emit('startGame', (s) => !s.ok && setError(s.error));
+        socket.emit('addBot', (b) => (b.ok ? addOne(left - 1) : setError(b.error)));
+      };
+      addOne(3);
+    });
+  };
+
   const join = (c = code) => {
     if (needName()) return;
     socket.emit('joinRoom', { code: c, playerId, name }, (r) => {
@@ -69,6 +83,9 @@ function Home() {
         </label>
         <button className="primary big" onClick={create}>
           Create a game
+        </button>
+        <button className="big" onClick={practice}>
+          🤖 Practice against 3 bots
         </button>
         <div className="or">or join with a code</div>
         <div className="row">
@@ -121,6 +138,9 @@ function Lobby({ room }: { room: RoomInfo }) {
     socket.emit('updateSettings', { ...s, ...patch }, (r) => setError(r.ok ? '' : r.error));
 
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
+  const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
+  const removeBot = (id: string) => socket.emit('removeBot', id, (r) => setError(r.ok ? '' : r.error));
+  const full = room.members.length >= s.maxPlayers;
   const leave = () => {
     socket.emit('leaveRoom');
     history.replaceState(null, '', '/');
@@ -148,13 +168,26 @@ function Lobby({ room }: { room: RoomInfo }) {
         </h3>
         <ul className="members">
           {room.members.map((m) => (
-            <li key={m.id}>
-              {m.name}
-              {m.id === room.hostId && <span className="badge">host</span>}
-              {m.id === playerId && <span className="badge">you</span>}
+            <li key={m.id} className="member">
+              <span>
+                {m.bot ? '🤖 ' : ''}
+                {m.name}
+                {m.id === room.hostId && <span className="badge">host</span>}
+                {m.id === playerId && <span className="badge">you</span>}
+              </span>
+              {m.bot && isHost && (
+                <button className="x" title="Remove this bot" onClick={() => removeBot(m.id)}>
+                  ✕
+                </button>
+              )}
             </li>
           ))}
         </ul>
+        {isHost && (
+          <button onClick={addBot} disabled={full} title={full ? 'Raise Max players to add more' : 'Add a computer player'}>
+            🤖 Add a bot {full && <span className="muted">(room full)</span>}
+          </button>
+        )}
       </div>
 
       <div className="card settings">

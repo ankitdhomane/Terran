@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import { actingPlayers, applyAction, autoAct, createGame } from '../shared/engine';
+import { DEFAULT_SETTINGS } from '../shared/types';
+import { botAction } from './bot';
+import { RoomManager } from './rooms';
+
+const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `b${i}`, name: `Bot ${i}`, connected: true }));
+
+describe('bots', () => {
+  for (const [players, seed] of [
+    [3, 1],
+    [4, 2],
+    [6, 3],
+    [8, 4],
+  ] as const) {
+    it(`finish a ${players}-player game on their own`, () => {
+      let s = createGame(people(players), { ...DEFAULT_SETTINGS, maxPlayers: players, extraBuildPhase: true }, seed);
+      let fallbacks = 0;
+      for (let step = 0; step < 30000 && s.phase !== 'ended'; step++) {
+        const actor = [...actingPlayers(s), ...s.players.map((p) => p.id)].find((id) => botAction(s, id));
+        const action = actor ? botAction(s, actor) : null;
+        if (actor && action) s = applyAction(s, actor, action);
+        else (s = autoAct(s)), fallbacks++;
+      }
+      expect(s.phase).toBe('ended');
+      expect(fallbacks).toBeLessThan(5);
+    });
+  }
+
+  it('can be added and removed by the host, and play when the game starts', () => {
+    vi.useFakeTimers();
+    const rooms = new RoomManager({ onRoom() {}, onGame() {} });
+    const room = rooms.create('host', 'Ankit');
+    expect(() => rooms.addBot(room, 'someone-else')).toThrow();
+    rooms.addBot(room, 'host');
+    rooms.addBot(room, 'host');
+    expect(room.members.filter((m) => m.bot)).toHaveLength(2);
+    rooms.removeBot(room, 'host', room.members[2].id);
+    expect(room.members).toHaveLength(2);
+    rooms.start(room, 'host');
+    // Let the bots play: the game should move on without the human only when the human is not needed.
+    vi.advanceTimersByTime(60_000);
+    expect(room.game!.log.length).toBeGreaterThan(1);
+    rooms.remove(room);
+    vi.useRealTimers();
+  });
+});

@@ -116,6 +116,20 @@ io.on('connection', (socket) => {
     }, ack),
   );
 
+  socket.on('addBot', (ack) =>
+    attempt(() => {
+      const [room, id] = seatedRoom();
+      rooms.addBot(room, id);
+    }, ack),
+  );
+
+  socket.on('removeBot', (botId, ack) =>
+    attempt(() => {
+      const [room, id] = seatedRoom();
+      rooms.removeBot(room, id, String(botId));
+    }, ack),
+  );
+
   socket.on('newGame', (ack) =>
     attempt(() => {
       const [room, id] = seatedRoom();
