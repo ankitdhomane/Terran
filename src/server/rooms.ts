@@ -6,6 +6,8 @@ import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, type Action, type GameSettings, type GameState } from '../shared/types';
 
 const DISCONNECTED_GRACE_MS = 30_000;
+/** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
+export const AUTO_ROLL_MS = 5_000;
 /** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
 export const LOBBY_GRACE_MS = 30_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -294,8 +296,10 @@ export class RoomManager {
     const limit = room.settings.turnTimerSeconds * 1000;
     let deadline: number | null = limit ? g.phaseStartedAt + limit : null;
     if (offline) deadline = Math.min(deadline ?? Infinity, Date.now() + DISCONNECTED_GRACE_MS);
+    const autoRoll = g.phase === 'roll';
+    if (autoRoll) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + AUTO_ROLL_MS);
     if (deadline === null) return;
-    room.deadline = limit ? deadline : null;
+    room.deadline = limit || autoRoll ? deadline : null;
     room.timer = setTimeout(() => this.timeout(room), Math.max(0, deadline - Date.now()));
   }
 
