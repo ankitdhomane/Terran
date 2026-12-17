@@ -25,8 +25,10 @@ export interface RoomEvents {
   onGame(room: Room): void;
 }
 
-export function clampSettings(input: Partial<GameSettings>): GameSettings {
-  const s = { ...DEFAULT_SETTINGS, ...input };
+/** Turns untrusted settings from a client into valid ones, falling back to defaults. */
+export function clampSettings(input: unknown): GameSettings {
+  const given = typeof input === 'object' && input !== null ? (input as Partial<GameSettings>) : {};
+  const s = { ...DEFAULT_SETTINGS, ...given };
   const clamp = (v: number, lo: number, hi: number, d: number) =>
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   return {
@@ -122,7 +124,7 @@ export class RoomManager {
     this.events.onRoom(room);
   }
 
-  updateSettings(room: Room, playerId: string, settings: GameSettings) {
+  updateSettings(room: Room, playerId: string, settings: unknown) {
     if (playerId !== room.hostId) throw new GameError('Only the host can change settings');
     if (room.game) throw new GameError('The game has started');
     const next = clampSettings(settings);
@@ -276,8 +278,8 @@ export class RoomManager {
   }
 }
 
-function cleanName(name: string) {
-  return (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
+function cleanName(name: unknown) {
+  return (typeof name === 'string' ? name : '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
 }
 
 function uniqueName(room: Room, name: string) {
