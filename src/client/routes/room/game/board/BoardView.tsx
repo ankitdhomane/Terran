@@ -38,13 +38,6 @@ export function BoardView(props: {
   const hexAt = (t: (typeof board.tiles)[number], k: number) =>
     t.vertices.map((v) => `${(t.x + (board.vertices[v].x - t.x) * k) * S},${(t.y + (board.vertices[v].y - t.y) * k) * S}`).join(' ');
 
-  // Points along part of a tile's outline, pulled slightly inside it. Tile corners run clockwise from the top.
-  const bevel = (t: (typeof board.tiles)[number], corners: number[]) =>
-    corners.map((i) => {
-      const v = board.vertices[t.vertices[i]];
-      return `${(t.x + (v.x - t.x) * 0.9) * S},${(t.y + (v.y - t.y) * 0.9) * S}`;
-    }).join(' ');
-
   const hv = new Set(highlights.vertices ?? []);
   const he = new Set(highlights.edges ?? []);
   const ht = new Set(highlights.tiles ?? []);
@@ -71,9 +64,6 @@ export function BoardView(props: {
 
       {/* coastline: shallow water, then beach */}
       <g className="coast">
-        {board.tiles.map((t) => (
-          <polygon key={`w${t.id}`} points={hexAt(t, 1.42)} fill="#3fb4dc" stroke="#3fb4dc" strokeWidth={14} strokeLinejoin="round" opacity={0.7} />
-        ))}
         <g filter="url(#island-shadow)">
           {board.tiles.map((t) => (
             <polygon key={`s${t.id}`} points={hexAt(t, 1.16)} fill="#f3e6c8" stroke="#f3e6c8" strokeWidth={10} strokeLinejoin="round" />
@@ -115,9 +105,6 @@ export function BoardView(props: {
         return (
           <g key={t.id} data-tile={t.id} className={clickable ? 'tile clickable' : 'tile'} onClick={clickable ? () => props.onTile?.(t.id) : undefined}>
             <polygon points={pts} fill={`url(#g-${t.terrain})`} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={3} strokeLinejoin="round" filter="url(#tile-shadow)" />
-            {/* bevel: light along the top edges, shade along the bottom */}
-            <polyline points={bevel(t, [3, 4, 5, 0])} fill="none" stroke="#ffffff" strokeOpacity={0.4} strokeWidth={3} strokeLinejoin="round" />
-            <polyline points={bevel(t, [0, 1, 2, 3])} fill="none" stroke="#000000" strokeOpacity={0.13} strokeWidth={3} strokeLinejoin="round" />
             <g transform={`translate(${cx},${cy - (t.number !== null ? 26 : 4)}) scale(${t.number !== null ? 1 : 1.35})`} className="art">
               <TerrainArt terrain={t.terrain} />
             </g>

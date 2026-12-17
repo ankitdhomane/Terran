@@ -150,7 +150,7 @@ button.danger { background: #c8372d; border-color: #8f2018; color: #fff; font-we
 .tag.off { background: #f8d4cf; color: #9c2018; }
 .tag.act { background: #2f8a43; color: #fff; }
 .stats { display: flex; gap: 6px; font-size: .85rem; font-weight: 700; color: #334155; flex-wrap: wrap; }
-.stat { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border-radius: 8px; padding: 2px 7px; }
+.stat { display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 2px 4px; }
 .stat.award { background: #fbbf24; color: var(--ink); box-shadow: 0 0 0 1px #d97706 inset; }
 .mini-card { width: 11px; height: 15px; border-radius: 2.5px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #0003; display: inline-block; }
 .mini-card.res { background: linear-gradient(135deg, #2f8a43 0 33%, #cf6a3c 33% 66%, #e9bd3f 66%); }
@@ -281,8 +281,8 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .token.hot { fill: #dc2626; }
 .pip { fill: var(--ink); pointer-events: none; }
 .pip.hot { fill: #dc2626; }
-.pier { stroke: #8a5a2b; stroke-width: 5; stroke-linecap: round; }
-.harbor-rate { font-family: var(--display); font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
+.pier { stroke: #c9b48a; stroke-width: 3.5; stroke-linecap: round; }
+.harbor-rate { font-family: var(--display); font-size: 10px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
 .harbor-any { font-family: var(--display); font-size: 18px; font-weight: 700; text-anchor: middle; fill: var(--sea); }
 .spot { cursor: pointer; }
 .bubble { fill: rgba(253, 186, 116, .55); stroke: rgba(234, 88, 12, .95); stroke-width: 2; animation: bubble 1.1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }

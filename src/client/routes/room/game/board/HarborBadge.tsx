@@ -5,15 +5,15 @@ import { RES_ART } from '@client/art/artwork';
 export function HarborBadge({ resource }: { resource: Resource | null }) {
   return (
     <g>
-      <rect x={-19} y={-21} width={38} height={42} rx={9} fill="#ffffff" stroke="#cbd5e1" strokeWidth={1} />
+      <rect x={-16} y={-18} width={32} height={36} rx={8} fill="#ffffff" />
       {resource ? (
-        <g transform="translate(0,-6) scale(0.5)" dangerouslySetInnerHTML={{ __html: RES_ART[resource] }} />
+        <g transform="translate(0,-5) scale(0.42)" dangerouslySetInnerHTML={{ __html: RES_ART[resource] }} />
       ) : (
         <text y={0} className="harbor-any">
           ?
         </text>
       )}
-      <text y={16} className="harbor-rate">
+      <text y={14} className="harbor-rate">
         {resource ? '2:1' : '3:1'}
       </text>
     </g>
