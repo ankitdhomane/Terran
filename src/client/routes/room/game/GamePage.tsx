@@ -119,8 +119,8 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
         <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
-        <MeCard v={v} me={me} />
       </footer>
+      <MeCard v={v} me={me} acting={acting} members={room.members} />
 
       <Effects view={v} />
       {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
