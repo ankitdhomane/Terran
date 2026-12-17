@@ -5,6 +5,7 @@ import { playerId, socket } from '@client/lib/socket';
 import { MAP_OPTIONS } from './mapOptions';
 import { Stepper } from './Stepper';
 import { Toggle } from './Toggle';
+import { Icon } from '@client/components/Icon';
 
 /** Room page before the game starts: players, bots and host settings. */
 export function LobbyPage({ room }: { room: RoomInfo }) {
@@ -46,7 +47,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
           {room.members.map((m) => (
             <li key={m.id} className="member">
               <span>
-                {m.bot ? '🤖 ' : ''}
+                {m.bot && <Icon name="bot" small />}
                 {m.name}
                 {m.id === room.hostId && <span className="badge">host</span>}
                 {m.id === playerId && <span className="badge">you</span>}
@@ -62,7 +63,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         </ul>
         {isHost && (
           <button onClick={addBot} disabled={full} title={full ? 'Raise Max players to add more' : 'Add a computer player'}>
-            🤖 Add a bot {full && <span className="muted">(room full)</span>}
+            <Icon name="bot" small /> Add a bot {full && <span className="muted">(room full)</span>}
           </button>
         )}
       </div>

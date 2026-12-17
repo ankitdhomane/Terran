@@ -1,6 +1,7 @@
 import type { GameView } from '@shared/engine';
 import type { FortuneType, Player } from '@shared/types';
 import { FORTUNE_INFO } from '@client/lib/resources';
+import { FortuneIcon } from '@client/components/ArtIcon';
 import type { Act, ModalKind } from '../types';
 
 export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act; openModal: (m: ModalKind) => void }) {
@@ -31,7 +32,9 @@ export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act
           onClick={() => play(card)}
           title={FORTUNE_INFO[card].text + (fresh ? ' (playable next turn)' : '')}
         >
-          <span className="f-icon">{FORTUNE_INFO[card].icon}</span>
+          <span className="f-icon">
+            <FortuneIcon card={card} />
+          </span>
           <small>{FORTUNE_INFO[card].name}</small>
           {fresh && <em>new</em>}
         </button>

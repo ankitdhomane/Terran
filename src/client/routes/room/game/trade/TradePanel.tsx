@@ -6,6 +6,7 @@ import { ResCard } from '@client/components/ResCard';
 import { RES_NAME } from '@client/lib/resources';
 import { asState } from '../state';
 import type { Act } from '../types';
+import { Icon } from '@client/components/Icon';
 
 export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act: Act; close: () => void }) {
   const [give, setGive] = useState(emptyCounts());
@@ -84,7 +85,7 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
           disabled={!offerOk}
           onClick={() => act({ type: 'offerTrade', give, get, to: to.length === others.length ? null : to }, () => (reset(), close()))}
         >
-          🤝 Offer to {to.length === others.length ? 'everyone' : `${to.length} player${to.length === 1 ? '' : 's'}`}
+          <Icon name="handshake" small /> Offer to {to.length === others.length ? 'everyone' : `${to.length} player${to.length === 1 ? '' : 's'}`}
         </button>
         <button
           className="bank-btn grow"
@@ -92,7 +93,7 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
           title="Give the bank its rate of one resource for 1 of another"
           onClick={() => act({ type: 'bankTrade', give: giveKinds[0], get: getKinds[0] }, reset)}
         >
-          🏦 Trade with bank{giveKinds.length === 1 ? ` (${rate[giveKinds[0]]}:1)` : ''}
+          <Icon name="bank" small /> Trade with bank{giveKinds.length === 1 ? ` (${rate[giveKinds[0]]}:1)` : ''}
         </button>
       </div>
     </div>

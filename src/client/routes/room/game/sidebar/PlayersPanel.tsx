@@ -2,6 +2,7 @@ import type { GameView } from '@shared/engine';
 import type { RoomInfo } from '@shared/protocol';
 import type { Player } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
+import { Icon } from '@client/components/Icon';
 
 type Members = RoomInfo['members'];
 
@@ -39,10 +40,10 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
             {v.fortuneCounts[p.id]}
           </span>
           <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Strongest Guard (+2 points)' : 'Guards played'}>
-            🛡️ {p.guardsPlayed}
+            <Icon name="shield" small /> {p.guardsPlayed}
           </span>
           <span className={`stat ${v.grandRoute === p.id ? 'award' : ''}`} title={v.grandRoute === p.id ? 'Grand Route (+2 points)' : 'Longest road'}>
-            🛤️ {p.longestRoad}
+            <Icon name="route" small /> {p.longestRoad}
           </span>
         </div>
       </div>
