@@ -14,6 +14,7 @@ export function PlayersPanel({ v, acting, members, hidden }: { v: GameView; acti
         return (
           <li
             key={p.id}
+            data-player={p.id}
             className={`pcard ${isCurrent ? 'current' : ''} ${p.id === v.you ? 'me' : ''} ${online ? '' : 'away'}`}
             style={{ '--pc': p.color } as React.CSSProperties}
           >
@@ -31,7 +32,7 @@ export function PlayersPanel({ v, acting, members, hidden }: { v: GameView; acti
                 {acting.includes(p.id) && <span className="tag act">{isCurrent ? 'playing' : 'deciding'}</span>}
               </div>
               <div className="stats">
-                <span className="stat" title="Resource cards">
+                <span className="stat" title="Resource cards" data-player-cards={p.id}>
                   <span className="mini-card res" />
                   {v.handCounts[p.id]}
                 </span>

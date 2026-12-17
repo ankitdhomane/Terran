@@ -5,7 +5,7 @@ export function Hand({ me }: { me: Player }) {
   return (
     <div className="hand">
       {RESOURCES.map((r) => (
-        <ResCard key={r} r={r} count={me.hand[r]} dim={!me.hand[r]} />
+        <ResCard key={r} r={r} count={me.hand[r]} dim={!me.hand[r]} slot={r} />
       ))}
     </div>
   );
