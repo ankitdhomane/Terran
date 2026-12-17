@@ -64,3 +64,44 @@ export function ResourceChoice(p: { onPick: (r: Resource) => void; disabled?: (r
     </div>
   );
 }
+
+export const RES_COLOR: Record<Resource, string> = { timber: '#2f8a43', clay: '#cf6a3c', wool: '#8fcf5c', grain: '#e9bd3f', ore: '#8b95a3' };
+
+/** A resource drawn as a playing card, with an optional count badge. */
+export function ResCard(p: { r: Resource; count?: number; small?: boolean; dim?: boolean; onClick?: () => void; disabled?: boolean; title?: string }) {
+  const body = (
+    <>
+      <span className="rc-icon">{RES_ICON[p.r]}</span>
+      {p.count !== undefined && <b className="rc-count">{p.count}</b>}
+    </>
+  );
+  const cls = `rescard ${p.small ? 'small' : ''} ${p.dim ? 'dim' : ''}`;
+  const style = { '--rc': RES_COLOR[p.r] } as React.CSSProperties;
+  return p.onClick ? (
+    <button type="button" className={cls} style={style} onClick={p.onClick} disabled={p.disabled} title={p.title ?? RES_NAME[p.r]}>
+      {body}
+    </button>
+  ) : (
+    <span className={cls} style={style} title={p.title ?? RES_NAME[p.r]}>
+      {body}
+    </span>
+  );
+}
+
+/** Coloured round badge with a player's initial. */
+export function Avatar(p: { name: string; color: string; size?: number }) {
+  const size = p.size ?? 36;
+  return (
+    <span className="avatar" style={{ background: p.color, color: isLight(p.color) ? '#2a2418' : '#fff', width: size, height: size, fontSize: size * 0.45 }}>
+      {p.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** True for pale colours that need dark text on top. */
+export function isLight(hex: string) {
+  const m = hex.replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return false;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 186;
+}
