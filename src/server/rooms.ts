@@ -2,6 +2,7 @@
 
 import { GameError, actingPlayers, applyAction, autoAct, createGame, viewFor } from '../shared/engine';
 import type { GameUpdate, Member, PublicRoom, RoomInfo } from '../shared/protocol';
+import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, type Action, type GameSettings, type GameState } from '../shared/types';
 
 const DISCONNECTED_GRACE_MS = 30_000;
@@ -14,6 +15,7 @@ export interface Room {
   settings: GameSettings;
   game: GameState | null;
   timer: NodeJS.Timeout | null;
+  botTimer: NodeJS.Timeout | null;
   deadline: number | null;
   lastActive: number;
 }
@@ -65,6 +67,7 @@ export class RoomManager {
       settings: { ...DEFAULT_SETTINGS },
       game: null,
       timer: null,
+      botTimer: null,
       deadline: null,
       lastActive: Date.now(),
     };
@@ -92,13 +95,31 @@ export class RoomManager {
     if (!m) return;
     if (!room.game) {
       room.members = room.members.filter((x) => x.id !== playerId);
-      if (!room.members.length) return this.remove(room);
-      if (room.hostId === playerId) room.hostId = room.members[0].id;
+      const humans = room.members.filter((x) => !x.bot);
+      if (!humans.length) return this.remove(room);
+      if (room.hostId === playerId) room.hostId = humans[0].id;
     } else {
       m.connected = false;
     }
     this.events.onRoom(room);
     this.schedule(room);
+  }
+
+  addBot(room: Room, playerId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can add bots');
+    if (room.game) throw new GameError('The game has already started');
+    if (room.members.length >= room.settings.maxPlayers) throw new GameError('The room is full. Raise Max players first.');
+    const id = `bot-${Math.random().toString(36).slice(2, 10)}`;
+    room.members.push({ id, name: botName(room.members.map((m) => m.name)), connected: true, bot: true });
+    this.events.onRoom(room);
+  }
+
+  removeBot(room: Room, playerId: string, botId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can remove bots');
+    if (room.game) throw new GameError('The game has already started');
+    if (!room.members.find((m) => m.id === botId)?.bot) throw new GameError('That is not a bot');
+    room.members = room.members.filter((m) => m.id !== botId);
+    this.events.onRoom(room);
   }
 
   updateSettings(room: Room, playerId: string, settings: GameSettings) {
@@ -166,6 +187,45 @@ export class RoomManager {
   private changed(room: Room) {
     this.schedule(room);
     this.events.onGame(room);
+    this.scheduleBots(room);
+  }
+
+  /** Lets bots take their next step after a short, human-feeling pause. */
+  private scheduleBots(room: Room, delay = 900) {
+    if (room.botTimer) clearTimeout(room.botTimer);
+    room.botTimer = null;
+    const g = room.game;
+    if (!g || g.phase === 'ended' || !room.members.some((m) => m.bot)) return;
+    room.botTimer = setTimeout(() => this.runBots(room), delay);
+  }
+
+  private runBots(room: Room) {
+    room.botTimer = null;
+    const g = room.game;
+    if (!g || g.phase === 'ended' || !this.rooms.has(room.code)) return;
+    for (const m of room.members) {
+      if (!m.bot) continue;
+      const action = botAction(g, m.id);
+      if (!action) continue;
+      try {
+        room.game = applyAction(g, m.id, action);
+      } catch (e) {
+        console.error('bot action failed', m.name, action.type, e instanceof Error ? e.message : e);
+        continue;
+      }
+      room.lastActive = Date.now();
+      return this.changed(room);
+    }
+    // Safety net: if only bots are holding up the game and none could act, let the timer logic act for them.
+    const acting = actingPlayers(g);
+    if (acting.length && acting.every((id) => room.members.find((m) => m.id === id)?.bot)) {
+      try {
+        room.game = autoAct(g);
+        this.changed(room);
+      } catch (e) {
+        console.error('bot fallback failed', e);
+      }
+    }
   }
 
   private clearTimer(room: Room) {
@@ -202,6 +262,7 @@ export class RoomManager {
 
   remove(room: Room) {
     this.clearTimer(room);
+    if (room.botTimer) clearTimeout(room.botTimer);
     this.rooms.delete(room.code);
   }
 
@@ -209,7 +270,7 @@ export class RoomManager {
   sweep(maxIdleMs = 6 * 3600_000) {
     const now = Date.now();
     for (const room of this.rooms.values()) {
-      const anyone = room.members.some((m) => m.connected);
+      const anyone = room.members.some((m) => m.connected && !m.bot);
       if (now - room.lastActive > maxIdleMs || (!anyone && now - room.lastActive > 3600_000)) this.remove(room);
     }
   }

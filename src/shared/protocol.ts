@@ -7,6 +7,7 @@ export interface Member {
   id: string;
   name: string;
   connected: boolean;
+  bot?: boolean;
 }
 
 export interface RoomInfo {
@@ -39,6 +40,8 @@ export interface ClientToServer {
   listRooms: (ack: (rooms: PublicRoom[]) => void) => void;
   updateSettings: (settings: GameSettings, ack: Ack) => void;
   startGame: (ack: Ack) => void;
+  addBot: (ack: Ack) => void;
+  removeBot: (botId: string, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
 }
