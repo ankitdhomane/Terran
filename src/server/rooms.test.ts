@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LOBBY_GRACE_MS, RoomManager } from './rooms';
+import { AUTO_ROLL_MS, LOBBY_GRACE_MS, RoomManager } from './rooms';
 
 const manager = () => new RoomManager({ onRoom: () => {}, onGame: () => {} });
 
@@ -60,6 +60,32 @@ describe('lobby seats across reloads', () => {
     rooms.leave(room, 'p2');
     vi.advanceTimersByTime(LOBBY_GRACE_MS + 1);
     expect(room.members).toMatchObject([{ id: 'p1' }, { id: 'p2', connected: false }]);
+    rooms.remove(room);
+  });
+});
+
+describe('auto roll', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('rolls the dice for a player who has not rolled within 5 seconds', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 0 });
+    rooms.start(room, 'p1');
+    // Finish setup quickly by letting the server place pieces.
+    for (let i = 0; i < 20 && room.game!.phase === 'setup'; i++) {
+      room.game!.phaseStartedAt = Date.now();
+      (rooms as any).timeout(room);
+    }
+    expect(room.game!.phase).toBe('roll');
+    expect(room.deadline).toBe(room.game!.phaseStartedAt + AUTO_ROLL_MS);
+    vi.advanceTimersByTime(AUTO_ROLL_MS - 100);
+    expect(room.game!.phase).toBe('roll');
+    vi.advanceTimersByTime(200);
+    expect(room.game!.phase).not.toBe('roll');
+    expect(room.game!.dice).not.toBeNull();
     rooms.remove(room);
   });
 });
