@@ -28,8 +28,15 @@ export function ActionBar(p: {
   const s = asState(v);
   const toggle = (m: Mode) => setMode(mode === m ? null : m);
   const off = !myBuildWindow || v.phase === 'ended';
-  const btn = (key: string, label: string, icon: keyof typeof ICONS, disabled: boolean, onClick: () => void, opts: { on?: boolean; left?: number; cost?: Partial<ResourceCounts> } = {}) => (
-    <button key={key} className={`build ${opts.on ? 'on' : ''}`} disabled={disabled} onClick={onClick} title={label}>
+  const btn = (key: string, label: string, icon: keyof typeof ICONS, disabled: boolean, onClick: () => void, opts: { on?: boolean; left?: number; cost?: Partial<ResourceCounts>; piece?: boolean } = {}) => (
+    <button
+      key={key}
+      className={`build ${key} ${opts.on ? 'on' : ''} ${opts.piece ? 'piece' : ''}`}
+      style={opts.piece ? ({ '--pc': me.color } as React.CSSProperties) : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      title={label}
+    >
       <Icon name={icon} />
       <span className="build-label">{label}</span>
       {opts.cost && <CostDots cost={opts.cost} />}
@@ -40,13 +47,14 @@ export function ActionBar(p: {
     <div className="actions">
       {btn('trade', 'Trade', 'trade', !(v.phase === 'main' && myTurn), () => p.openModal(p.tradeOpen ? null : 'trade'), { on: p.tradeOpen })}
       {btn('fortune', 'Fortune', 'fortune', off || !affords(me, COSTS.fortune) || !v.fortuneDeckCount, () => act({ type: 'buyFortune' }), { cost: COSTS.fortune, left: v.fortuneDeckCount })}
-      {btn('road', 'Road', 'road', off || !affords(me, COSTS.road) || !legalRoadSpots(s, me.id).length, () => toggle('road'), { on: mode === 'road', left: me.roadsLeft, cost: COSTS.road })}
+      {btn('road', 'Road', 'road', off || !affords(me, COSTS.road) || !legalRoadSpots(s, me.id).length, () => toggle('road'), { on: mode === 'road', left: me.roadsLeft, cost: COSTS.road, piece: true })}
       {btn('village', 'Village', 'village', off || !affords(me, COSTS.village) || !legalVillageSpots(s, me.id).length, () => toggle('village'), {
         on: mode === 'village',
         left: me.villagesLeft,
         cost: COSTS.village,
+        piece: true,
       })}
-      {btn('town', 'Town', 'town', off || !affords(me, COSTS.town) || !legalTownSpots(s, me.id).length, () => toggle('town'), { on: mode === 'town', left: me.townsLeft, cost: COSTS.town })}
+      {btn('town', 'Town', 'town', off || !affords(me, COSTS.town) || !legalTownSpots(s, me.id).length, () => toggle('town'), { on: mode === 'town', left: me.townsLeft, cost: COSTS.town, piece: true })}
     </div>
   );
 }
