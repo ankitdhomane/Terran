@@ -7,6 +7,7 @@ import { BoardView } from './board/BoardView';
 import { ActionBar } from './dock/ActionBar';
 import { Fortunes } from './dock/Fortunes';
 import { Hand } from './dock/Hand';
+import { MeCard } from './dock/MeCard';
 import { Countdown } from './hud/Countdown';
 import { Dice } from './hud/Dice';
 import { Rail } from './hud/Rail';
@@ -118,6 +119,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
         <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
+        <MeCard v={v} me={me} />
       </footer>
 
       <Effects view={v} />
