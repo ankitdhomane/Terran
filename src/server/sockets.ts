@@ -66,14 +66,15 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
 
     const sit = (room: Room, playerId: string) => {
       const old = seats.get(socket.id);
-      if (old && old.room !== room.code) leave();
+      if (old && old.room !== room.code) leave(true);
       seats.set(socket.id, { room: room.code, playerId });
       socket.join(room.code);
       socket.emit('room', rooms.info(room));
       socket.emit('game', rooms.update(room, playerId));
     };
 
-    const leave = () => {
+    /** Unseats this socket. `chosen` is true when the player pressed Leave, false when the connection dropped. */
+    const leave = (chosen = false) => {
       const seat = seats.get(socket.id);
       if (!seat) return;
       seats.delete(socket.id);
@@ -81,13 +82,16 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       const room = rooms.get(seat.room);
       // Only mark the player gone if they have no other open tab in the room.
       const stillHere = [...seats.values()].some((s) => s.room === seat.room && s.playerId === seat.playerId);
-      if (room && !stillHere) rooms.disconnect(room, seat.playerId);
+      if (room && !stillHere) {
+        if (chosen) rooms.leave(room, seat.playerId);
+        else rooms.disconnect(room, seat.playerId);
+      }
     };
 
     socket.on('createRoom', (payload, ack) =>
       attempt(() => {
         const playerId = field(payload, 'playerId', 'player id');
-        leave();
+        leave(true);
         const room = rooms.create(playerId, optionalField(payload, 'name'));
         sit(room, playerId);
         return { code: room.code };
@@ -106,7 +110,7 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
 
     socket.on('leaveRoom', () =>
       attempt(() => {
-        leave();
+        leave(true);
         socket.emit('room', null);
         socket.emit('game', null);
       }, undefined),
@@ -170,7 +174,7 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }, ack),
     );
 
-    socket.on('disconnect', () => attempt(leave, undefined));
+    socket.on('disconnect', () => attempt(() => leave(false), undefined));
   });
 
   return rooms;

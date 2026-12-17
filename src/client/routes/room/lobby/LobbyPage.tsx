@@ -50,6 +50,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 {m.name}
                 {m.id === room.hostId && <span className="badge">host</span>}
                 {m.id === playerId && <span className="badge">you</span>}
+                {!m.connected && <span className="badge">reconnecting…</span>}
               </span>
               {m.bot && isHost && (
                 <button className="x" title="Remove this bot" onClick={() => removeBot(m.id)}>

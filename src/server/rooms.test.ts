@@ -1,0 +1,65 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOBBY_GRACE_MS, RoomManager } from './rooms';
+
+const manager = () => new RoomManager({ onRoom: () => {}, onGame: () => {} });
+
+describe('lobby seats across reloads', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps the room when its only player reloads the page', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Ankit');
+    rooms.disconnect(room, 'p1'); // the old tab's socket closes
+    expect(rooms.get(room.code)).toBe(room);
+    expect(room.members[0].connected).toBe(false);
+
+    vi.advanceTimersByTime(LOBBY_GRACE_MS - 1000);
+    rooms.join(room, 'p1', 'Ankit'); // the reloaded tab rejoins
+    vi.advanceTimersByTime(LOBBY_GRACE_MS * 2);
+    expect(rooms.get(room.code)).toBe(room);
+    expect(room.members).toMatchObject([{ id: 'p1', connected: true }]);
+    expect(room.hostId).toBe('p1');
+  });
+
+  it('closes the room once the grace period passes with nobody back', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Ankit');
+    rooms.addBot(room, 'p1');
+    rooms.disconnect(room, 'p1');
+    vi.advanceTimersByTime(LOBBY_GRACE_MS + 1);
+    expect(rooms.get(room.code)).toBeUndefined();
+  });
+
+  it('hands the host role to a connected player when the host does not come back', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.disconnect(room, 'p1');
+    expect(room.hostId).toBe('p1'); // still theirs during the grace period
+    vi.advanceTimersByTime(LOBBY_GRACE_MS + 1);
+    expect(room.members.map((m) => m.id)).toEqual(['p2']);
+    expect(room.hostId).toBe('p2');
+  });
+
+  it('frees the seat straight away when the player presses Leave', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.leave(room, 'p2');
+    expect(room.members.map((m) => m.id)).toEqual(['p1']);
+    rooms.leave(room, 'p1');
+    expect(rooms.get(room.code)).toBeUndefined();
+  });
+
+  it('keeps a seat in a running game when the player leaves', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.start(room, 'p1');
+    rooms.leave(room, 'p2');
+    vi.advanceTimersByTime(LOBBY_GRACE_MS + 1);
+    expect(room.members).toMatchObject([{ id: 'p1' }, { id: 'p2', connected: false }]);
+    rooms.remove(room);
+  });
+});
