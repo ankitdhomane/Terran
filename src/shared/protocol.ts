@@ -44,6 +44,7 @@ export interface ClientToServer {
   removeBot: (botId: string, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
+  rematch: (sameMap: boolean, ack: Ack) => void;
 }
 
 export interface ServerToClient {

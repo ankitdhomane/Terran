@@ -44,4 +44,25 @@ describe('bots', () => {
     rooms.remove(room);
     vi.useRealTimers();
   });
+
+  it('rematches with the same board, or a new one', () => {
+    vi.useFakeTimers();
+    const rooms = new RoomManager({ onRoom() {}, onGame() {} });
+    const room = rooms.create('host', 'Ankit');
+    rooms.addBot(room, 'host');
+    rooms.addBot(room, 'host');
+    rooms.start(room, 'host');
+    expect(() => rooms.rematch(room, 'host', true)).toThrow();
+    room.game!.phase = 'ended';
+    const board = room.game!.board;
+    rooms.rematch(room, 'host', true);
+    expect(room.game!.phase).toBe('setup');
+    expect(room.game!.board).toEqual(board);
+    room.game!.phase = 'ended';
+    expect(() => rooms.rematch(room, room.members[1].id, false)).toThrow();
+    rooms.rematch(room, 'host', false);
+    expect(room.game!.players).toHaveLength(3);
+    rooms.remove(room);
+    vi.useRealTimers();
+  });
 });

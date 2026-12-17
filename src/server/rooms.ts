@@ -151,6 +151,19 @@ export class RoomManager {
     this.events.onGame(room);
   }
 
+  /** Starts the next game straight away with everyone still here, on a new board or the same one. */
+  rematch(room: Room, playerId: string, sameMap: boolean) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can start a new game');
+    const old = room.game;
+    if (old?.phase !== 'ended') throw new GameError('The current game is still running');
+    room.members = room.members.filter((m) => m.connected);
+    if (room.members.length < 2) throw new GameError('You need at least 2 players');
+    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? old.board : undefined);
+    room.lastActive = Date.now();
+    this.events.onRoom(room);
+    this.changed(room);
+  }
+
   act(room: Room, playerId: string, action: Action) {
     if (!room.game) throw new GameError('The game has not started');
     room.game = applyAction(room.game, playerId, action);
