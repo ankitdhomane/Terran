@@ -248,9 +248,9 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 
 /* board svg */
 .art { pointer-events: none; }
-.token { font-size: 17px; font-weight: 900; text-anchor: middle; fill: #2a2418; pointer-events: none; }
+.token { font-size: 27px; font-weight: 900; text-anchor: middle; fill: #1d4a28; pointer-events: none; letter-spacing: -1px; paint-order: stroke; stroke: #fffdf5; stroke-width: 1px; }
 .token.hot { fill: #c0281c; }
-.pip { fill: #2a2418; pointer-events: none; }
+.pip { fill: #1d4a28; pointer-events: none; }
 .pip.hot { fill: #c0281c; }
 .pier { stroke: #8a5a2b; stroke-width: 5; stroke-linecap: round; }
 .harbor-rate { font-size: 9.5px; font-weight: 900; text-anchor: middle; fill: #1d3f63; }
