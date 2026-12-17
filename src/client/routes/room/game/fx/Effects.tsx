@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameView } from '@shared/engine';
 import type { Resource } from '@shared/types';
-import { RES_COLOR, RES_ICON } from '@client/lib/resources';
+import { RES_COLOR } from '@client/lib/resources';
+import { resIconMarkup } from '@client/components/ResIcon';
 import { play } from '@client/lib/sound';
 import { diffViews, type FxEvent } from './events';
 
@@ -31,7 +32,7 @@ function cardTarget(view: GameView, player: string, r: Resource) {
 function fly(layer: HTMLElement, r: Resource, from: { x: number; y: number }, to: { x: number; y: number }, delay: number) {
   const card = document.createElement('span');
   card.className = 'fx-card';
-  card.textContent = RES_ICON[r];
+  card.innerHTML = resIconMarkup(r);
   card.style.setProperty('--rc', RES_COLOR[r]);
   card.style.left = `${from.x}px`;
   card.style.top = `${from.y}px`;
