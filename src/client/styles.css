@@ -79,7 +79,8 @@ button.danger { background: #c8372d; border-color: #8f2018; color: #fff; font-we
 .icon { width: 24px; height: 24px; flex: none; }
 .icon.sm { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
 input[type="checkbox"] { accent-color: var(--accent); }
-.rc-icon .fortune-svg { width: 85%; height: 85%; }
+.rc-icon .fortune-svg { width: 70%; height: 70%; }
+.fortune-back .rc-icon { background: transparent; box-shadow: none; }
 .avatar { outline: 1px solid #0003; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 800; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); flex: none; text-shadow: 0 1px 1px rgba(0,0,0,.4); }
 
 /* left rail */
@@ -174,7 +175,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .rescard.small { width: 32px; height: 44px; border-width: 2px; border-radius: 6px; }
 .rescard.small .rc-icon { width: 86%; }
 .rescard.small .rc-count { min-width: 20px; height: 20px; font-size: .7rem; top: -7px; right: -7px; }
-.rescard.fortune-back { --rc: #5b3fb0; color: #ffe38a; }
+.rescard.fortune-back { --rc: #ede9fe; color: #5b21b6; }
 
 /* bottom dock */
 .dock { grid-area: dock; background: linear-gradient(#ffffff, var(--surface)); border-top: 1px solid var(--line-strong); box-shadow: 0 -6px 18px rgba(6,44,59,.18); padding: 12px 12px 10px; display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; }
@@ -186,12 +187,13 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .fortunes .fortune { flex-shrink: 1; min-width: 40px; }
 .fortunes { min-width: 0; }
 .fortunes { display: flex; gap: 8px; padding-left: 14px; border-left: 2px solid var(--line); }
-.fortune { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 74px; padding: 2px; border-radius: 9px; border: 3px solid #fff; background: linear-gradient(160deg, #8b5cf6, #5b21b6); color: #fff; box-shadow: 0 4px 10px rgba(15,23,42,.25), 0 1px 2px rgba(15,23,42,.2); }
+.fortune { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 74px; padding: 2px; border-radius: 9px; border: 3px solid #fff; background: #fff; color: #5b21b6; border-color: #e2e8f0; border-width: 1px; box-shadow: var(--shadow-sm); }
 .fortune small { font-size: .62rem; font-weight: 700; line-height: 1.1; text-align: center; }
-.fortune .f-icon { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.92); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 -2px 0 rgba(15,23,42,.1); }
-.fortune-svg { width: 32px; height: 32px; overflow: visible; }
+.fortune .f-icon { display: flex; }
+.fortune-svg { width: 28px; height: 28px; }
+.fortune small { color: var(--ink); }
 .fortune:disabled { opacity: .75; }
-.fortune:hover:not(:disabled) { transform: translateY(-3px); border-color: #fdba74; }
+.fortune:hover:not(:disabled) { transform: translateY(-3px); border-color: #a78bfa; }
 .fortune em { position: absolute; top: -8px; right: -6px; background: #16a34a; color: #fff; font-style: normal; font-size: .6rem; font-weight: 800; border-radius: 6px; padding: 1px 5px; border: 1.5px solid #fff; }
 .actions { display: flex; gap: 8px; flex: none; }
 .build { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 70px; height: 74px; padding: 4px; border-radius: 14px; background: linear-gradient(#ffffff, #eef2f7); border: 1px solid var(--line-strong); color: var(--ink); box-shadow: 0 3px 0 var(--line-strong), 0 6px 14px rgba(15,23,42,.12); }
