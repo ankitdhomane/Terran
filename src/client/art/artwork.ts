@@ -1,4 +1,4 @@
-import type { Resource, TerrainType } from '@shared/types';
+import type { FortuneType, Resource, TerrainType } from '@shared/types';
 
 /*
  * Terran's illustrated artwork (the "Daylight" look). Every piece is plain, static SVG markup centred on (0,0)
@@ -33,3 +33,16 @@ export const TERRAIN_ART: Record<TerrainType, string> = {
   wasteland:
     "<path d=\"M-32,12 Q-14,-4 4,12 Z\" fill=\"#CDB98E\"/><path d=\"M-32,12 Q-14,-4 -10,4 Q-20,6 -32,12 Z\" fill=\"#E4D3AC\"/><path d=\"M-2,12 Q16,-2 32,12 Z\" fill=\"#C2AD80\"/><g transform=\"translate(6,-4)\"><rect x=\"-3.4\" y=\"-14\" width=\"6.8\" height=\"26\" rx=\"3.4\" fill=\"#3E8E52\"/><rect x=\"-1\" y=\"-12\" width=\"1.6\" height=\"22\" rx=\".8\" fill=\"#5DB06F\"/><path d=\"M-3.4,2 h-5 a2.6,2.6 0 0 1 -2.6,-2.6 v-7 a2.6,2.6 0 0 1 5.2,0 v4.4 h2.4 z\" fill=\"#3E8E52\"/><path d=\"M3.4,-3 h5 a2.6,2.6 0 0 0 2.6,-2.6 v-5 a2.6,2.6 0 0 0 -5.2,0 v2.4 h-2.4 z\" fill=\"#3E8E52\"/></g>",
 };
+
+/** Fortune cards are kept minimal: one line glyph each, drawn in the text colour (24x24). */
+export const FORTUNE_ART: Record<FortuneType, string> = {
+  guard: "<path d=\"M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z\"/>",
+  victoryPoint: "<path d=\"M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z\"/>",
+  roadBuilder: "<path d=\"M9 3L5 21M15 3l4 18M12 5v2.5M12 11v2.5M12 17v2.5\"/>",
+  windfall: "<path d=\"M4 9h16v4H4zM5.5 13h13v8h-13zM12 9v12M12 9c-1.5-3-5-4-5-1.5S10 9 12 9c2 0 5 0 5-1.5S13.5 6 12 9z\"/>",
+  monopoly: "<ellipse cx=\"9\" cy=\"7\" rx=\"5\" ry=\"2\"/><path d=\"M4 7v4c0 1.1 2.2 2 5 2s5-.9 5-2V7M4 11v4c0 1.1 2.2 2 5 2 .7 0 1.4-.1 2-.2\"/><ellipse cx=\"16\" cy=\"14\" rx=\"5\" ry=\"2\"/><path d=\"M11 14v4c0 1.1 2.2 2 5 2s5-.9 5-2v-4\"/>",
+};
+
+/** Terran's mark: a small hex island with forest, fields and sea. */
+export const LOGO_MARK =
+  "<path d=\"M0,-22 L19,-11 V11 L0,22 L-19,11 V-11 Z\" fill=\"#F3E6C8\" stroke=\"#FFFFFF\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M0,-17 L14.7,-8.5 V0 L0,0 Z\" fill=\"#1F9D55\"/><path d=\"M14.7,0 V8.5 L0,17 L0,0 Z\" fill=\"#F2B731\"/><path d=\"M0,17 L-14.7,8.5 V0 L0,0 Z\" fill=\"#E2683C\"/><path d=\"M-14.7,0 V-8.5 L0,-17 L0,0 Z\" fill=\"#7A8699\"/><circle r=\"5.5\" fill=\"#FFFFFF\"/><circle r=\"3\" fill=\"#F97316\"/>";

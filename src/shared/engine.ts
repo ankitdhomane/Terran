@@ -317,7 +317,7 @@ function updateStrongestGuard(s: GameState, p: Player, now: number) {
   const holder = s.strongestGuard ? playerById(s, s.strongestGuard)! : null;
   if (!holder || p.guardsPlayed > holder.guardsPlayed) {
     s.strongestGuard = p.id;
-    log(s, now, `${p.name} takes Strongest Guard.`);
+    log(s, now, `${p.name} takes Most Robbers.`);
   }
 }
 
@@ -573,7 +573,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       requireTurn();
       playFortune('guard');
       me.guardsPlayed++;
-      log(s, now, `${me.name} plays a Guard.`, me.id);
+      log(s, now, `${me.name} plays a Robber card.`, me.id);
       updateStrongestGuard(s, me, now);
       beginRaider(s, s.phase === 'roll' ? 'roll' : 'main', now);
       break;
@@ -595,7 +595,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       for (const r of RESOURCES) if (s.bank[r] < want[r]) fail(`The bank doesn't have enough ${r}`);
       playFortune('windfall');
       for (const r of action.resources) fromBank(s, me, r, 1);
-      log(s, now, `${me.name} plays Windfall.`, me.id);
+      log(s, now, `${me.name} plays 2 cards of choice.`, me.id);
       break;
     }
     case 'playMonopoly': {

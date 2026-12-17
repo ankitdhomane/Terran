@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PublicRoom } from '@shared/protocol';
 import { playerId, saveName, savedName, socket } from '@client/lib/socket';
+import { LogoMark } from '@client/components/ArtIcon';
 
 // Once the server seats you in a room, the root layout moves you to /r/<code>.
 
@@ -57,7 +58,8 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
   return (
     <div className="home">
       <h1 className="logo">
-        <span className="hex">⬢</span> Terran
+        <LogoMark size={56} />
+        Terran
       </h1>
       <p className="tagline">Settle the island, trade, and build. Free for 2 to 8 players.</p>
       <div className="card">
@@ -69,7 +71,7 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
           Create a game
         </button>
         <button className="big" onClick={practice}>
-          🤖 Practice against 3 bots
+          Practice against 3 bots
         </button>
         <div className="or">or join with a code</div>
         <div className="row">
