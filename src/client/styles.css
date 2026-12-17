@@ -285,9 +285,9 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .harbor-rate { font-family: var(--display); font-size: 10px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
 .harbor-any { font-family: var(--display); font-size: 18px; font-weight: 700; text-anchor: middle; fill: var(--sea); }
 .spot { cursor: pointer; }
-.bubble { fill: rgba(253, 186, 116, .55); stroke: rgba(234, 88, 12, .95); stroke-width: 2; animation: bubble 1.1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
-.bubble.ring { fill: rgba(253, 186, 116, .3); stroke-width: 3; }
-.spot:hover .bubble { fill: rgba(253, 186, 116, .9); stroke: var(--accent-dark); animation: none; }
+.bubble { fill: rgba(255, 230, 90, .55); stroke: #facc15; stroke-width: 2; animation: bubble 1.1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.bubble.ring { fill: rgba(255, 230, 90, .3); stroke-width: 3; }
+.spot:hover .bubble { fill: rgba(255, 230, 90, .95); stroke: #ca8a04; animation: none; }
 @keyframes bubble { from { opacity: .7; transform: scale(.92); } to { opacity: 1; transform: scale(1.05); } }
 .tile.clickable { cursor: pointer; }
 .tile-hint { fill: #fff; opacity: .18; stroke: #fff; stroke-width: 4; animation: pulse 1s ease-in-out infinite alternate; }
