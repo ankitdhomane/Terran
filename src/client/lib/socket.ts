@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { ClientToServer, GameUpdate, RoomInfo, ServerToClient } from '../shared/protocol';
+import type { ClientToServer, GameUpdate, RoomInfo, ServerToClient } from '@shared/protocol';
 
 export const socket: Socket<ServerToClient, ClientToServer> = io({ autoConnect: true });
 
