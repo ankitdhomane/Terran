@@ -194,6 +194,24 @@ describe('building and awards', () => {
     expect(s.players[1].hand).toEqual({ timber: 2, clay: 0, wool: 0, grain: 0, ore: 0 });
   });
 
+  it('lets a player counter an offer and the offerer accept the counter', () => {
+    let s = finishSetup(createGame(people(3), settings(), 21));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const [a, b] = s.players;
+    a.hand = { timber: 2, clay: 0, wool: 0, grain: 0, ore: 0 };
+    b.hand = { timber: 0, clay: 0, wool: 0, grain: 1, ore: 1 };
+    s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), timber: 1 }, get: { ...emptyCounts(), ore: 1 }, to: null });
+    // b wants 2 timber for the ore instead
+    s = applyAction(s, b.id, { type: 'counterTrade', give: { ...emptyCounts(), ore: 1 }, get: { ...emptyCounts(), timber: 2 } });
+    expect(s.trade!.responses[b.id]).toBe('counter');
+    expect(() => applyAction(s, b.id, { type: 'counterTrade', give: { ...emptyCounts(), clay: 1 }, get: { ...emptyCounts(), timber: 1 } })).toThrow();
+    s = applyAction(s, a.id, { type: 'confirmTrade', with: b.id });
+    expect(s.players[0].hand).toEqual({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 });
+    expect(s.players[1].hand).toEqual({ timber: 2, clay: 0, wool: 0, grain: 1, ore: 0 });
+    expect(s.trade).toBeNull();
+  });
+
   it('ends the game when the current player reaches the target', () => {
     let s = finishSetup(createGame(people(2), settings({ pointsToWin: 3 }), 8));
     s = applyAction(s, s.players[0].id, { type: 'rollDice' });

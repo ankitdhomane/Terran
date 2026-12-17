@@ -652,17 +652,34 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
       if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
       if (action.response === 'accept' && !canAfford(me, t.get)) fail('You do not have the cards they want');
       t.responses[me.id] = action.response;
+      if (t.counters) delete t.counters[me.id];
+      break;
+    }
+    case 'counterTrade': {
+      requirePhase('main');
+      const t = s.trade ?? fail('There is no trade offer');
+      if (t.from === me.id) fail('You made this offer');
+      if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
+      assertCounts(action.give);
+      assertCounts(action.get);
+      if (!countTotal(action.give) || !countTotal(action.get)) fail('A trade needs cards on both sides');
+      if (!canAfford(me, action.give)) fail('You do not have those cards');
+      t.responses[me.id] = 'counter';
+      t.counters = { ...(t.counters ?? {}), [me.id]: { give: action.get, get: action.give } };
+      log(s, now, `${me.name} makes a counter-offer.`, me.id);
       break;
     }
     case 'confirmTrade': {
       requireTurn();
       const t = s.trade ?? fail('There is no trade offer');
-      if (t.responses[action.with] !== 'accept') fail('That player has not accepted');
+      const terms =
+        (t.responses[action.with] === 'counter' ? t.counters?.[action.with] : t.responses[action.with] === 'accept' ? t : null) ??
+        fail('That player has not accepted');
       const other = playerById(s, action.with)!;
-      if (!canAfford(me, t.give) || !canAfford(other, t.get)) fail('Someone no longer has the cards');
+      if (!canAfford(me, terms.give) || !canAfford(other, terms.get)) fail('Someone no longer has the cards');
       for (const r of RESOURCES) {
-        me.hand[r] += t.get[r] - t.give[r];
-        other.hand[r] += t.give[r] - t.get[r];
+        me.hand[r] += terms.get[r] - terms.give[r];
+        other.hand[r] += terms.give[r] - terms.get[r];
       }
       s.trade = null;
       log(s, now, `${me.name} trades with ${other.name}.`, me.id);

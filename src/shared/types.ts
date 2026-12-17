@@ -106,7 +106,9 @@ export interface TradeOffer {
   give: ResourceCounts; // what the offerer gives
   get: ResourceCounts; // what the offerer wants
   to: string[] | null; // null = everyone
-  responses: Record<string, 'accept' | 'reject'>;
+  responses: Record<string, 'accept' | 'reject' | 'counter'>;
+  /** Counter-offers, by player, in the offerer's terms: what the offerer would give and get. */
+  counters?: Record<string, { give: ResourceCounts; get: ResourceCounts }>;
 }
 
 export type Phase =
@@ -176,6 +178,7 @@ export type Action =
   | { type: 'bankTrade'; give: Resource; get: Resource }
   | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; to: string[] | null }
   | { type: 'respondTrade'; response: 'accept' | 'reject' }
+  | { type: 'counterTrade'; give: ResourceCounts; get: ResourceCounts } // give/get from the countering player's side
   | { type: 'confirmTrade'; with: string }
   | { type: 'cancelTrade' }
   | { type: 'endTurn' }
