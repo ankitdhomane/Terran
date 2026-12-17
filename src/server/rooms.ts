@@ -6,6 +6,8 @@ import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, type Action, type GameSettings, type GameState } from '../shared/types';
 
 const DISCONNECTED_GRACE_MS = 30_000;
+/** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
+export const LOBBY_GRACE_MS = 30_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export interface Room {
@@ -16,6 +18,8 @@ export interface Room {
   game: GameState | null;
   timer: NodeJS.Timeout | null;
   botTimer: NodeJS.Timeout | null;
+  /** Lobby players whose connection dropped, and the timer that removes them if they don't come back. */
+  dropTimers: Map<string, NodeJS.Timeout>;
   deadline: number | null;
   lastActive: number;
 }
@@ -70,6 +74,7 @@ export class RoomManager {
       game: null,
       timer: null,
       botTimer: null,
+      dropTimers: new Map(),
       deadline: null,
       lastActive: Date.now(),
     };
@@ -80,6 +85,7 @@ export class RoomManager {
   join(room: Room, playerId: string, name: string) {
     const existing = room.members.find((m) => m.id === playerId);
     if (existing) {
+      this.cancelDrop(room, playerId);
       existing.connected = true;
       if (!room.game) existing.name = cleanName(name);
     } else {
@@ -92,19 +98,48 @@ export class RoomManager {
     this.schedule(room);
   }
 
+  /** The player chose to leave: free their lobby seat now, or mark them offline in a running game. */
+  leave(room: Room, playerId: string) {
+    if (!room.members.some((x) => x.id === playerId)) return;
+    if (room.game) return this.disconnect(room, playerId);
+    this.cancelDrop(room, playerId);
+    this.dropFromLobby(room, playerId);
+  }
+
+  /**
+   * The player's connection dropped (closed tab, reload, flaky network). They keep their seat: in a game the
+   * turn timer covers them, and in the lobby the seat is held for LOBBY_GRACE_MS so a reload can rejoin.
+   */
   disconnect(room: Room, playerId: string) {
     const m = room.members.find((x) => x.id === playerId);
     if (!m) return;
+    m.connected = false;
     if (!room.game) {
-      room.members = room.members.filter((x) => x.id !== playerId);
-      const humans = room.members.filter((x) => !x.bot);
-      if (!humans.length) return this.remove(room);
-      if (room.hostId === playerId) room.hostId = humans[0].id;
-    } else {
-      m.connected = false;
+      this.cancelDrop(room, playerId);
+      room.dropTimers.set(
+        playerId,
+        setTimeout(() => {
+          room.dropTimers.delete(playerId);
+          if (!room.game && room.members.find((x) => x.id === playerId)?.connected === false) this.dropFromLobby(room, playerId);
+        }, LOBBY_GRACE_MS),
+      );
     }
     this.events.onRoom(room);
     this.schedule(room);
+  }
+
+  private cancelDrop(room: Room, playerId: string) {
+    const t = room.dropTimers.get(playerId);
+    if (t) clearTimeout(t);
+    room.dropTimers.delete(playerId);
+  }
+
+  private dropFromLobby(room: Room, playerId: string) {
+    room.members = room.members.filter((x) => x.id !== playerId);
+    const humans = room.members.filter((x) => !x.bot);
+    if (!humans.length) return this.remove(room);
+    if (room.hostId === playerId) room.hostId = (humans.find((x) => x.connected) ?? humans[0]).id;
+    this.events.onRoom(room);
   }
 
   addBot(room: Room, playerId: string) {
@@ -264,6 +299,8 @@ export class RoomManager {
 
   remove(room: Room) {
     this.clearTimer(room);
+    for (const t of room.dropTimers.values()) clearTimeout(t);
+    room.dropTimers.clear();
     if (room.botTimer) clearTimeout(room.botTimer);
     this.rooms.delete(room.code);
   }
