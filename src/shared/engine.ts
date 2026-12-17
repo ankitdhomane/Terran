@@ -3,6 +3,7 @@
 
 import { generateBoard } from './board';
 import { MAPS, suggestedMap } from './maps';
+import { GameError } from './errors';
 import { Rng } from './rng';
 import {
   type Board,
@@ -21,8 +22,9 @@ import {
   type Resource,
   type ResourceCounts,
 } from './types';
+import { parseAction } from './validate';
 
-export class GameError extends Error {}
+export { GameError };
 const fail = (msg: string): never => {
   throw new GameError(msg);
 };
@@ -389,14 +391,11 @@ function placeRoad(s: GameState, p: Player, edge: number, now: number) {
   updateGrandRoute(s, now);
 }
 
-function assertCounts(c: ResourceCounts) {
-  for (const r of RESOURCES) if (!Number.isInteger(c[r]) || c[r] < 0) fail('Bad card counts');
-}
-
 // ---------------------------------------------------------------------------
 // The reducer
 
-export function applyAction(state: GameState, playerId: string, action: Action, now = Date.now()): GameState {
+export function applyAction(state: GameState, playerId: string, input: Action, now = Date.now()): GameState {
+  const action = parseAction(input); // actions arrive from the network, so never trust their shape
   const s: GameState = structuredClone(state);
   const rng = new Rng(s.rng);
   const me = playerById(s, playerId) ?? fail('You are not in this game');
@@ -488,7 +487,6 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
     case 'discard': {
       requirePhase('discard');
       const need = s.pendingDiscards[me.id] ?? fail('You do not need to discard');
-      assertCounts(action.cards);
       if (countTotal(action.cards) !== need) fail(`Discard exactly ${need} cards`);
       if (!canAfford(me, action.cards)) fail('You do not have those cards');
       pay(s, me, action.cards);
@@ -593,10 +591,7 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
       requirePhase('main');
       requireTurn();
       const want = emptyCounts();
-      for (const r of action.resources) {
-        if (!RESOURCES.includes(r)) fail('Unknown resource');
-        want[r]++;
-      }
+      for (const r of action.resources) want[r]++;
       for (const r of RESOURCES) if (s.bank[r] < want[r]) fail(`The bank doesn't have enough ${r}`);
       playFortune('windfall');
       for (const r of action.resources) fromBank(s, me, r, 1);
@@ -606,7 +601,6 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
     case 'playMonopoly': {
       requirePhase('main');
       requireTurn();
-      if (!RESOURCES.includes(action.resource)) fail('Unknown resource');
       playFortune('monopoly');
       let taken = 0;
       for (const p of s.players) {
@@ -636,8 +630,6 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
     case 'offerTrade': {
       requirePhase('main');
       requireTurn();
-      assertCounts(action.give);
-      assertCounts(action.get);
       if (!countTotal(action.give) || !countTotal(action.get)) fail('A trade needs cards on both sides');
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       s.trade = {
@@ -665,8 +657,6 @@ export function applyAction(state: GameState, playerId: string, action: Action, 
       const t = s.trade ?? fail('There is no trade offer');
       if (t.from === me.id) fail('You made this offer');
       if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
-      assertCounts(action.give);
-      assertCounts(action.get);
       if (!countTotal(action.give) || !countTotal(action.get)) fail('A trade needs cards on both sides');
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       t.responses[me.id] = 'counter';
