@@ -4,6 +4,9 @@ import { FORTUNE_INFO } from '@client/lib/resources';
 import { FortuneIcon } from '@client/components/ArtIcon';
 import type { Act, ModalKind } from '../types';
 
+/** Small hint in the card's corner, like on a printed card. */
+const TAG: Partial<Record<FortuneType, string>> = { victoryPoint: '+1', roadBuilder: '×2', windfall: '×2', monopoly: 'all' };
+
 export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act; openModal: (m: ModalKind) => void }) {
   const { v, me } = p;
   const all: { card: FortuneType; fresh: boolean }[] = [
@@ -32,6 +35,7 @@ export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act
           onClick={() => play(card)}
           title={FORTUNE_INFO[card].text + (fresh ? ' (playable next turn)' : '')}
         >
+          {TAG[card] && <span className="f-tag">{TAG[card]}</span>}
           <span className="f-icon">
             <FortuneIcon card={card} />
           </span>
