@@ -153,6 +153,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }, ack),
     );
 
+    socket.on('rematch', (sameMap, ack) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.rematch(room, id, !!sameMap);
+      }, ack),
+    );
+
     socket.on('newGame', (ack) =>
       attempt(() => {
         const [room, id] = seatedRoom();

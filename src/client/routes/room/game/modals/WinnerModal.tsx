@@ -9,6 +9,7 @@ export function WinnerModal({ v, room }: { v: GameView; room: RoomInfo }) {
   const ranked = [...v.players].sort((a, b) => v.points[b.id] - v.points[a.id]);
   const isHost = room.hostId === v.you;
   const [hidden, setHidden] = useState(false);
+  const [error, setError] = useState('');
   if (hidden) return null;
   return (
     <Modal title={`🏆 ${winner.name} wins!`} close={() => setHidden(true)}>
@@ -20,11 +21,18 @@ export function WinnerModal({ v, room }: { v: GameView; room: RoomInfo }) {
         ))}
       </ol>
       {isHost ? (
-        <button className="primary big" onClick={() => socket.emit('newGame', () => {})}>
-          Back to lobby for a new game
-        </button>
+        <div className="col">
+          <button className="primary big" onClick={() => socket.emit('rematch', false, (r) => setError(r.ok ? '' : r.error))}>
+            🔄 Play again (new map)
+          </button>
+          <button className="big" onClick={() => socket.emit('rematch', true, (r) => setError(r.ok ? '' : r.error))}>
+            🗺️ Replay the same map
+          </button>
+          <button onClick={() => socket.emit('newGame', (r) => setError(r.ok ? '' : r.error))}>Back to lobby to change settings</button>
+          {error && <div className="error">{error}</div>}
+        </div>
       ) : (
-        <p className="muted">The host can start a new game.</p>
+        <p className="muted">Waiting for the host to start the next game…</p>
       )}
     </Modal>
   );

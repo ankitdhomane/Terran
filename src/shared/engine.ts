@@ -6,6 +6,7 @@ import { MAPS, suggestedMap } from './maps';
 import { GameError } from './errors';
 import { Rng } from './rng';
 import {
+  type Board,
   COSTS,
   PLAYER_COLORS,
   RESOURCES,
@@ -45,12 +46,16 @@ export function createGame(
   settings: GameSettings,
   seed: number,
   now = Date.now(),
+  reuseBoard?: Board,
 ): GameState {
   if (people.length < 2 || people.length > 8) fail('Terran needs 2 to 8 players');
   const rng = new Rng(seed);
-  const mapId = chooseMap(settings, people.length, rng);
+  const mapId = reuseBoard?.mapId ?? chooseMap(settings, people.length, rng);
   const def = MAPS[mapId];
-  const board = generateBoard(mapId, rng);
+  if (reuseBoard && (people.length < def.minPlayers || people.length > def.maxPlayers))
+    fail(`${def.name} is for ${def.minPlayers} to ${def.maxPlayers} players`);
+  // Replaying keeps the exact same tiles, numbers and harbors.
+  const board = reuseBoard ? structuredClone(reuseBoard) : generateBoard(mapId, rng);
   const seats = rng.shuffle([...people]);
 
   const players: Player[] = seats.map((p, i) => ({
