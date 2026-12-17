@@ -23,10 +23,10 @@ import {
 } from '../shared/types';
 import { BoardView, type Highlights } from './BoardView';
 import { socket } from './socket';
-import { CountsLine, CountsPicker, FORTUNE_INFO, RES_ICON, RES_NAME, ResourceChoice } from './ui';
+import { Avatar, CountsPicker, FORTUNE_INFO, RES_COLOR, RES_ICON, RES_NAME, ResCard, ResourceChoice } from './ui';
 
 type Mode = null | 'road' | 'village' | 'town';
-type Modal = null | 'trade' | 'windfall' | 'monopoly';
+type Modal = null | 'trade' | 'windfall' | 'monopoly' | 'leave';
 
 const asState = (v: GameView) => v as unknown as GameState;
 const affords = (p: Player, cost: Partial<ResourceCounts>) => RESOURCES.every((r) => p.hand[r] >= (cost[r] ?? 0));
@@ -110,47 +110,91 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
     return myTurn ? 'Trade, build, or end your turn' : `${current.name}'s turn`;
   })();
 
+  const isMyRoll = v.phase === 'roll' && myTurn;
+  const primary: { label: string; action: () => void } | null = isMyRoll
+    ? { label: 'Roll dice', action: () => act({ type: 'rollDice' }) }
+    : v.phase === 'main' && myTurn
+      ? { label: 'End turn', action: () => act({ type: 'endTurn' }, () => setModal(null)) }
+      : v.phase === 'extraBuild' && myBuildWindow
+        ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
+        : null;
+
   return (
     <div className="game">
-      <header className="topbar">
-        <span className="room-code">⬢ {room.code}</span>
-        <span className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`}>{prompt}</span>
-        <Dice dice={v.dice} />
-        <Countdown deadline={update.deadline} serverNow={update.serverNow} />
-      </header>
-
-      <div className="layout">
-        <div className="board-wrap">
-          <BoardView view={v} highlights={highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
-          {error && <div className="toast">{error}</div>}
+      <nav className="rail">
+        <button className="rail-btn leave" title="Leave game" onClick={() => setModal('leave')}>
+          <Icon name="leave" />
+          <span>Leave</span>
+        </button>
+        <button className="rail-btn" title="Full screen" onClick={toggleFullscreen}>
+          <Icon name="fullscreen" />
+          <span>Full screen</span>
+        </button>
+        <div className="rail-code" title="Room code">
+          <small>Room</small>
+          {room.code}
         </div>
+      </nav>
 
-        <aside className="side">
-          <div className="tabs">
-            <button className={tab === 'players' ? 'on' : ''} onClick={() => setTab('players')}>
-              Players
-            </button>
-            <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
-              Log
-            </button>
-            {v.bank && (
-              <span className="bank" title="Cards left in the bank">
-                Bank {RESOURCES.map((r) => `${RES_ICON[r]}${v.bank![r]}`).join(' ')} · 🃏{v.fortuneDeckCount}
-              </span>
+      <main className="stage">
+        <BoardView view={v} highlights={highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+        <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
+          <Avatar name={current.name} color={current.color} size={26} />
+          {prompt}
+        </div>
+        {error && <div className="toast">{error}</div>}
+        <div className="turn-box">
+          <Dice dice={v.dice} rollKey={`${v.turnNumber}-${v.log.length}`} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
+          <div className="turn-controls">
+            <Countdown deadline={update.deadline} serverNow={update.serverNow} />
+            {primary && (
+              <button className="primary turn-btn" onClick={primary.action}>
+                {primary.label}
+              </button>
             )}
           </div>
-          {tab === 'players' ? <PlayersPanel v={v} acting={acting} members={room.members} /> : <LogPanel v={v} />}
-        </aside>
-      </div>
+        </div>
+        {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={() => setModal(null)} />}
+        {v.trade && <TradeOffer v={v} me={me} act={act} />}
+      </main>
+
+      <aside className="side">
+        <div className="tabs">
+          <button className={tab === 'players' ? 'on' : ''} onClick={() => setTab('players')}>
+            Players
+          </button>
+          <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
+            Log
+          </button>
+        </div>
+        <LogPanel v={v} hidden={tab !== 'log'} />
+        <BankPanel v={v} hidden={tab !== 'log'} />
+        <PlayersPanel v={v} acting={acting} members={room.members} hidden={tab !== 'players'} />
+      </aside>
 
       <footer className="dock">
-        <Hand me={me} />
-        <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
-        <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} openModal={setModal} />
+        <div className="dock-cards">
+          <Hand me={me} />
+          <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
+        </div>
+        <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
       </footer>
 
-      {v.trade && <TradeOffer v={v} me={me} act={act} />}
-      {modal === 'trade' && <TradeModal v={v} me={me} act={act} close={() => setModal(null)} />}
+      {modal === 'leave' && (
+        <Modal title="Leave this game?" close={() => setModal(null)}>
+          <p>
+            You will be marked offline and your turns will be played automatically when the timer runs out. You can come back with room code <b>{room.code}</b> while the game is still running.
+          </p>
+          <div className="row">
+            <button className="danger grow" onClick={leaveGame}>
+              Leave game
+            </button>
+            <button className="grow" onClick={() => setModal(null)}>
+              Stay
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === 'windfall' && <WindfallModal v={v} act={act} close={() => setModal(null)} />}
       {modal === 'monopoly' && (
         <Modal title="Monopoly: pick a resource" close={() => setModal(null)}>
@@ -161,11 +205,14 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
       {v.phase === 'steal' && myTurn && (
         <Modal title="Steal a card from…">
           <div className="col">
-            {v.stealCandidates.map((id) => (
-              <button key={id} onClick={() => act({ type: 'steal', victim: id })}>
-                {nameOf(id)} ({v.handCounts[id]} cards)
-              </button>
-            ))}
+            {v.stealCandidates.map((id) => {
+              const p = v.players.find((x) => x.id === id)!;
+              return (
+                <button key={id} className="steal-btn" onClick={() => act({ type: 'steal', victim: id })}>
+                  <Avatar name={p.name} color={p.color} size={30} /> {p.name} <span className="muted">({v.handCounts[id]} cards)</span>
+                </button>
+              );
+            })}
           </div>
         </Modal>
       )}
@@ -174,59 +221,143 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
   );
 }
 
-function Dice({ dice }: { dice: [number, number] | null }) {
-  const faces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-  if (!dice) return <span className="dice muted">🎲</span>;
+function leaveGame() {
+  sessionStorage.removeItem('terran.room');
+  history.replaceState(null, '', '/');
+  socket.emit('leaveRoom');
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+const ICONS: Record<string, React.ReactNode> = {
+  leave: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h11" />,
+  fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  road: <path d="M5 19L19 5" strokeWidth={4} />,
+  village: <path d="M5 20V11l7-7 7 7v9z" />,
+  town: <path d="M3 20v-9l5-6 5 6v-2h8v11z" />,
+  fortune: <path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" />,
+  trade: <path d="M4 8h13l-3-3M20 16H7l3 3" />,
+};
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <span className="dice">
-      {faces[dice[0]]}
-      {faces[dice[1]]}
-      <b>{dice[0] + dice[1]}</b>
-    </span>
+    <svg viewBox="0 0 24 24" className="icon" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+const PIPS: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [[28, 28], [72, 72]],
+  3: [[26, 26], [50, 50], [74, 74]],
+  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]],
+  6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
+};
+
+function Die({ n, red }: { n: number | null; red?: boolean }) {
+  return (
+    <svg viewBox="0 0 100 100" className={`die ${red ? 'red' : ''}`}>
+      <rect x={4} y={4} width={92} height={92} rx={20} className="die-face" />
+      {n ? PIPS[n].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={n === 1 ? 12 : 9.5} className="die-pip" />) : <text x={50} y={66} className="die-q">?</text>}
+    </svg>
+  );
+}
+
+function Dice({ dice, rollKey, canRoll, onRoll }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void }) {
+  const total = dice ? dice[0] + dice[1] : null;
+  return (
+    <button className={`dice ${canRoll ? 'can-roll' : ''}`} disabled={!canRoll} onClick={onRoll} title={canRoll ? 'Roll the dice' : 'Last roll'}>
+      <span className="dice-pair" key={dice ? rollKey : 'none'}>
+        <Die n={dice?.[0] ?? null} />
+        <Die n={dice?.[1] ?? null} red />
+      </span>
+      <span className={`dice-total ${total === 7 ? 'seven' : ''}`}>{total ?? '–'}</span>
+    </button>
   );
 }
 
 function Countdown({ deadline, serverNow }: { deadline: number | null; serverNow: number }) {
   const offset = useRef(serverNow - Date.now());
+  const span = useRef<{ deadline: number | null; total: number }>({ deadline: null, total: 1 });
   useEffect(() => {
     offset.current = serverNow - Date.now();
   }, [serverNow]);
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 500);
+    const t = setInterval(() => tick((x) => x + 1), 250);
     return () => clearInterval(t);
   }, []);
-  if (!deadline) return null;
-  const left = Math.max(0, Math.ceil((deadline - (Date.now() + offset.current)) / 1000));
-  return <span className={`timer ${left <= 10 ? 'low' : ''}`}>⏱ {left}s</span>;
+  if (!deadline) return <div className="timer off">No timer</div>;
+  const msLeft = Math.max(0, deadline - (Date.now() + offset.current));
+  if (span.current.deadline !== deadline) span.current = { deadline, total: Math.max(msLeft, 1000) };
+  const left = Math.ceil(msLeft / 1000);
+  const frac = Math.min(1, msLeft / Math.max(1, span.current.total));
+  const C = 2 * Math.PI * 20;
+  const mm = Math.floor(left / 60);
+  const ss = String(left % 60).padStart(2, '0');
+  return (
+    <div className={`timer ${left <= 10 ? 'low' : ''}`} title="Time left for this step">
+      <svg viewBox="0 0 48 48" className="timer-ring">
+        <circle cx={24} cy={24} r={20} className="track" />
+        <circle cx={24} cy={24} r={20} className="bar" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} transform="rotate(-90 24 24)" />
+      </svg>
+      <span className="timer-text">
+        {mm}:{ss}
+      </span>
+    </div>
+  );
 }
 
-function PlayersPanel({ v, acting, members }: { v: GameView; acting: string[]; members: RoomInfo['members'] }) {
+function PlayersPanel({ v, acting, members, hidden }: { v: GameView; acting: string[]; members: RoomInfo['members']; hidden: boolean }) {
+  // Show everyone else first, and yourself last, closest to your hand.
+  const order = [...v.players.filter((p) => p.id !== v.you), ...v.players.filter((p) => p.id === v.you)];
   return (
-    <ul className="players">
-      {v.players.map((p, i) => {
+    <ul className={`players ${hidden ? 'tab-hidden' : ''}`}>
+      {order.map((p) => {
+        const i = v.players.indexOf(p);
         const online = members.find((m) => m.id === p.id)?.connected ?? false;
+        const isCurrent = i === v.current;
         return (
-          <li key={p.id} className={`${i === v.current ? 'current' : ''} ${acting.includes(p.id) ? 'acting' : ''}`}>
-            <span className="swatch" style={{ background: p.color }} />
-            <span className="pname">
-              {p.name}
-              {p.id === v.you && ' (you)'}
-              {!online && <span className="offline"> offline</span>}
-            </span>
-            <span className="vp" title="Victory points">
-              ⭐{v.points[p.id]}
-            </span>
-            <span className="stats">
-              <span title="Resource cards">🃏{v.handCounts[p.id]}</span>
-              <span title="Fortune cards">🎴{v.fortuneCounts[p.id]}</span>
-              <span title="Guards played" className={v.strongestGuard === p.id ? 'award' : ''}>
-                🛡️{p.guardsPlayed}
+          <li
+            key={p.id}
+            className={`pcard ${isCurrent ? 'current' : ''} ${p.id === v.you ? 'me' : ''} ${online ? '' : 'away'}`}
+            style={{ '--pc': p.color } as React.CSSProperties}
+          >
+            <div className="pcard-who">
+              <Avatar name={p.name} color={p.color} size={40} />
+              <span className="vp" title="Victory points">
+                {v.points[p.id]}
               </span>
-              <span title="Longest road" className={v.grandRoute === p.id ? 'award' : ''}>
-                🛤️{p.longestRoad}
-              </span>
-            </span>
+            </div>
+            <div className="pcard-main">
+              <div className="pname">
+                {p.name}
+                {p.id === v.you && <span className="tag">you</span>}
+                {!online && <span className="tag off">offline</span>}
+                {acting.includes(p.id) && <span className="tag act">{isCurrent ? 'playing' : 'deciding'}</span>}
+              </div>
+              <div className="stats">
+                <span className="stat" title="Resource cards">
+                  <span className="mini-card res" />
+                  {v.handCounts[p.id]}
+                </span>
+                <span className="stat" title="Fortune cards">
+                  <span className="mini-card fort" />
+                  {v.fortuneCounts[p.id]}
+                </span>
+                <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Strongest Guard (+2 points)' : 'Guards played'}>
+                  🛡️ {p.guardsPlayed}
+                </span>
+                <span className={`stat ${v.grandRoute === p.id ? 'award' : ''}`} title={v.grandRoute === p.id ? 'Grand Route (+2 points)' : 'Longest road'}>
+                  🛤️ {p.longestRoad}
+                </span>
+              </div>
+            </div>
           </li>
         );
       })}
@@ -234,17 +365,33 @@ function PlayersPanel({ v, acting, members }: { v: GameView; acting: string[]; m
   );
 }
 
-function LogPanel({ v }: { v: GameView }) {
+function BankPanel({ v, hidden }: { v: GameView; hidden: boolean }) {
+  return (
+    <div className={`bank-panel ${hidden ? 'tab-hidden' : ''}`} title="Cards left in the bank">
+      <span className="bank-label">🏦 Bank</span>
+      {RESOURCES.map((r) => (
+        <ResCard key={r} r={r} small count={v.bank ? v.bank[r] : undefined} />
+      ))}
+      <span className="rescard small fortune-back" title="Fortune cards left">
+        <span className="rc-icon">✦</span>
+        <b className="rc-count">{v.fortuneDeckCount}</b>
+      </span>
+    </div>
+  );
+}
+
+function LogPanel({ v, hidden }: { v: GameView; hidden: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollTo(0, ref.current.scrollHeight);
-  }, [v.log.length]);
+  }, [v.log.length, hidden]);
   const colorOf = Object.fromEntries(v.players.map((p) => [p.id, p.color]));
   return (
-    <div className="log" ref={ref}>
-      {v.log.map((l, i) => (
-        <div key={i} style={l.player ? { borderLeftColor: colorOf[l.player] } : undefined}>
-          {l.text}
+    <div className={`log ${hidden ? 'tab-hidden' : ''}`} ref={ref}>
+      {v.log.slice(-120).map((l, i) => (
+        <div key={i} className="log-line">
+          {l.player && <span className="log-dot" style={{ background: colorOf[l.player] }} />}
+          <span>{l.text}</span>
         </div>
       ))}
     </div>
@@ -255,10 +402,7 @@ function Hand({ me }: { me: Player }) {
   return (
     <div className="hand">
       {RESOURCES.map((r) => (
-        <div key={r} className={`card-res ${me.hand[r] ? '' : 'empty'}`} title={RES_NAME[r]}>
-          <span className="res-icon">{RES_ICON[r]}</span>
-          <b>{me.hand[r]}</b>
-        </div>
+        <ResCard key={r} r={r} count={me.hand[r]} dim={!me.hand[r]} />
       ))}
     </div>
   );
@@ -285,13 +429,27 @@ function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: (a: Action
   return (
     <div className="fortunes">
       {all.map(({ card, fresh }, i) => (
-        <button key={i} className="fortune" disabled={!canPlay(card, fresh)} onClick={() => play(card)} title={FORTUNE_INFO[card].text + (fresh ? ' (playable next turn)' : '')}>
-          <span>{FORTUNE_INFO[card].icon}</span>
+        <button
+          key={i}
+          className={`fortune ${fresh ? 'fresh' : ''}`}
+          disabled={!canPlay(card, fresh)}
+          onClick={() => play(card)}
+          title={FORTUNE_INFO[card].text + (fresh ? ' (playable next turn)' : '')}
+        >
+          <span className="f-icon">{FORTUNE_INFO[card].icon}</span>
           <small>{FORTUNE_INFO[card].name}</small>
-          {fresh && <small className="muted">new</small>}
+          {fresh && <em>new</em>}
         </button>
       ))}
     </div>
+  );
+}
+
+function CostDots({ cost }: { cost: Partial<ResourceCounts> }) {
+  return (
+    <span className="cost">
+      {RESOURCES.flatMap((r) => Array.from({ length: cost[r] ?? 0 }, (_, i) => <i key={r + i} style={{ background: RES_COLOR[r] }} />))}
+    </span>
   );
 }
 
@@ -303,51 +461,32 @@ function ActionBar(p: {
   mode: Mode;
   setMode: (m: Mode) => void;
   act: (a: Action) => void;
+  tradeOpen: boolean;
   openModal: (m: Modal) => void;
 }) {
   const { v, me, myTurn, myBuildWindow, mode, setMode, act } = p;
-  if (v.phase === 'ended') return null;
   const s = asState(v);
   const toggle = (m: Mode) => setMode(mode === m ? null : m);
-
-  if (v.phase === 'roll' && myTurn)
-    return (
-      <div className="actions">
-        <button className="primary big" onClick={() => act({ type: 'rollDice' })}>
-          🎲 Roll dice
-        </button>
-      </div>
-    );
-
-  if (!myBuildWindow) return <div className="actions" />;
-
+  const off = !myBuildWindow || v.phase === 'ended';
+  const btn = (key: string, label: string, icon: keyof typeof ICONS, disabled: boolean, onClick: () => void, opts: { on?: boolean; left?: number; cost?: Partial<ResourceCounts> } = {}) => (
+    <button key={key} className={`build ${opts.on ? 'on' : ''}`} disabled={disabled} onClick={onClick} title={label}>
+      <Icon name={icon} />
+      <span className="build-label">{label}</span>
+      {opts.cost && <CostDots cost={opts.cost} />}
+      {opts.left !== undefined && <b className="left">{opts.left}</b>}
+    </button>
+  );
   return (
     <div className="actions">
-      <button className={mode === 'road' ? 'on' : ''} disabled={!affords(me, COSTS.road) || !legalRoadSpots(s, me.id).length} onClick={() => toggle('road')} title="1 Timber, 1 Clay">
-        Road <small>🪵🧱</small>
-      </button>
-      <button className={mode === 'village' ? 'on' : ''} disabled={!affords(me, COSTS.village) || !legalVillageSpots(s, me.id).length} onClick={() => toggle('village')} title="Timber, Clay, Wool, Grain">
-        Village <small>🪵🧱🐑🌾</small>
-      </button>
-      <button className={mode === 'town' ? 'on' : ''} disabled={!affords(me, COSTS.town) || !legalTownSpots(s, me.id).length} onClick={() => toggle('town')} title="2 Grain, 3 Ore">
-        Town <small>🌾🌾🪨🪨🪨</small>
-      </button>
-      <button disabled={!affords(me, COSTS.fortune) || !v.fortuneDeckCount} onClick={() => act({ type: 'buyFortune' })} title="Wool, Grain, Ore">
-        Fortune <small>🐑🌾🪨</small>
-      </button>
-      {v.phase === 'main' && (
-        <>
-          <button onClick={() => p.openModal('trade')}>🤝 Trade</button>
-          <button className="primary" onClick={() => act({ type: 'endTurn' })}>
-            End turn
-          </button>
-        </>
-      )}
-      {v.phase === 'extraBuild' && (
-        <button className="primary" onClick={() => act({ type: 'passExtraBuild' })}>
-          Done
-        </button>
-      )}
+      {btn('trade', 'Trade', 'trade', !(v.phase === 'main' && myTurn), () => p.openModal(p.tradeOpen ? null : 'trade'), { on: p.tradeOpen })}
+      {btn('fortune', 'Fortune', 'fortune', off || !affords(me, COSTS.fortune) || !v.fortuneDeckCount, () => act({ type: 'buyFortune' }), { cost: COSTS.fortune, left: v.fortuneDeckCount })}
+      {btn('road', 'Road', 'road', off || !affords(me, COSTS.road) || !legalRoadSpots(s, me.id).length, () => toggle('road'), { on: mode === 'road', left: me.roadsLeft, cost: COSTS.road })}
+      {btn('village', 'Village', 'village', off || !affords(me, COSTS.village) || !legalVillageSpots(s, me.id).length, () => toggle('village'), {
+        on: mode === 'village',
+        left: me.villagesLeft,
+        cost: COSTS.village,
+      })}
+      {btn('town', 'Town', 'town', off || !affords(me, COSTS.town) || !legalTownSpots(s, me.id).length, () => toggle('town'), { on: mode === 'town', left: me.townsLeft, cost: COSTS.town })}
     </div>
   );
 }
@@ -370,49 +509,95 @@ function Modal(p: { title: string; close?: () => void; children: React.ReactNode
   );
 }
 
-function TradeModal({ v, me, act, close }: { v: GameView; me: Player; act: (a: Action, after?: () => void) => void; close: () => void }) {
+function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act: (a: Action, after?: () => void) => void; close: () => void }) {
   const [give, setGive] = useState(emptyCounts());
   const [get, setGet] = useState(emptyCounts());
-  const [bankGive, setBankGive] = useState<Resource | null>(null);
+  const others = v.players.filter((p) => p.id !== me.id);
+  const [to, setTo] = useState<string[]>(others.map((p) => p.id));
   const s = asState(v);
-  return (
-    <Modal title="Trade" close={close}>
-      <h4>Offer to players</h4>
-      <p className="muted">You give</p>
-      <CountsPicker value={give} onChange={setGive} max={me.hand} />
-      <p className="muted">You want</p>
-      <CountsPicker value={get} onChange={setGet} />
-      <button
-        className="primary"
-        disabled={!countTotal(give) || !countTotal(get)}
-        onClick={() => act({ type: 'offerTrade', give, get, to: null }, close)}
-      >
-        Send offer to everyone
-      </button>
+  const rate = Object.fromEntries(RESOURCES.map((r) => [r, bankRate(s, me.id, r)])) as Record<Resource, number>;
 
-      <h4>Trade with the bank</h4>
-      <p className="muted">Give</p>
-      <div className="res-choice">
-        {RESOURCES.map((r) => {
-          const rate = bankRate(s, me.id, r);
+  // A bank trade is "rate x one resource" for "1 x another".
+  const giveKinds = RESOURCES.filter((r) => give[r] > 0);
+  const getKinds = RESOURCES.filter((r) => get[r] > 0);
+  const bankOk =
+    giveKinds.length === 1 &&
+    getKinds.length === 1 &&
+    giveKinds[0] !== getKinds[0] &&
+    give[giveKinds[0]] === rate[giveKinds[0]] &&
+    get[getKinds[0]] === 1 &&
+    (!v.bank || v.bank[getKinds[0]] >= 1);
+  const offerOk = countTotal(give) > 0 && countTotal(get) > 0 && to.length > 0 && !RESOURCES.some((r) => give[r] && get[r]);
+  const reset = () => {
+    setGive(emptyCounts());
+    setGet(emptyCounts());
+  };
+
+  return (
+    <div className="trade-panel">
+      <div className="tp-head">
+        <h3>Trade</h3>
+        <button className="x" onClick={close} title="Close">
+          ✕
+        </button>
+      </div>
+      <div className="tp-row">
+        <span className="tp-label">You give</span>
+        <div className="tp-cards">
+          {RESOURCES.map((r) => (
+            <div key={r} className="tp-cell">
+              <ResCard r={r} count={give[r] || undefined} dim={!me.hand[r]} disabled={give[r] >= me.hand[r]} onClick={() => setGive({ ...give, [r]: give[r] + 1 })} title={`Add ${RES_NAME[r]} (you have ${me.hand[r]})`} />
+              <button className="minus" disabled={!give[r]} onClick={() => setGive({ ...give, [r]: give[r] - 1 })}>
+                −
+              </button>
+              <small className={`rate ${rate[r] < 4 ? 'port' : ''}`}>{rate[r]}:1</small>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="tp-row">
+        <span className="tp-label">You get</span>
+        <div className="tp-cards">
+          {RESOURCES.map((r) => (
+            <div key={r} className="tp-cell">
+              <ResCard r={r} count={get[r] || undefined} onClick={() => setGet({ ...get, [r]: get[r] + 1 })} title={`Ask for ${RES_NAME[r]}`} />
+              <button className="minus" disabled={!get[r]} onClick={() => setGet({ ...get, [r]: get[r] - 1 })}>
+                −
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="tp-to">
+        <span className="tp-label">Offer to</span>
+        {others.map((p) => {
+          const on = to.includes(p.id);
           return (
-            <button key={r} className={bankGive === r ? 'on' : ''} disabled={me.hand[r] < rate} onClick={() => setBankGive(r)}>
-              <span className="res-icon">{RES_ICON[r]}</span>
-              {rate}:1
+            <button key={p.id} className={`chip ${on ? 'on' : ''}`} style={{ '--pc': p.color } as React.CSSProperties} onClick={() => setTo(on ? to.filter((x) => x !== p.id) : [...to, p.id])}>
+              <Avatar name={p.name} color={p.color} size={20} />
+              {p.name}
             </button>
           );
         })}
       </div>
-      {bankGive && (
-        <>
-          <p className="muted">Get 1</p>
-          <ResourceChoice
-            disabled={(r) => r === bankGive || (v.bank ? v.bank[r] < 1 : false)}
-            onPick={(r) => act({ type: 'bankTrade', give: bankGive, get: r }, () => setBankGive(null))}
-          />
-        </>
-      )}
-    </Modal>
+      <div className="tp-actions">
+        <button
+          className="primary grow"
+          disabled={!offerOk}
+          onClick={() => act({ type: 'offerTrade', give, get, to: to.length === others.length ? null : to }, () => (reset(), close()))}
+        >
+          🤝 Offer to {to.length === others.length ? 'everyone' : `${to.length} player${to.length === 1 ? '' : 's'}`}
+        </button>
+        <button
+          className="bank-btn grow"
+          disabled={!bankOk}
+          title="Give the bank its rate of one resource for 1 of another"
+          onClick={() => act({ type: 'bankTrade', give: giveKinds[0], get: getKinds[0] }, reset)}
+        >
+          🏦 Trade with bank{giveKinds.length === 1 ? ` (${rate[giveKinds[0]]}:1)` : ''}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -424,35 +609,64 @@ function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: (a: Action) 
   if (!mine && !forMe) return null;
   const myResponse = t.responses[me.id];
   const canGive = RESOURCES.every((r) => me.hand[r] >= t.get[r]);
+  const cards = (c: ResourceCounts) => (
+    <span className="offer-cards">
+      {RESOURCES.filter((r) => c[r] > 0).map((r) => (
+        <ResCard key={r} r={r} small count={c[r]} />
+      ))}
+    </span>
+  );
+  const targets = v.players.filter((p) => p.id !== t.from && (!t.to || t.to.includes(p.id)));
   return (
-    <div className="trade-offer">
-      <div>
-        <b>{mine ? 'Your offer' : `${from.name} offers`}</b>: <CountsLine counts={t.give} /> for <CountsLine counts={t.get} />
+    <div className="trade-offer" style={{ '--pc': from.color } as React.CSSProperties}>
+      <div className="offer-head">
+        <Avatar name={from.name} color={from.color} size={28} />
+        <b>{mine ? 'Your offer' : `${from.name} wants to trade`}</b>
+      </div>
+      <div className="offer-body">
+        <div>
+          <small>{mine ? 'You give' : 'You get'}</small>
+          {cards(t.give)}
+        </div>
+        <span className="offer-arrow">⇄</span>
+        <div>
+          <small>{mine ? 'You get' : 'You give'}</small>
+          {cards(t.get)}
+        </div>
       </div>
       {mine ? (
-        <div className="row wrap">
-          {v.players
-            .filter((p) => p.id !== me.id)
-            .map((p) => {
+        <>
+          <div className="offer-responses">
+            {targets.map((p) => {
               const r = t.responses[p.id];
               return (
-                <button key={p.id} disabled={r !== 'accept'} className={r === 'accept' ? 'primary' : ''} onClick={() => act({ type: 'confirmTrade', with: p.id })}>
-                  {p.name}: {r === 'accept' ? 'accept ✓ trade' : r === 'reject' ? 'no' : '…'}
+                <button
+                  key={p.id}
+                  disabled={r !== 'accept'}
+                  className={`resp ${r ?? 'wait'}`}
+                  onClick={() => act({ type: 'confirmTrade', with: p.id })}
+                  title={r === 'accept' ? `Trade with ${p.name}` : undefined}
+                >
+                  <Avatar name={p.name} color={p.color} size={22} />
+                  {p.name}
+                  <span className="resp-mark">{r === 'accept' ? '✓ Trade' : r === 'reject' ? '✕' : '…'}</span>
                 </button>
               );
             })}
-          <button onClick={() => act({ type: 'cancelTrade' })}>Cancel</button>
-        </div>
+          </div>
+          <button onClick={() => act({ type: 'cancelTrade' })}>Cancel offer</button>
+        </>
       ) : (
         <div className="row">
-          <button className={myResponse === 'accept' ? 'primary' : ''} disabled={!canGive} onClick={() => act({ type: 'respondTrade', response: 'accept' })}>
-            Accept
+          <button className={`grow ${myResponse === 'accept' ? 'primary' : 'accept'}`} disabled={!canGive} onClick={() => act({ type: 'respondTrade', response: 'accept' })}>
+            ✓ Accept
           </button>
-          <button className={myResponse === 'reject' ? 'on' : ''} onClick={() => act({ type: 'respondTrade', response: 'reject' })}>
-            Decline
+          <button className={`grow ${myResponse === 'reject' ? 'on' : 'decline'}`} onClick={() => act({ type: 'respondTrade', response: 'reject' })}>
+            ✕ Decline
           </button>
         </div>
       )}
+      {!mine && !canGive && <small className="muted">You don't have the cards they want.</small>}
     </div>
   );
 }
