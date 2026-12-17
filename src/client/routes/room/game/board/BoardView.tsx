@@ -38,6 +38,13 @@ export function BoardView(props: {
   const hexAt = (t: (typeof board.tiles)[number], k: number) =>
     t.vertices.map((v) => `${(t.x + (board.vertices[v].x - t.x) * k) * S},${(t.y + (board.vertices[v].y - t.y) * k) * S}`).join(' ');
 
+  // Points along part of a tile's outline, pulled slightly inside it. Tile corners run clockwise from the top.
+  const bevel = (t: (typeof board.tiles)[number], corners: number[]) =>
+    corners.map((i) => {
+      const v = board.vertices[t.vertices[i]];
+      return `${(t.x + (v.x - t.x) * 0.9) * S},${(t.y + (v.y - t.y) * 0.9) * S}`;
+    }).join(' ');
+
   const hv = new Set(highlights.vertices ?? []);
   const he = new Set(highlights.edges ?? []);
   const ht = new Set(highlights.tiles ?? []);
@@ -52,22 +59,26 @@ export function BoardView(props: {
           </linearGradient>
         ))}
         <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
-          <feDropShadow dx="0" dy="2.5" stdDeviation="2" floodColor="#000" floodOpacity="0.45" />
+          <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.38" />
         </filter>
-        <radialGradient id="token" cx="0.4" cy="0.35" r="0.7">
-          <stop offset="0" stopColor="#fffdf5" />
-          <stop offset="1" stopColor="#ecdcb4" />
-        </radialGradient>
+        <filter id="tile-shadow" x="-20%" y="-20%" width="140%" height="150%">
+          <feDropShadow dx="0" dy="4" stdDeviation="3.5" floodColor="#0f172a" floodOpacity="0.35" />
+        </filter>
+        <filter id="island-shadow" x="-10%" y="-10%" width="120%" height="125%">
+          <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#062c3b" floodOpacity="0.45" />
+        </filter>
       </defs>
 
       {/* coastline: shallow water, then beach */}
       <g className="coast">
         {board.tiles.map((t) => (
-          <polygon key={`w${t.id}`} points={hexAt(t, 1.42)} fill="#5fb3e0" stroke="#5fb3e0" strokeWidth={14} strokeLinejoin="round" />
+          <polygon key={`w${t.id}`} points={hexAt(t, 1.42)} fill="#3fb4dc" stroke="#3fb4dc" strokeWidth={14} strokeLinejoin="round" opacity={0.7} />
         ))}
-        {board.tiles.map((t) => (
-          <polygon key={`s${t.id}`} points={hexAt(t, 1.16)} fill="#f2dc9e" stroke="#f2dc9e" strokeWidth={10} strokeLinejoin="round" />
-        ))}
+        <g filter="url(#island-shadow)">
+          {board.tiles.map((t) => (
+            <polygon key={`s${t.id}`} points={hexAt(t, 1.16)} fill="#f3e6c8" stroke="#f3e6c8" strokeWidth={10} strokeLinejoin="round" />
+          ))}
+        </g>
       </g>
 
       {/* harbors (under the tiles so piers come from the shore) */}
@@ -103,15 +114,17 @@ export function BoardView(props: {
         const cy = t.y * S;
         return (
           <g key={t.id} data-tile={t.id} className={clickable ? 'tile clickable' : 'tile'} onClick={clickable ? () => props.onTile?.(t.id) : undefined}>
-            <polygon points={pts} fill={`url(#g-${t.terrain})`} stroke="#f7ecd0" strokeWidth={3.5} strokeLinejoin="round" />
-            <polygon points={hexAt(t, 0.88)} fill="none" stroke="#ffffff" strokeOpacity={0.18} strokeWidth={2} />
-            <g transform={`translate(${cx},${cy - (t.number !== null ? 28 : 2)}) scale(${t.number !== null ? 0.8 : 1.3})`} className="art">
+            <polygon points={pts} fill={`url(#g-${t.terrain})`} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={3} strokeLinejoin="round" filter="url(#tile-shadow)" />
+            {/* bevel: light along the top edges, shade along the bottom */}
+            <polyline points={bevel(t, [3, 4, 5, 0])} fill="none" stroke="#ffffff" strokeOpacity={0.4} strokeWidth={3} strokeLinejoin="round" />
+            <polyline points={bevel(t, [0, 1, 2, 3])} fill="none" stroke="#000000" strokeOpacity={0.13} strokeWidth={3} strokeLinejoin="round" />
+            <g transform={`translate(${cx},${cy - (t.number !== null ? 26 : 4)}) scale(${t.number !== null ? 1 : 1.35})`} className="art">
               <TerrainArt terrain={t.terrain} />
             </g>
             {t.number !== null && (
               <g filter="url(#shadow)">
                 {/* Number card: big bold number with dots for how often it rolls. */}
-                <rect x={cx - 21} y={cy - 6} width={42} height={42} rx={8} fill="url(#token)" stroke={hot ? '#c0281c' : '#b9a57a'} strokeWidth={hot ? 2.5 : 1.5} />
+                <rect x={cx - 21} y={cy - 6} width={42} height={42} rx={10} fill="#ffffff" stroke={hot ? '#dc2626' : '#cbd5e1'} strokeWidth={hot ? 2.5 : 1.2} />
                 <text x={cx} y={cy + 23} className={`token ${hot ? 'hot' : ''}`}>
                   {t.number}
                 </text>
