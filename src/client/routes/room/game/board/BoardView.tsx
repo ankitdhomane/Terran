@@ -102,7 +102,7 @@ export function BoardView(props: {
         const cx = t.x * S;
         const cy = t.y * S;
         return (
-          <g key={t.id} className={clickable ? 'tile clickable' : 'tile'} onClick={clickable ? () => props.onTile?.(t.id) : undefined}>
+          <g key={t.id} data-tile={t.id} className={clickable ? 'tile clickable' : 'tile'} onClick={clickable ? () => props.onTile?.(t.id) : undefined}>
             <polygon points={pts} fill={`url(#g-${t.terrain})`} stroke="#f7ecd0" strokeWidth={3.5} strokeLinejoin="round" />
             <polygon points={hexAt(t, 0.88)} fill="none" stroke="#ffffff" strokeOpacity={0.18} strokeWidth={2} />
             <g transform={`translate(${cx},${cy - (t.number !== null ? 20 : 2)}) scale(${t.number !== null ? 0.95 : 1.3})`} className="art">
@@ -120,12 +120,14 @@ export function BoardView(props: {
               </g>
             )}
             {view.raiderTile === t.id && (
-              <g className="raider" transform={`translate(${cx + (t.number !== null ? 27 : 0)},${cy + (t.number !== null ? 4 : 14)})`} filter="url(#shadow)">
+              <g transform={`translate(${cx + (t.number !== null ? 27 : 0)},${cy + (t.number !== null ? 4 : 14)})`} filter="url(#shadow)">
+                <g className="raider">
                 <ellipse cx={0} cy={13} rx={10} ry={3.5} fill="#000" opacity={0.3} />
                 <path d="M-9,13 Q-10,-2 -6,-8 Q0,-16 6,-8 Q10,-2 9,13 Z" fill="#2b2233" stroke="#120d17" strokeWidth={1.2} />
                 <circle cx={0} cy={-10} r={6.5} fill="#2b2233" stroke="#120d17" strokeWidth={1.2} />
                 <circle cx={-2.2} cy={-10.5} r={1.1} fill="#ffcf4a" />
                 <circle cx={2.2} cy={-10.5} r={1.1} fill="#ffcf4a" />
+                </g>
               </g>
             )}
             {clickable && <polygon points={pts} className="tile-hint" />}
@@ -144,7 +146,7 @@ export function BoardView(props: {
         const y2 = b.y * S - (b.y - a.y) * S * 0.17;
         if (owner)
           return (
-            <g key={e.id} filter="url(#shadow)">
+            <g key={e.id} data-edge={e.id} filter="url(#shadow)">
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1d1a14" strokeWidth={11} strokeLinecap="round" />
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colorOf[owner]} strokeWidth={7.5} strokeLinecap="round" />
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeOpacity={0.35} strokeWidth={2} strokeLinecap="round" transform="translate(0,-1.5)" />
@@ -170,13 +172,13 @@ export function BoardView(props: {
           const isTarget = hv.has(v.id);
           const shape =
             b.kind === 'village' ? (
-              <g transform={`translate(${x},${y})`} filter="url(#shadow)">
+              <g filter="url(#shadow)">
                 <path d="M-11,10 L-11,-2 L0,-13 L11,-2 L11,10 Z" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
                 <path d="M0,-13 L11,-2 L11,10 L3,10 L3,-5 Z" fill="#000" opacity={0.18} />
                 <rect x={-3} y={2} width={6} height={8} fill="#1d1a14" opacity={0.55} />
               </g>
             ) : (
-              <g transform={`translate(${x},${y})`} filter="url(#shadow)">
+              <g filter="url(#shadow)">
                 <path d="M-16,12 L-16,-3 L-8,-13 L0,-3 L0,-7 L16,-7 L16,12 Z" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
                 <path d="M0,-7 L16,-7 L16,12 L0,12 Z" fill="#000" opacity={0.16} />
                 <path d="M2,-7 L9,-17 L16,-7" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
@@ -185,8 +187,10 @@ export function BoardView(props: {
               </g>
             );
           return (
-            <g key={v.id} className={isTarget ? 'spot' : undefined} onClick={isTarget ? () => props.onVertex?.(v.id) : undefined}>
-              {shape}
+            <g key={v.id} data-vertex={v.id} className={isTarget ? 'spot' : undefined} onClick={isTarget ? () => props.onVertex?.(v.id) : undefined}>
+              <g transform={`translate(${x},${y})`}>
+                <g className="piece">{shape}</g>
+              </g>
               {isTarget && <circle cx={x} cy={y} r={20} className="bubble ring" />}
             </g>
           );

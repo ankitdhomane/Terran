@@ -10,6 +10,7 @@ import { Hand } from './dock/Hand';
 import { Countdown } from './hud/Countdown';
 import { Dice } from './hud/Dice';
 import { Rail } from './hud/Rail';
+import { Effects } from './fx/Effects';
 import { DiscardModal } from './modals/DiscardModal';
 import { LeaveModal } from './modals/LeaveModal';
 import { MonopolyModal } from './modals/MonopolyModal';
@@ -94,7 +95,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         </div>
         {error && <div className="toast">{error}</div>}
         <div className="turn-box">
-          <Dice dice={v.dice} rollKey={`${v.turnNumber}-${v.log.length}`} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
+          <Dice dice={v.dice} rollKey={String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
             <Countdown deadline={update.deadline} serverNow={update.serverNow} />
             {primary && (
@@ -119,6 +120,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
       </footer>
 
+      <Effects view={v} />
       {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
       {modal === 'windfall' && <WindfallModal v={v} act={act} close={closeModal} />}
       {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
