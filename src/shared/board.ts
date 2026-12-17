@@ -65,18 +65,33 @@ export function tileNeighbors(board: Board, tileId: number): number[] {
   return [...out];
 }
 
-function numbersOk(board: Board, strict: boolean): boolean {
-  for (const tile of board.tiles) {
-    if (tile.number === null) continue;
-    for (const n of tileNeighbors(board, tile.id)) {
-      const other = board.tiles[n].number;
-      if (other === null) continue;
-      const red = (v: number) => v === 6 || v === 8;
-      if (red(tile.number) && red(other)) return false;
-      if (strict && tile.number === other) return false;
-    }
+/** How likely a number is to roll, as dots out of 36 (2 and 12 are 1, 6 and 8 are 5). */
+export const pips = (n: number | null) => (n === null ? 0 : 6 - Math.abs(7 - n));
+
+/**
+ * Lower is fairer. Mostly: how far each resource's average odds per tile stray from the board-wide
+ * average. A little extra for equal numbers next to each other and for one resource holding the
+ * same number twice.
+ */
+function boardScore(terrains: TerrainType[], numbers: (number | null)[], neighbors: number[][], avg: number): number {
+  const sum: Partial<Record<TerrainType, number>> = {};
+  const count: Partial<Record<TerrainType, number>> = {};
+  const seen = new Set<string>();
+  let score = 0;
+  terrains.forEach((t, i) => {
+    if (t === 'wasteland') return;
+    sum[t] = (sum[t] ?? 0) + pips(numbers[i]);
+    count[t] = (count[t] ?? 0) + 1;
+    const k = `${t}:${numbers[i]}`;
+    if (seen.has(k)) score += 0.15;
+    seen.add(k);
+    for (const n of neighbors[i]) if (n > i && numbers[n] !== null && numbers[n] === numbers[i]) score += 0.5;
+  });
+  for (const t of Object.keys(sum) as TerrainType[]) {
+    const diff = sum[t]! / count[t]! - avg;
+    score += diff * diff * count[t]!;
   }
-  return true;
+  return score;
 }
 
 /** Generates a random, fair board for the given map. */
@@ -88,29 +103,48 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   for (const [t, n] of Object.entries(def.terrain)) for (let i = 0; i < (n ?? 0); i++) terrains.push(t as TerrainType);
   if (terrains.length !== board.tiles.length) throw new Error(`Map ${mapId}: terrain count mismatch`);
 
-  // Red numbers (6 and 8) are placed first so they never touch; the rest are shuffled in.
-  // We also try to avoid the same number on neighbouring tiles, giving up on that after a while.
+  // Try many layouts and keep the fairest one. Hard rules: 6s and 8s never touch, and no terrain
+  // gets more than its share of 6s and 8s. Then we score how evenly the dice odds (pips) are spread
+  // across the five resources, and prefer boards where equal numbers don't sit side by side.
+  const neighbors = board.tiles.map((t) => tileNeighbors(board, t.id));
   const isRed = (v: number) => v === 6 || v === 8;
-  for (let attempt = 0; attempt < 3000; attempt++) {
-    rng.shuffle(terrains);
-    board.tiles.forEach((tile, i) => {
-      tile.terrain = terrains[i];
-      tile.number = null;
-    });
-    const producing = rng.shuffle(board.tiles.filter((t) => t.terrain !== 'wasteland'));
-    const reds = def.numbers.filter(isRed);
-    const others = rng.shuffle(def.numbers.filter((v) => !isRed(v)));
-    const redTiles: Tile[] = [];
+  const reds = def.numbers.filter(isRed);
+  const nonReds = def.numbers.filter((v) => !isRed(v));
+  const producingKinds = [...new Set(terrains.filter((t) => t !== 'wasteland'))];
+  const maxRedsPerKind = Math.ceil(reds.length / producingKinds.length);
+  const totalPips = def.numbers.reduce((sum, n) => sum + pips(n), 0);
+  const producingCount = terrains.filter((t) => t !== 'wasteland').length;
+
+  let best: { terrains: TerrainType[]; numbers: (number | null)[]; score: number } | null = null;
+  for (let attempt = 0, valid = 0; attempt < 5000 && valid < 300; attempt++) {
+    const layout = rng.shuffle([...terrains]);
+    const numbers: (number | null)[] = layout.map(() => null);
+    const producing = rng.shuffle(board.tiles.filter((t) => layout[t.id] !== 'wasteland').map((t) => t.id));
+
+    // Place the reds on tiles that don't touch each other and spread them across terrains.
+    const redCount: Partial<Record<TerrainType, number>> = {};
+    const redTiles: number[] = [];
     for (const t of producing) {
       if (redTiles.length === reds.length) break;
-      if (tileNeighbors(board, t.id).some((n) => redTiles.some((r) => r.id === n))) continue;
+      if (neighbors[t].some((n) => redTiles.includes(n))) continue;
+      if ((redCount[layout[t]] ?? 0) >= maxRedsPerKind) continue;
       redTiles.push(t);
+      redCount[layout[t]] = (redCount[layout[t]] ?? 0) + 1;
     }
     if (redTiles.length < reds.length) continue;
-    redTiles.forEach((t, i) => (t.number = reds[i]));
-    for (const t of producing) if (t.number === null) t.number = others.pop()!;
-    if (numbersOk(board, attempt < 2000)) break;
+    redTiles.forEach((t, i) => (numbers[t] = reds[i]));
+    const rest = rng.shuffle([...nonReds]);
+    for (const t of producing) if (numbers[t] === null) numbers[t] = rest.pop()!;
+    valid++;
+
+    const score = boardScore(layout, numbers, neighbors, totalPips / producingCount);
+    if (!best || score < best.score) best = { terrains: layout, numbers, score };
   }
+  if (!best) throw new Error(`Map ${mapId}: could not place numbers`);
+  board.tiles.forEach((tile) => {
+    tile.terrain = best!.terrains[tile.id];
+    tile.number = best!.numbers[tile.id];
+  });
 
   placeHarbors(board, def, rng);
   return board;
