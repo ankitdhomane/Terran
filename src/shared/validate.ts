@@ -55,7 +55,7 @@ export function parseAction(input: unknown): Action {
     case 'discard':
       return { type: a.type, cards: counts(a.cards) };
     case 'playWindfall': {
-      if (!Array.isArray(a.resources) || a.resources.length !== 2) return bad('Windfall takes exactly 2 resources');
+      if (!Array.isArray(a.resources) || a.resources.length !== 2) return bad('2 cards of choice takes exactly 2 resources');
       return { type: a.type, resources: [resource(a.resources[0], 'resource'), resource(a.resources[1], 'resource')] };
     }
     case 'playMonopoly':

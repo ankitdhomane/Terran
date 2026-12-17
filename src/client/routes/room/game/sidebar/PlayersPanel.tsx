@@ -39,7 +39,7 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
             <span className="mini-card fort" />
             {v.fortuneCounts[p.id]}
           </span>
-          <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Strongest Guard (+2 points)' : 'Guards played'}>
+          <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Most Robbers (+2 points)' : 'Robber cards played'}>
             <Icon name="shield" small /> {p.guardsPlayed}
           </span>
           <span className={`stat ${v.grandRoute === p.id ? 'award' : ''}`} title={v.grandRoute === p.id ? 'Grand Route (+2 points)' : 'Longest road'}>
