@@ -1,0 +1,43 @@
+import { useEffect, useRef } from 'react';
+import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
+import type { GameUpdate, RoomInfo } from '@shared/protocol';
+import { useServer } from '@client/lib/socket';
+
+export interface ServerState {
+  connected: boolean;
+  room: RoomInfo | null;
+  game: GameUpdate | null;
+}
+
+/** The room and game the server has seated you in, for any page under the root layout. */
+export const useServerState = () => useOutletContext<ServerState>();
+
+/**
+ * Wraps every page. The server decides which room you are in, so this keeps the URL in step with it:
+ * joining or creating a room takes you to /r/<code>, and leaving one takes you back to /.
+ */
+export function RootLayout() {
+  const server = useServer();
+  const { room } = server;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const wasInRoom = useRef(false);
+
+  useEffect(() => {
+    if (room) {
+      wasInRoom.current = true;
+      const path = `/r/${room.code}`;
+      if (pathname !== path) navigate(path, { replace: true });
+    } else if (wasInRoom.current) {
+      wasInRoom.current = false;
+      if (pathname !== '/') navigate('/', { replace: true });
+    }
+  }, [room, pathname, navigate]);
+
+  return (
+    <>
+      {!server.connected && <div className="banner">Connecting to the server…</div>}
+      <Outlet context={server} />
+    </>
+  );
+}
