@@ -74,6 +74,15 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
     if (myBuildWindow && mode === 'road') return { edges: legalRoadSpots(s, me.id) };
     if (myBuildWindow && mode === 'village') return { vertices: legalVillageSpots(s, me.id) };
     if (myBuildWindow && mode === 'town') return { vertices: legalTownSpots(s, me.id) };
+    if (myBuildWindow && mode === null) {
+      // No build button picked: show every spot you can afford, so you can build straight from the board.
+      const vertices = [
+        ...(affords(me, COSTS.village) ? legalVillageSpots(s, me.id) : []),
+        ...(affords(me, COSTS.town) ? legalTownSpots(s, me.id) : []),
+      ];
+      const edges = affords(me, COSTS.road) ? legalRoadSpots(s, me.id) : [];
+      return { vertices, edges };
+    }
     return {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, mode, myTurn, myBuildWindow]);
@@ -82,6 +91,8 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
     if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
     if (mode === 'village') return act({ type: 'buildVillage', vertex }, () => setMode(null));
     if (mode === 'town') return act({ type: 'buildTown', vertex }, () => setMode(null));
+    // Built straight from the board: your own village becomes a town, an empty spot gets a village.
+    return act(v.buildings[vertex] ? { type: 'buildTown', vertex } : { type: 'buildVillage', vertex });
   };
   const onEdge = (edge: number) => {
     if (v.phase === 'setup') return act({ type: 'placeRoad', edge });
@@ -94,7 +105,7 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
     if (v.phase === 'ended') return `${nameOf(v.winner!)} wins!`;
     if (v.phase === 'setup')
       return myTurn
-        ? `Place your ${v.setupStep?.round === 1 ? 'second' : 'first'} ${v.setupStep?.expect === 'village' ? 'Village' : 'Road'}`
+        ? `Tap a bubble to place your ${v.setupStep?.round === 1 ? 'second' : 'first'} ${v.setupStep?.expect === 'village' ? 'Village' : 'Road'}`
         : `${current.name} is placing a ${v.setupStep?.expect === 'village' ? 'Village' : 'Road'}`;
     if (v.phase === 'roll') return myTurn ? 'Your turn: roll the dice' : `${current.name} is about to roll`;
     if (v.phase === 'discard')
@@ -106,7 +117,7 @@ export function Game({ room, update }: { room: RoomInfo; update: GameUpdate }) {
       const who = v.players[v.extraBuilder!];
       return who.id === me.id ? 'Extra build phase: build now, or tap Done' : `${who.name} is in the extra build phase`;
     }
-    if (mode) return `Tap a highlighted spot to build a ${mode === 'road' ? 'Road' : mode === 'village' ? 'Village' : 'Town'}`;
+    if (mode) return `Tap a bubble to build a ${mode === 'road' ? 'Road' : mode === 'village' ? 'Village' : 'Town'}`;
     return myTurn ? 'Trade, build, or end your turn' : `${current.name}'s turn`;
   })();
 
@@ -269,14 +280,12 @@ function Die({ n, red }: { n: number | null; red?: boolean }) {
 }
 
 function Dice({ dice, rollKey, canRoll, onRoll }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void }) {
-  const total = dice ? dice[0] + dice[1] : null;
   return (
     <button className={`dice ${canRoll ? 'can-roll' : ''}`} disabled={!canRoll} onClick={onRoll} title={canRoll ? 'Roll the dice' : 'Last roll'}>
       <span className="dice-pair" key={dice ? rollKey : 'none'}>
         <Die n={dice?.[0] ?? null} />
         <Die n={dice?.[1] ?? null} red />
       </span>
-      <span className={`dice-total ${total === 7 ? 'seven' : ''}`}>{total ?? '–'}</span>
     </button>
   );
 }
@@ -601,72 +610,139 @@ function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act: (a: A
   );
 }
 
-function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: (a: Action) => void }) {
+function OfferRow({ who, dir, counts }: { who: Player; dir: 'in' | 'out'; counts: ResourceCounts }) {
+  return (
+    <div className="offer-row">
+      <Avatar name={who.name} color={who.color} size={34} />
+      <span className={`arrow ${dir}`} title={dir === 'in' ? 'You receive' : 'You give'}>
+        {dir === 'in' ? '⬇' : '⬆'}
+      </span>
+      <span className="offer-cards">
+        {RESOURCES.filter((r) => counts[r] > 0).map((r) => (
+          <ResCard key={r} r={r} small count={counts[r]} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** Small +/- card pickers used to write a counter-offer. */
+function CounterEditor({ me, base, onSend, onCancel }: { me: Player; base: { give: ResourceCounts; get: ResourceCounts }; onSend: (give: ResourceCounts, get: ResourceCounts) => void; onCancel: () => void }) {
+  // From my side: I give what they asked for, and get what they offered.
+  const [give, setGive] = useState({ ...base.get });
+  const [get, setGet] = useState({ ...base.give });
+  const row = (label: string, value: ResourceCounts, set: (c: ResourceCounts) => void, max?: ResourceCounts) => (
+    <div className="ce-row">
+      <span className="tp-label">{label}</span>
+      {RESOURCES.map((r) => (
+        <div key={r} className="ce-cell">
+          <ResCard r={r} small count={value[r] || undefined} dim={!!max && !max[r]} disabled={!!max && value[r] >= max[r]} onClick={() => set({ ...value, [r]: value[r] + 1 })} />
+          <button className="minus" disabled={!value[r]} onClick={() => set({ ...value, [r]: value[r] - 1 })}>
+            −
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+  const ok = countTotal(give) > 0 && countTotal(get) > 0 && RESOURCES.every((r) => give[r] <= me.hand[r]) && !RESOURCES.some((r) => give[r] && get[r]);
+  return (
+    <div className="counter-editor">
+      {row('You give', give, setGive, me.hand)}
+      {row('You get', get, setGet)}
+      <div className="offer-buttons">
+        <button className="sq" title="Back" onClick={onCancel}>
+          ←
+        </button>
+        <button className="sq ok wide" disabled={!ok} onClick={() => onSend(give, get)}>
+          Send counter
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: (a: Action, after?: () => void) => void }) {
   const t = v.trade!;
+  const [open, setOpen] = useState(true);
+  const [editing, setEditing] = useState(false);
   const mine = t.from === me.id;
   const from = v.players.find((p) => p.id === t.from)!;
   const forMe = !t.to || t.to.includes(me.id);
   if (!mine && !forMe) return null;
   const myResponse = t.responses[me.id];
   const canGive = RESOURCES.every((r) => me.hand[r] >= t.get[r]);
-  const cards = (c: ResourceCounts) => (
-    <span className="offer-cards">
-      {RESOURCES.filter((r) => c[r] > 0).map((r) => (
-        <ResCard key={r} r={r} small count={c[r]} />
-      ))}
-    </span>
-  );
   const targets = v.players.filter((p) => p.id !== t.from && (!t.to || t.to.includes(p.id)));
+
   return (
-    <div className="trade-offer" style={{ '--pc': from.color } as React.CSSProperties}>
-      <div className="offer-head">
-        <Avatar name={from.name} color={from.color} size={28} />
-        <b>{mine ? 'Your offer' : `${from.name} wants to trade`}</b>
-      </div>
-      <div className="offer-body">
-        <div>
-          <small>{mine ? 'You give' : 'You get'}</small>
-          {cards(t.give)}
-        </div>
-        <span className="offer-arrow">⇄</span>
-        <div>
-          <small>{mine ? 'You get' : 'You give'}</small>
-          {cards(t.get)}
-        </div>
-      </div>
-      {mine ? (
-        <>
-          <div className="offer-responses">
-            {targets.map((p) => {
-              const r = t.responses[p.id];
-              return (
-                <button
-                  key={p.id}
-                  disabled={r !== 'accept'}
-                  className={`resp ${r ?? 'wait'}`}
-                  onClick={() => act({ type: 'confirmTrade', with: p.id })}
-                  title={r === 'accept' ? `Trade with ${p.name}` : undefined}
-                >
+    <div className={`trade-offer ${open ? '' : 'closed'}`}>
+      <button className="offer-head" onClick={() => setOpen(!open)}>
+        <Avatar name={from.name} color={from.color} size={30} />
+        <b>{mine ? 'Your trade offer' : `${from.name} offers a trade`}</b>
+        <span className="chev">{open ? '⌃' : '⌄'}</span>
+      </button>
+      {open && mine && (
+        <div className="offer-list">
+          {targets.map((p) => {
+            const r = t.responses[p.id];
+            const c = r === 'counter' ? t.counters?.[p.id] : null;
+            const terms = c ?? t;
+            return (
+              <div key={p.id} className={`offer-box ${r ?? 'wait'}`}>
+                <div className="offer-box-head">
                   <Avatar name={p.name} color={p.color} size={22} />
-                  {p.name}
-                  <span className="resp-mark">{r === 'accept' ? '✓ Trade' : r === 'reject' ? '✕' : '…'}</span>
-                </button>
-              );
-            })}
+                  <b>{p.name}</b>
+                  <span className="resp-label">{r === 'accept' ? 'accepts' : r === 'reject' ? 'declines' : r === 'counter' ? 'counter-offer' : 'thinking…'}</span>
+                </div>
+                {(r === 'accept' || r === 'counter') && (
+                  <div className="offer-box-body">
+                    <div>
+                      <OfferRow who={p} dir="in" counts={terms.get} />
+                      <OfferRow who={me} dir="out" counts={terms.give} />
+                    </div>
+                    <button className="sq ok" title={`Trade with ${p.name}`} onClick={() => act({ type: 'confirmTrade', with: p.id })}>
+                      ✓
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="offer-buttons">
+            <button className="sq no wide" onClick={() => act({ type: 'cancelTrade' })}>
+              ✕ Cancel offer
+            </button>
           </div>
-          <button onClick={() => act({ type: 'cancelTrade' })}>Cancel offer</button>
-        </>
-      ) : (
-        <div className="row">
-          <button className={`grow ${myResponse === 'accept' ? 'primary' : 'accept'}`} disabled={!canGive} onClick={() => act({ type: 'respondTrade', response: 'accept' })}>
-            ✓ Accept
-          </button>
-          <button className={`grow ${myResponse === 'reject' ? 'on' : 'decline'}`} onClick={() => act({ type: 'respondTrade', response: 'reject' })}>
-            ✕ Decline
-          </button>
         </div>
       )}
-      {!mine && !canGive && <small className="muted">You don't have the cards they want.</small>}
+      {open && !mine && !editing && (
+        <div className="offer-main">
+          <div>
+            <OfferRow who={from} dir="in" counts={t.give} />
+            <OfferRow who={me} dir="out" counts={t.get} />
+          </div>
+          <div className="offer-buttons">
+            <button className="sq" title="Make a counter-offer" onClick={() => setEditing(true)} disabled={v.phase !== 'main'}>
+              ✎
+            </button>
+            <button className={`sq no ${myResponse === 'reject' ? 'picked' : ''}`} title="Decline" onClick={() => act({ type: 'respondTrade', response: 'reject' })}>
+              ✕
+            </button>
+            <button className={`sq ok ${myResponse === 'accept' ? 'picked' : ''}`} title="Accept" disabled={!canGive} onClick={() => act({ type: 'respondTrade', response: 'accept' })}>
+              ✓
+            </button>
+          </div>
+          {myResponse && <small className="muted">{myResponse === 'accept' ? 'You accepted. Waiting for ' + from.name + '.' : myResponse === 'counter' ? 'Counter-offer sent.' : 'You declined.'}</small>}
+          {!canGive && !myResponse && <small className="muted">You don't have the cards they want. Try a counter-offer.</small>}
+        </div>
+      )}
+      {open && !mine && editing && (
+        <CounterEditor
+          me={me}
+          base={t}
+          onCancel={() => setEditing(false)}
+          onSend={(give, get) => act({ type: 'counterTrade', give, get }, () => setEditing(false))}
+        />
+      )}
     </div>
   );
 }

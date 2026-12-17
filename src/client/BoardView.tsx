@@ -276,8 +276,8 @@ export function BoardView(props: {
         if (he.has(e.id))
           return (
             <g key={e.id} className="spot" onClick={() => props.onEdge?.(e.id)}>
-              <line x1={x1} y1={y1} x2={x2} y2={y2} className="edge-hint" />
-              <line x1={a.x * S} y1={a.y * S} x2={b.x * S} y2={b.y * S} stroke="transparent" strokeWidth={24} />
+              <line x1={a.x * S} y1={a.y * S} x2={b.x * S} y2={b.y * S} stroke="transparent" strokeWidth={22} />
+              <circle cx={(a.x + b.x) * S / 2} cy={(a.y + b.y) * S / 2} r={12} className="bubble edge-bubble" />
             </g>
           );
         return null;
@@ -310,15 +310,14 @@ export function BoardView(props: {
           return (
             <g key={v.id} className={isTarget ? 'spot' : undefined} onClick={isTarget ? () => props.onVertex?.(v.id) : undefined}>
               {shape}
-              {isTarget && <circle cx={x} cy={y} r={21} className="vertex-hint ring" />}
+              {isTarget && <circle cx={x} cy={y} r={20} className="bubble ring" />}
             </g>
           );
         }
         if (hv.has(v.id))
           return (
             <g key={v.id} className="spot" onClick={() => props.onVertex?.(v.id)}>
-              <circle cx={x} cy={y} r={20} fill="transparent" />
-              <circle cx={x} cy={y} r={9} className="vertex-hint" />
+              <circle cx={x} cy={y} r={16} className="bubble" />
             </g>
           );
         return null;
