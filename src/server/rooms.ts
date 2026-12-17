@@ -1,0 +1,226 @@
+// Room and game bookkeeping, independent of socket.io so it can be tested directly.
+
+import { GameError, actingPlayers, applyAction, autoAct, createGame, viewFor } from '../shared/engine';
+import type { GameUpdate, Member, PublicRoom, RoomInfo } from '../shared/protocol';
+import { DEFAULT_SETTINGS, type Action, type GameSettings, type GameState } from '../shared/types';
+
+const DISCONNECTED_GRACE_MS = 30_000;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export interface Room {
+  code: string;
+  hostId: string;
+  members: Member[];
+  settings: GameSettings;
+  game: GameState | null;
+  timer: NodeJS.Timeout | null;
+  deadline: number | null;
+  lastActive: number;
+}
+
+export interface RoomEvents {
+  onRoom(room: Room): void;
+  onGame(room: Room): void;
+}
+
+export function clampSettings(input: Partial<GameSettings>): GameSettings {
+  const s = { ...DEFAULT_SETTINGS, ...input };
+  const clamp = (v: number, lo: number, hi: number, d: number) =>
+    Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
+  return {
+    mapId: ['auto', 'random', 'smallIsle', 'twinCoast', 'greatArchipelago'].includes(s.mapId) ? s.mapId : 'auto',
+    maxPlayers: clamp(s.maxPlayers, 2, 8, 4),
+    privateGame: !!s.privateGame,
+    pointsToWin: clamp(s.pointsToWin, 3, 20, 10),
+    discardLimit: clamp(s.discardLimit, 5, 20, 7),
+    turnTimerSeconds: [0, 30, 60, 90, 120, 180].includes(s.turnTimerSeconds) ? s.turnTimerSeconds : 60,
+    extraBuildPhase: !!s.extraBuildPhase,
+    hideBankCards: !!s.hideBankCards,
+    friendlyRaider: !!s.friendlyRaider,
+    balancedDice: !!s.balancedDice,
+  };
+}
+
+export class RoomManager {
+  rooms = new Map<string, Room>();
+  constructor(private events: RoomEvents) {}
+
+  private newCode() {
+    for (;;) {
+      let code = '';
+      for (let i = 0; i < 5; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      if (!this.rooms.has(code)) return code;
+    }
+  }
+
+  get(code: string) {
+    return this.rooms.get(code.toUpperCase().trim());
+  }
+
+  create(playerId: string, name: string): Room {
+    const room: Room = {
+      code: this.newCode(),
+      hostId: playerId,
+      members: [{ id: playerId, name: cleanName(name), connected: true }],
+      settings: { ...DEFAULT_SETTINGS },
+      game: null,
+      timer: null,
+      deadline: null,
+      lastActive: Date.now(),
+    };
+    this.rooms.set(room.code, room);
+    return room;
+  }
+
+  join(room: Room, playerId: string, name: string) {
+    const existing = room.members.find((m) => m.id === playerId);
+    if (existing) {
+      existing.connected = true;
+      if (!room.game) existing.name = cleanName(name);
+    } else {
+      if (room.game) throw new GameError('This game has already started');
+      if (room.members.length >= room.settings.maxPlayers) throw new GameError('This room is full');
+      room.members.push({ id: playerId, name: uniqueName(room, cleanName(name)), connected: true });
+    }
+    room.lastActive = Date.now();
+    this.events.onRoom(room);
+    this.schedule(room);
+  }
+
+  disconnect(room: Room, playerId: string) {
+    const m = room.members.find((x) => x.id === playerId);
+    if (!m) return;
+    if (!room.game) {
+      room.members = room.members.filter((x) => x.id !== playerId);
+      if (!room.members.length) return this.remove(room);
+      if (room.hostId === playerId) room.hostId = room.members[0].id;
+    } else {
+      m.connected = false;
+    }
+    this.events.onRoom(room);
+    this.schedule(room);
+  }
+
+  updateSettings(room: Room, playerId: string, settings: GameSettings) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can change settings');
+    if (room.game) throw new GameError('The game has started');
+    const next = clampSettings(settings);
+    if (next.maxPlayers < room.members.length) throw new GameError('More players have already joined');
+    room.settings = next;
+    this.events.onRoom(room);
+  }
+
+  start(room: Room, playerId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can start the game');
+    if (room.game) throw new GameError('The game has already started');
+    if (room.members.length < 2) throw new GameError('You need at least 2 players');
+    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31));
+    room.lastActive = Date.now();
+    this.events.onRoom(room);
+    this.changed(room);
+  }
+
+  newGame(room: Room, playerId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can start a new game');
+    if (room.game?.phase !== 'ended') throw new GameError('The current game is still running');
+    room.game = null;
+    room.members = room.members.filter((m) => m.connected);
+    this.clearTimer(room);
+    this.events.onRoom(room);
+    this.events.onGame(room);
+  }
+
+  act(room: Room, playerId: string, action: Action) {
+    if (!room.game) throw new GameError('The game has not started');
+    room.game = applyAction(room.game, playerId, action);
+    room.lastActive = Date.now();
+    this.changed(room);
+  }
+
+  update(room: Room, playerId: string): GameUpdate | null {
+    if (!room.game) return null;
+    return { view: viewFor(room.game, playerId), deadline: room.deadline, serverNow: Date.now() };
+  }
+
+  info(room: Room): RoomInfo {
+    return {
+      code: room.code,
+      hostId: room.hostId,
+      members: room.members,
+      settings: room.settings,
+      started: !!room.game,
+    };
+  }
+
+  publicRooms(): PublicRoom[] {
+    return [...this.rooms.values()]
+      .filter((r) => !r.game && !r.settings.privateGame)
+      .map((r) => ({
+        code: r.code,
+        host: r.members.find((m) => m.id === r.hostId)?.name ?? '?',
+        players: r.members.length,
+        maxPlayers: r.settings.maxPlayers,
+      }));
+  }
+
+  private changed(room: Room) {
+    this.schedule(room);
+    this.events.onGame(room);
+  }
+
+  private clearTimer(room: Room) {
+    if (room.timer) clearTimeout(room.timer);
+    room.timer = null;
+    room.deadline = null;
+  }
+
+  /** Sets the turn timer, or a shorter grace timer when the acting player is offline. */
+  private schedule(room: Room) {
+    this.clearTimer(room);
+    const g = room.game;
+    if (!g || g.phase === 'ended') return;
+    const acting = actingPlayers(g);
+    const offline = acting.some((id) => !room.members.find((m) => m.id === id)?.connected);
+    const limit = room.settings.turnTimerSeconds * 1000;
+    let deadline: number | null = limit ? g.phaseStartedAt + limit : null;
+    if (offline) deadline = Math.min(deadline ?? Infinity, Date.now() + DISCONNECTED_GRACE_MS);
+    if (deadline === null) return;
+    room.deadline = limit ? deadline : null;
+    room.timer = setTimeout(() => this.timeout(room), Math.max(0, deadline - Date.now()));
+  }
+
+  private timeout(room: Room) {
+    if (!room.game) return;
+    try {
+      room.game = autoAct(room.game);
+    } catch (e) {
+      console.error('autoAct failed', e);
+      return;
+    }
+    this.changed(room);
+  }
+
+  remove(room: Room) {
+    this.clearTimer(room);
+    this.rooms.delete(room.code);
+  }
+
+  /** Drops rooms nobody has touched for a while. */
+  sweep(maxIdleMs = 6 * 3600_000) {
+    const now = Date.now();
+    for (const room of this.rooms.values()) {
+      const anyone = room.members.some((m) => m.connected);
+      if (now - room.lastActive > maxIdleMs || (!anyone && now - room.lastActive > 3600_000)) this.remove(room);
+    }
+  }
+}
+
+function cleanName(name: string) {
+  return (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
+}
+
+function uniqueName(room: Room, name: string) {
+  let n = name;
+  for (let i = 2; room.members.some((m) => m.name === n); i++) n = `${name} ${i}`;
+  return n;
+}

@@ -1,0 +1,204 @@
+// Core data types shared by the engine, the server and the client.
+
+export const RESOURCES = ['timber', 'clay', 'wool', 'grain', 'ore'] as const;
+export type Resource = (typeof RESOURCES)[number];
+export type ResourceCounts = Record<Resource, number>;
+
+export type TerrainType = 'forest' | 'hills' | 'pasture' | 'field' | 'mountain' | 'wasteland';
+
+export const TERRAIN_RESOURCE: Record<TerrainType, Resource | null> = {
+  forest: 'timber',
+  hills: 'clay',
+  pasture: 'wool',
+  field: 'grain',
+  mountain: 'ore',
+  wasteland: null,
+};
+
+export type FortuneType = 'guard' | 'victoryPoint' | 'roadBuilder' | 'windfall' | 'monopoly';
+
+export type MapId = 'smallIsle' | 'twinCoast' | 'greatArchipelago';
+
+export interface GameSettings {
+  mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
+  maxPlayers: number; // 2..8
+  privateGame: boolean;
+  pointsToWin: number; // 3..20
+  discardLimit: number; // 5..20
+  turnTimerSeconds: number; // 0 = off
+  extraBuildPhase: boolean; // only used with 5+ players
+  hideBankCards: boolean;
+  friendlyRaider: boolean;
+  balancedDice: boolean;
+}
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  mapId: 'auto',
+  maxPlayers: 4,
+  privateGame: true,
+  pointsToWin: 10,
+  discardLimit: 7,
+  turnTimerSeconds: 60,
+  extraBuildPhase: true,
+  hideBankCards: false,
+  friendlyRaider: false,
+  balancedDice: false,
+};
+
+export interface Tile {
+  id: number;
+  x: number; // centre, in hex-size units
+  y: number;
+  terrain: TerrainType;
+  number: number | null;
+  vertices: number[]; // 6 vertex ids, clockwise from top
+  edges: number[]; // 6 edge ids
+}
+
+export interface Vertex {
+  id: number;
+  x: number;
+  y: number;
+  tiles: number[];
+  edges: number[];
+  neighbors: number[];
+  harbor: number | null; // harbor id
+}
+
+export interface Edge {
+  id: number;
+  a: number; // vertex id
+  b: number;
+  tiles: number[];
+}
+
+export interface Harbor {
+  id: number;
+  resource: Resource | null; // null = 3:1 any
+  edge: number;
+}
+
+export interface Board {
+  mapId: MapId;
+  tiles: Tile[];
+  vertices: Vertex[];
+  edges: Edge[];
+  harbors: Harbor[];
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  color: string;
+  hand: ResourceCounts;
+  fortunes: FortuneType[]; // in hand, playable
+  newFortunes: FortuneType[]; // bought this turn, not yet playable
+  guardsPlayed: number;
+  villagesLeft: number;
+  townsLeft: number;
+  roadsLeft: number;
+  longestRoad: number;
+}
+
+export interface TradeOffer {
+  id: number;
+  from: string;
+  give: ResourceCounts; // what the offerer gives
+  get: ResourceCounts; // what the offerer wants
+  to: string[] | null; // null = everyone
+  responses: Record<string, 'accept' | 'reject'>;
+}
+
+export type Phase =
+  | 'setup'
+  | 'roll'
+  | 'discard'
+  | 'moveRaider'
+  | 'steal'
+  | 'main'
+  | 'roadBuilding'
+  | 'extraBuild'
+  | 'ended';
+
+export interface LogEntry {
+  t: number;
+  player?: string;
+  text: string;
+}
+
+export interface GameState {
+  settings: GameSettings;
+  board: Board;
+  players: Player[];
+  current: number; // index into players
+  phase: Phase;
+  setupStep: { round: 0 | 1; expect: 'village' | 'road'; lastVillage: number | null } | null;
+  turnNumber: number;
+  dice: [number, number] | null;
+  hasRolled: boolean;
+  fortunePlayedThisTurn: boolean;
+  pendingDiscards: Record<string, number>; // playerId -> cards still to discard
+  raiderTile: number;
+  afterRaider: 'roll' | 'main'; // where to go once the raider is resolved
+  stealCandidates: string[];
+  freeRoads: number;
+  extraBuilder: number | null; // index of player currently in the extra build phase
+  roads: Record<number, string>; // edge -> player
+  buildings: Record<number, { owner: string; kind: 'village' | 'town' }>; // vertex -> building
+  bank: ResourceCounts;
+  fortuneDeck: FortuneType[];
+  diceDeck: number[]; // remaining balanced-dice outcomes, encoded as d1*10+d2
+  grandRoute: string | null;
+  strongestGuard: string | null;
+  trade: TradeOffer | null;
+  nextTradeId: number;
+  winner: string | null;
+  log: LogEntry[];
+  rng: number; // seeded RNG state
+  phaseStartedAt: number; // ms timestamp, for the turn timer
+}
+
+export type Action =
+  | { type: 'placeVillage'; vertex: number }
+  | { type: 'placeRoad'; edge: number }
+  | { type: 'rollDice' }
+  | { type: 'discard'; cards: ResourceCounts }
+  | { type: 'moveRaider'; tile: number }
+  | { type: 'steal'; victim: string }
+  | { type: 'buildRoad'; edge: number }
+  | { type: 'buildVillage'; vertex: number }
+  | { type: 'buildTown'; vertex: number }
+  | { type: 'buyFortune' }
+  | { type: 'playGuard' }
+  | { type: 'playRoadBuilder' }
+  | { type: 'playWindfall'; resources: [Resource, Resource] }
+  | { type: 'playMonopoly'; resource: Resource }
+  | { type: 'bankTrade'; give: Resource; get: Resource }
+  | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; to: string[] | null }
+  | { type: 'respondTrade'; response: 'accept' | 'reject' }
+  | { type: 'confirmTrade'; with: string }
+  | { type: 'cancelTrade' }
+  | { type: 'endTurn' }
+  | { type: 'passExtraBuild' };
+
+export const emptyCounts = (): ResourceCounts => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
+
+export const countTotal = (c: ResourceCounts) => RESOURCES.reduce((s, r) => s + c[r], 0);
+
+export const PLAYER_COLORS = [
+  '#e74c3c', // red
+  '#3498db', // blue
+  '#f1c40f', // yellow
+  '#ecf0f1', // white
+  '#e67e22', // orange
+  '#2ecc71', // green
+  '#9b59b6', // purple
+  '#8b5a2b', // brown
+];
+
+export const COSTS: Record<'road' | 'village' | 'town' | 'fortune', Partial<ResourceCounts>> = {
+  road: { timber: 1, clay: 1 },
+  village: { timber: 1, clay: 1, wool: 1, grain: 1 },
+  town: { grain: 2, ore: 3 },
+  fortune: { wool: 1, grain: 1, ore: 1 },
+};

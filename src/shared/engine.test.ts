@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import { buildGeometry, generateBoard, tileNeighbors } from './board';
+import {
+  applyAction,
+  autoAct,
+  createGame,
+  legalRoadSpots,
+  legalVillageSpots,
+  longestRoadFor,
+  totalPoints,
+  viewFor,
+} from './engine';
+import { MAPS } from './maps';
+import { Rng } from './rng';
+import { DEFAULT_SETTINGS, RESOURCES, countTotal, emptyCounts, type GameSettings, type GameState, type MapId } from './types';
+
+const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
+const settings = (over: Partial<GameSettings> = {}): GameSettings => ({ ...DEFAULT_SETTINGS, ...over });
+
+function finishSetup(s: GameState): GameState {
+  while (s.phase === 'setup') s = autoAct(s, 1000);
+  return s;
+}
+
+function totalCards(s: GameState) {
+  return RESOURCES.reduce((sum, r) => sum + s.bank[r], 0) + s.players.reduce((sum, p) => sum + countTotal(p.hand), 0);
+}
+
+describe('maps', () => {
+  for (const id of Object.keys(MAPS) as MapId[]) {
+    const def = MAPS[id];
+    it(`${def.name} has consistent counts`, () => {
+      const tiles = def.rows.reduce((a, b) => a + b, 0);
+      const terrain = Object.values(def.terrain).reduce((a, b) => a + (b ?? 0), 0);
+      expect(terrain).toBe(tiles);
+      expect(def.numbers.length).toBe(tiles - (def.terrain.wasteland ?? 0));
+      expect(def.numbers).not.toContain(7);
+      expect(buildGeometry(def).tiles.length).toBe(tiles);
+    });
+
+    it(`${def.name} generates fair boards`, () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const b = generateBoard(id, new Rng(seed));
+        expect(b.harbors.length).toBe(def.harbors.length);
+        const harborVertices = b.harbors.flatMap((h) => [b.edges[h.edge].a, b.edges[h.edge].b]);
+        expect(new Set(harborVertices).size).toBe(harborVertices.length);
+        for (const t of b.tiles) {
+          if (t.number !== 6 && t.number !== 8) continue;
+          for (const n of tileNeighbors(b, t.id)) expect([6, 8]).not.toContain(b.tiles[n].number);
+        }
+      }
+    });
+  }
+});
+
+describe('setup', () => {
+  it('uses snake order and pays out from the second village', () => {
+    let s = createGame(people(3), settings(), 42);
+    const order: string[] = [];
+    while (s.phase === 'setup') {
+      order.push(s.players[s.current].id);
+      s = autoAct(s, 1000);
+    }
+    const ids = s.players.map((p) => p.id);
+    expect(order).toEqual([ids[0], ids[1], ids[2], ids[2], ids[1], ids[0]]);
+    expect(s.phase).toBe('roll');
+    expect(s.current).toBe(0);
+    for (const p of s.players) {
+      expect(p.villagesLeft).toBe(3);
+      expect(p.roadsLeft).toBe(13);
+      expect(countTotal(p.hand)).toBeGreaterThan(0);
+    }
+  });
+
+  it('enforces the distance rule', () => {
+    let s = createGame(people(2), settings(), 7);
+    const p = s.players[0].id;
+    const v = 10;
+    s = applyAction(s, p, { type: 'placeVillage', vertex: v });
+    for (const n of s.board.vertices[v].neighbors) expect(legalVillageSpots(s, s.players[1].id)).not.toContain(n);
+    expect(() => applyAction(s, p, { type: 'placeRoad', edge: 9999 })).toThrow();
+  });
+});
+
+describe('turns', () => {
+  it('keeps the total number of resource cards constant across a long random game', () => {
+    for (const n of [2, 4, 6, 8]) {
+      let s = finishSetup(createGame(people(n), settings({ turnTimerSeconds: 0 }), 100 + n));
+      const start = totalCards(s);
+      for (let i = 0; i < 400 && s.phase !== 'ended'; i++) {
+        s = randomStep(s, i);
+        expect(totalCards(s)).toBe(start);
+      }
+    }
+  });
+
+  it('makes players over the limit discard half on a 7', () => {
+    let s = finishSetup(createGame(people(2), settings(), 5));
+    const p1 = s.players[1];
+    s.players[1].hand = { timber: 4, clay: 4, wool: 2, grain: 0, ore: 0 };
+    // force a 7 by finding a seed that rolls it
+    for (let seed = 0; seed < 500; seed++) {
+      const t = applyAction({ ...s, rng: seed }, s.players[0].id, { type: 'rollDice' });
+      if (t.dice![0] + t.dice![1] === 7) {
+        s = t;
+        break;
+      }
+    }
+    expect(s.phase).toBe('discard');
+    expect(s.pendingDiscards[p1.id]).toBe(5);
+    expect(() =>
+      applyAction(s, p1.id, { type: 'discard', cards: { ...emptyCounts(), timber: 4 } }),
+    ).toThrow();
+    s = applyAction(s, p1.id, { type: 'discard', cards: { ...emptyCounts(), timber: 4, clay: 1 } });
+    expect(s.phase).toBe('moveRaider');
+  });
+
+  it('runs an extra build phase at 5+ players when enabled', () => {
+    let s = finishSetup(createGame(people(5), settings({ extraBuildPhase: true }), 9));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    s = applyAction(s, s.players[0].id, { type: 'endTurn' });
+    expect(s.phase).toBe('extraBuild');
+    for (let i = 1; i < 5; i++) {
+      expect(s.extraBuilder).toBe(i);
+      s = applyAction(s, s.players[i].id, { type: 'passExtraBuild' });
+    }
+    expect(s.phase).toBe('roll');
+    expect(s.current).toBe(1);
+
+    let t = finishSetup(createGame(people(5), settings({ extraBuildPhase: false }), 9));
+    t = applyAction(t, t.players[0].id, { type: 'rollDice' });
+    while (t.phase !== 'main') t = autoAct(t, 1000);
+    t = applyAction(t, t.players[0].id, { type: 'endTurn' });
+    expect(t.phase).toBe('roll');
+  });
+});
+
+describe('building and awards', () => {
+  it('charges costs and awards the Grand Route at 5 roads', () => {
+    let s = finishSetup(createGame(people(2), settings(), 11));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const me = s.players[0];
+    me.hand = { timber: 10, clay: 10, wool: 0, grain: 0, ore: 0 };
+    expect(s.grandRoute).toBeNull();
+    let guard = 0;
+    while (s.grandRoute !== me.id && guard++ < 10) {
+      // extend from the end of my current longest road where possible
+      const spots = legalRoadSpots(s, me.id);
+      let best = spots[0];
+      let bestLen = -1;
+      for (const e of spots) {
+        const t = structuredClone(s);
+        t.roads[e] = me.id;
+        const len = longestRoadFor(t, me.id);
+        if (len > bestLen) [best, bestLen] = [e, len];
+      }
+      s = applyAction(s, me.id, { type: 'buildRoad', edge: best });
+    }
+    expect(s.grandRoute).toBe(me.id);
+    expect(longestRoadFor(s, me.id)).toBeGreaterThanOrEqual(5);
+    expect(totalPoints(s, me.id)).toBe(4);
+  });
+
+  it('applies harbor rates in bank trades', () => {
+    let s = finishSetup(createGame(people(2), settings(), 3));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const me = s.players[0];
+    me.hand = { timber: 3, clay: 0, wool: 0, grain: 0, ore: 0 };
+    expect(() => applyAction(s, me.id, { type: 'bankTrade', give: 'timber', get: 'ore' })).toThrow();
+    me.hand.timber = 4;
+    s = applyAction(s, me.id, { type: 'bankTrade', give: 'timber', get: 'ore' });
+    expect(s.players[0].hand.ore).toBe(1);
+  });
+
+  it('swaps cards in a player trade', () => {
+    let s = finishSetup(createGame(people(3), settings(), 21));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const [a, b] = s.players;
+    a.hand = { timber: 2, clay: 0, wool: 0, grain: 0, ore: 0 };
+    b.hand = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 };
+    s = applyAction(s, a.id, {
+      type: 'offerTrade',
+      give: { ...emptyCounts(), timber: 2 },
+      get: { ...emptyCounts(), ore: 1 },
+      to: null,
+    });
+    s = applyAction(s, b.id, { type: 'respondTrade', response: 'accept' });
+    s = applyAction(s, a.id, { type: 'confirmTrade', with: b.id });
+    expect(s.players[0].hand).toEqual({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 });
+    expect(s.players[1].hand).toEqual({ timber: 2, clay: 0, wool: 0, grain: 0, ore: 0 });
+  });
+
+  it('ends the game when the current player reaches the target', () => {
+    let s = finishSetup(createGame(people(2), settings({ pointsToWin: 3 }), 8));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const me = s.players[0];
+    me.hand = { timber: 0, clay: 0, wool: 0, grain: 2, ore: 3 };
+    const v = Number(Object.entries(s.buildings).find(([, b]) => b.owner === me.id)![0]);
+    s = applyAction(s, me.id, { type: 'buildTown', vertex: v });
+    expect(s.phase).toBe('ended');
+    expect(s.winner).toBe(me.id);
+  });
+});
+
+describe('views', () => {
+  it('hides other hands and the deck', () => {
+    const s = finishSetup(createGame(people(3), settings({ hideBankCards: true }), 2));
+    const v = viewFor(s, s.players[0].id);
+    expect(v.players[1].hand).toEqual(emptyCounts());
+    expect(v.handCounts[s.players[1].id]).toBe(countTotal(s.players[1].hand));
+    expect(v.bank).toBeNull();
+    expect((v as unknown as Record<string, unknown>).fortuneDeck).toBeUndefined();
+  });
+});
+
+// A player that picks a random sensible action; used to fuzz the engine.
+function randomStep(s: GameState, i: number): GameState {
+  const rng = new Rng(i * 7919 + 1);
+  const cur = s.players[s.current];
+  if (s.phase === 'main' && rng.next() < 0.6) {
+    const tries: (() => GameState)[] = [
+      () => applyAction(s, cur.id, { type: 'buildVillage', vertex: legalVillageSpots(s, cur.id)[0] }),
+      () => applyAction(s, cur.id, { type: 'buildRoad', edge: legalRoadSpots(s, cur.id)[rng.int(5)] }),
+      () => applyAction(s, cur.id, { type: 'buildTown', vertex: Number(Object.keys(s.buildings).find((v) => s.buildings[+v].owner === cur.id && s.buildings[+v].kind === 'village')) }),
+      () => applyAction(s, cur.id, { type: 'buyFortune' }),
+      () => applyAction(s, cur.id, { type: 'playGuard' }),
+      () => applyAction(s, cur.id, { type: 'playMonopoly', resource: 'ore' }),
+      () => applyAction(s, cur.id, { type: 'playWindfall', resources: ['ore', 'grain'] }),
+      () => applyAction(s, cur.id, { type: 'playRoadBuilder' }),
+      () => applyAction(s, cur.id, { type: 'bankTrade', give: RESOURCES[rng.int(5)], get: RESOURCES[rng.int(5)] }),
+    ];
+    for (const t of rng.shuffle(tries)) {
+      try {
+        return t();
+      } catch {
+        /* not legal right now, try another */
+      }
+    }
+  }
+  if (s.phase === 'roadBuilding') {
+    const spots = legalRoadSpots(s, cur.id);
+    return applyAction(s, cur.id, { type: 'buildRoad', edge: spots[0] });
+  }
+  return autoAct(s, 1000 + i);
+}
