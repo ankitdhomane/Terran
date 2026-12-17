@@ -146,7 +146,10 @@ export function BoardView(props: {
         const y2 = b.y * S - (b.y - a.y) * S * 0.17;
         if (owner)
           return (
-            <g key={e.id} data-edge={e.id} filter="url(#shadow)">
+            // No SVG filter here: a vertical road has a zero-width bounding box, and a filter sized from that box
+            // hides the road completely. The drop shadow is drawn as its own offset line instead.
+            <g key={e.id} data-edge={e.id}>
+              <line x1={x1} y1={y1 + 2.5} x2={x2} y2={y2 + 2.5} stroke="#000" strokeOpacity={0.35} strokeWidth={12} strokeLinecap="round" />
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1d1a14" strokeWidth={11} strokeLinecap="round" />
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colorOf[owner]} strokeWidth={7.5} strokeLinecap="round" />
               <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeOpacity={0.35} strokeWidth={2} strokeLinecap="round" transform="translate(0,-1.5)" />
