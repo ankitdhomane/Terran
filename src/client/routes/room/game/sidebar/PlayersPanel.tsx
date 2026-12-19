@@ -3,6 +3,8 @@ import type { RoomInfo } from '@shared/protocol';
 import type { Player } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { Icon } from '@client/components/Icon';
+import { defenceOf } from '@shared/frontier';
+import { asState } from '../state';
 
 type Members = RoomInfo['members'];
 
@@ -40,13 +42,26 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
             <span className="mini-card res" />
             {v.handCounts[p.id]}
           </span>
-          <span className="stat" title="Fortune cards">
-            <span className="mini-card fort" />
-            {v.fortuneCounts[p.id]}
-          </span>
-          <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Most Robbers (+2 points)' : 'Robber cards played'}>
-            <Icon name="shield" small /> {p.guardsPlayed}
-          </span>
+          {v.frontier ? (
+            <>
+              <span className="stat" title="Active warden strength">
+                <Icon name="shield" small /> {defenceOf(asState(v), p.id)}
+              </span>
+              <span className={`stat ${p.frontier?.shields ? 'award' : ''}`} title="Shields of Terran (+1 point each)">
+                <Icon name="trophy" small /> {p.frontier?.shields ?? 0}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="stat" title="Fortune cards">
+                <span className="mini-card fort" />
+                {v.fortuneCounts[p.id]}
+              </span>
+              <span className={`stat ${v.strongestGuard === p.id ? 'award' : ''}`} title={v.strongestGuard === p.id ? 'Most Robbers (+2 points)' : 'Robber cards played'}>
+                <Icon name="shield" small /> {p.guardsPlayed}
+              </span>
+            </>
+          )}
           <span className={`stat ${v.grandRoute === p.id ? 'award' : ''}`} title={v.grandRoute === p.id ? 'Grand Route (+2 points)' : 'Longest road'}>
             <Icon name="route" small /> {p.longestRoad}
           </span>

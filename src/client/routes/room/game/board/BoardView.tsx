@@ -277,7 +277,8 @@ export function BoardView(props: {
               {Array.from({ length: w.rank }, (_, i) => (
                 <path key={i} d={`M-6,${-6 + i * 6} L0,${-2 + i * 6} L6,${-6 + i * 6}`} fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" className="rank" />
               ))}
-              {(target || props.selectedWarden === id) && <circle r={20} className="bubble ring" />}
+              {target && <circle r={20} className="bubble ring" />}
+              {props.selectedWarden === id && <circle r={20} className="warden-sel" />}
             </g>
           );
         })}
