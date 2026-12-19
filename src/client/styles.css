@@ -103,6 +103,9 @@ h1, h2, h3, h4 { margin: 0.2em 0; font-family: var(--display); letter-spacing: -
 .choice-grid.map-row::-webkit-scrollbar { display: none; }
 .map-row .choice { flex: 0 0 150px; scroll-snap-align: start; }
 
+.mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.choice.mode { padding: 12px 14px; }
+.choice.mode b { margin-top: 0; font-family: var(--display); font-size: 1.05rem; }
 .rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
 .rule-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 3px; padding: 10px 11px; border-radius: 14px; background: #fff; border: 2px solid var(--line); box-shadow: var(--shadow-sm); min-height: 0; transition: border-color .12s, background .12s, box-shadow .12s; }
 .rule-tile:hover:not(:disabled) { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
@@ -116,6 +119,7 @@ h1, h2, h3, h4 { margin: 0.2em 0; font-family: var(--display); letter-spacing: -
 
 .adv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .setting-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.setting-note { color: #a15c00; font-size: .8rem; line-height: 1.3; }
 .setting-label { font-weight: 600; font-size: .9rem; display: flex; align-items: center; color: var(--ink); }
 .setting-label .icon.sm { color: var(--sea-dark); }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -698,3 +702,58 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .pg-log .log-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .award-pop b { white-space: nowrap; }
 @media (max-width: 820px) { .award-pop { top: 64px; } }
+
+/* ----- Frontier mode ----- */
+.hand-goods { display: flex; gap: 8px; padding-left: 10px; margin-left: 2px; border-left: 2px solid var(--line); }
+.hand-goods .rescard { flex-shrink: 1; min-width: 36px; }
+.goods-pick { display: flex; gap: 10px; justify-content: center; }
+
+.frontier-bar { position: absolute; top: 10px; right: 12px; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; background: rgba(255,255,255,.96); border-radius: 16px; box-shadow: 0 6px 18px rgba(6,44,59,.3); font-family: var(--display); }
+.omen { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; background: #fff; border: 2px solid #cbd5e1; font-weight: 800; color: var(--muted); }
+.omen.ship { background: #e0f2fe; border-color: #7dd3fc; }
+.omen.learning, .omen.commerce, .omen.order { background: var(--gc); border-color: color-mix(in srgb, var(--gc) 70%, #000); }
+.omen svg { width: 30px; height: 30px; }
+.fleet { display: flex; flex-direction: column; gap: 4px; }
+.fleet-track { display: flex; align-items: center; gap: 4px; }
+.fleet-dot { width: 14px; height: 14px; border-radius: 50%; background: #cfe8f3; display: grid; place-items: center; position: relative; }
+.fleet-dot.land { border-radius: 4px; background: #fcd9b6; width: 18px; height: 18px; }
+.fleet-dot.here { background: transparent; }
+.fleet-dot .ship { width: 26px; height: 26px; position: absolute; }
+.fleet-score { display: flex; gap: 10px; font-size: .72rem; font-weight: 700; color: var(--ink); }
+.fleet-score .bad { color: #c2410c; }
+.fleet-score .good { color: #15803d; }
+.fleet-score .muted { font-weight: 500; }
+
+.guild-panel { gap: 8px; }
+.guild-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--gc, #94a3b8) 9%, #fff); border: 1px solid color-mix(in srgb, var(--gc, #94a3b8) 30%, #fff); }
+.guild-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.guild-info b { font-family: var(--display); }
+.guild-info small { color: var(--muted); font-size: .74rem; line-height: 1.25; }
+.guild-steps { display: flex; gap: 4px; }
+.guild-steps .step { width: 26px; height: 8px; border-radius: 4px; background: #e2e8f0; }
+.guild-steps .step.on { background: var(--gc); }
+.guild-steps .step.perk { outline: 2px solid color-mix(in srgb, var(--gc) 40%, #fff); outline-offset: 1px; }
+.guild-steps .step.cap { box-shadow: 0 -3px 0 #fbbf24 inset; }
+.guild-buy { display: flex; flex-direction: column; align-items: center; min-width: 84px; font-weight: 700; gap: 2px; }
+.guild-buy small { font-size: .68rem; font-weight: 500; opacity: .9; }
+.rampart-row { --gc: #94a3b8; }
+
+.warden-panel { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(520px, calc(100% - 20px)); background: #fff; border: 1px solid var(--line-strong); border-radius: 18px; padding: 10px 14px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 8px; z-index: 14; }
+.warden-panel h3 small { font-family: var(--body, inherit); font-size: .8rem; font-weight: 500; margin-left: 6px; }
+.wp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wp-row button { display: flex; align-items: center; gap: 6px; }
+
+.warden.idle { opacity: .82; }
+.warden-glow { fill: #fde68a; opacity: .55; }
+.warden-sel { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 5 4; filter: drop-shadow(0 1px 2px rgba(15,23,42,.5)); }
+.warden.spot { cursor: pointer; }
+
+@media (max-width: 820px) {
+  .frontier-bar { top: 58px; right: 50%; transform: translateX(50%); padding: 4px 10px 4px 4px; gap: 8px; }
+  .omen { width: 32px; height: 32px; }
+  .fleet-dot { width: 10px; height: 10px; }
+  .fleet-dot.land { width: 14px; height: 14px; }
+  .fleet-dot .ship { width: 22px; height: 22px; }
+  .hand-goods .rescard.dim { display: none; }
+  .guild-steps .step { width: 18px; }
+}

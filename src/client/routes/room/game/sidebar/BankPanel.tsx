@@ -1,5 +1,5 @@
 import type { GameView } from '@shared/engine';
-import { RESOURCES } from '@shared/types';
+import { GOODS, RESOURCES } from '@shared/types';
 import { ResCard } from '@client/components/ResCard';
 import { Icon } from '@client/components/Icon';
 import { FortuneIcon } from '@client/components/ArtIcon';
@@ -13,12 +13,16 @@ export function BankPanel({ v, className = '' }: { v: GameView; className?: stri
       {RESOURCES.map((r) => (
         <ResCard key={r} r={r} small count={v.bank ? v.bank[r] : undefined} />
       ))}
-      <span className="rescard small fortune-back" title="Fortune cards left">
-        <span className="rc-icon">
-          <FortuneIcon card="victoryPoint" />
+      {v.frontier ? (
+        GOODS.map((g) => <ResCard key={g} r={g} small count={v.bank ? v.frontier!.goodsBank[g] : undefined} />)
+      ) : (
+        <span className="rescard small fortune-back" title="Fortune cards left">
+          <span className="rc-icon">
+            <FortuneIcon card="victoryPoint" />
+          </span>
+          <b className="rc-count">{v.fortuneDeckCount}</b>
         </span>
-        <b className="rc-count">{v.fortuneDeckCount}</b>
-      </span>
+      )}
     </div>
   );
 }
