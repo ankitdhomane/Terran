@@ -11,6 +11,14 @@ export type FxEvent =
   | { type: 'raider'; tile: number }
   | { type: 'yourTurn' }
   | { type: 'offer' }
+  /** Someone accepted or countered your own offer. */
+  | { type: 'offerAnswer' }
+  | { type: 'bank'; player: string }
+  | { type: 'steal'; thief: string; victim: string }
+  | { type: 'fortuneBuy'; player: string }
+  | { type: 'fortunePlay'; player: string }
+  /** Grand Route or Strongest Guard changed hands. */
+  | { type: 'award'; player: string }
   | { type: 'tradeDone'; from: string; with: string; give: Partial<Record<Resource, number>>; get: Partial<Record<Resource, number>> }
   | { type: 'win'; winner: string };
 
@@ -80,7 +88,7 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
   if (t && t.from !== next.you && (!t.to || t.to.includes(next.you)) && prev.trade?.id !== t.id) out.push({ type: 'offer' });
   if (t && t.from === next.you && prev.trade?.id === t.id) {
     const answered = Object.entries(t.responses).some(([id, r]) => r !== 'reject' && prev.trade!.responses[id] !== r);
-    if (answered) out.push({ type: 'offer' });
+    if (answered) out.push({ type: 'offerAnswer' });
   }
 
   // A player-to-player trade went through: the offer vanished and the log says who traded.
@@ -93,6 +101,24 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
       const terms = pt.responses[partner.id] === 'counter' && pt.counters?.[partner.id] ? pt.counters[partner.id] : pt;
       out.push({ type: 'tradeDone', from: from.id, with: partner.id, give: terms.give, get: terms.get });
     }
+  }
+
+  for (const holder of [next.grandRoute, next.strongestGuard].filter((h, i) => h && h !== [prev.grandRoute, prev.strongestGuard][i]))
+    out.push({ type: 'award', player: holder! });
+
+  // Moments that only show up in the log, matched by the player names in each line.
+  const byName = [...next.players].sort((a, b) => b.name.length - a.name.length);
+  const who = (line: string, after = '') => byName.find((p) => line.startsWith(`${p.name} ${after}`));
+  for (const line of fresh) {
+    const p = who(line);
+    if (!p) continue;
+    const rest = line.slice(p.name.length + 1);
+    if (rest.startsWith('steals a card from ')) {
+      const victim = byName.find((v) => rest === `steals a card from ${v.name}.`);
+      if (victim) out.push({ type: 'steal', thief: p.id, victim: victim.id });
+    } else if (rest.startsWith('buys a Fortune card')) out.push({ type: 'fortuneBuy', player: p.id });
+    else if (rest.startsWith('plays ')) out.push({ type: 'fortunePlay', player: p.id });
+    else if (/^trades \d+ \w+ with the bank/.test(rest)) out.push({ type: 'bank', player: p.id });
   }
 
   if (next.phase === 'ended' && prev.phase !== 'ended' && next.winner) out.push({ type: 'win', winner: next.winner });
