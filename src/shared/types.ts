@@ -112,7 +112,7 @@ export interface GameSettings {
   /** Frontier: the Robber stays put until the first raid. */
   robberLock: boolean;
   /** Frontier: spaces the raiders' fleet sails before it lands. */
-  fleetLength: number; // 0 = auto (by player count), or 5, 7, 9, 11
+  fleetLength: number; // 0 = auto (by player count), or 5, 7, 9
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -133,6 +133,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 /** Default points to win for each mode. */
 export const MODE_POINTS: Record<GameMode, number> = { classic: 10, frontier: 13 };
+/** Frontier is for up to 6 players; Classic goes to 8. */
+export const MODE_MAX_PLAYERS: Record<GameMode, number> = { classic: 8, frontier: 6 };
 
 export interface Tile {
   id: number;

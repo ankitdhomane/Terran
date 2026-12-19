@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, suggestedMap } from '@shared/maps';
 import { autoFleetLength } from '@shared/frontier';
-import { MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
+import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { playerId, socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
 import { Avatar } from '@client/components/Avatar';
@@ -28,7 +28,13 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
     socket.emit('updateSettings', { ...s, ...patch }, (r) => setError(r.ok ? '' : r.error));
   // Switching mode moves points to win to that mode's default, unless the host already picked their own.
   const setMode = (mode: GameMode) =>
-    set({ mode, pointsToWin: s.pointsToWin === MODE_POINTS[s.mode] ? MODE_POINTS[mode] : s.pointsToWin });
+    set({
+      mode,
+      pointsToWin: s.pointsToWin === MODE_POINTS[s.mode] ? MODE_POINTS[mode] : s.pointsToWin,
+      maxPlayers: Math.min(s.maxPlayers, MODE_MAX_PLAYERS[mode]),
+    });
+  const maxSeats = MODE_MAX_PLAYERS[s.mode];
+  const tooManyForFrontier = room.members.length > MODE_MAX_PLAYERS.frontier;
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
   const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
   const removeBot = (id: string) => socket.emit('removeBot', id, (r) => setError(r.ok ? '' : r.error));
@@ -187,9 +193,11 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <b>Classic</b>
               <small>Build, trade and race to {MODE_POINTS.classic} points with Fortune cards.</small>
             </button>
-            <button type="button" className={`choice mode${s.mode === 'frontier' ? ' on' : ''}`} disabled={locked} onClick={() => setMode('frontier')}>
+            <button type="button" className={`choice mode${s.mode === 'frontier' ? ' on' : ''}`} disabled={locked || tooManyForFrontier} onClick={() => setMode('frontier')}>
               <b>Frontier</b>
-              <small>Goods, guilds and wardens. Hold the island against the raiders' fleet. {MODE_POINTS.frontier} points.</small>
+              <small>
+                Goods, guilds and wardens. Hold the island against the raiders' fleet. {MODE_POINTS.frontier} points, 2 to {MODE_MAX_PLAYERS.frontier} players.
+              </small>
             </button>
           </div>
 
@@ -220,8 +228,8 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               label="Max players"
               icon={<Icon name="users" small />}
               value={s.maxPlayers}
-              options={PLAYER_COUNTS.filter((n) => n >= minPlayers || n === s.maxPlayers)}
-              format={(n) => `${n} / 8`}
+              options={PLAYER_COUNTS.filter((n) => (n >= minPlayers && n <= maxSeats) || n === s.maxPlayers)}
+              format={(n) => `${n} / ${maxSeats}`}
               disabled={locked}
               onChange={(v) => set({ maxPlayers: v })}
             />
@@ -232,7 +240,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 label="Fleet track"
                 icon={<Icon name="route" small />}
                 value={s.fleetLength}
-                options={[0, 5, 7, 9, 11]}
+                options={[0, 5, 7, 9]}
                 format={(n) => (n ? `${n} spaces` : `Auto (${autoFleetLength(s.maxPlayers)})`)}
                 disabled={locked}
                 onChange={(v) => set({ fleetLength: v })}

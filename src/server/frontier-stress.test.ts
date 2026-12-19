@@ -260,7 +260,7 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
 }
 
 describe.skipIf(!GAMES)('Frontier stress', () => {
-  for (let n = 2; n <= 8; n++) {
+  for (let n = 2; n <= 6; n++) {
     it(`bot games with ${n} players`, { timeout: 900_000 }, () => {
       for (let g = 0; g < GAMES; g++) {
         const seed = n * 1000 + g;

@@ -42,7 +42,7 @@ export const PERK_NAMES: Record<Guild, string> = { learning: 'Wellspring', comme
 export const RANK_NAMES: Record<WardenRank, string> = { 1: 'Scout', 2: 'Guard', 3: 'Champion' };
 
 /** Auto fleet length: more players means more rolls per round, so the fleet sails further. */
-export const autoFleetLength = (players: number) => (players <= 4 ? 7 : players <= 6 ? 9 : 11);
+export const autoFleetLength = (players: number) => (players <= 4 ? 7 : 9);
 
 export function newFrontierState(playerCount: number, fleetSetting = 0): FrontierState {
   const goodsBank = emptyGoods();

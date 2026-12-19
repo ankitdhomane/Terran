@@ -26,6 +26,7 @@ import {
   GOODS,
   emptyGoods,
   isGood,
+  MODE_MAX_PLAYERS,
 } from './types';
 import { parseAction } from './validate';
 import {
@@ -79,6 +80,8 @@ export function createGame(
   reuseBoard?: Board,
 ): GameState {
   if (people.length < 2 || people.length > 8) fail('Terran needs 2 to 8 players');
+  if (settings.mode === 'frontier' && people.length > MODE_MAX_PLAYERS.frontier)
+    fail(`Frontier is for up to ${MODE_MAX_PLAYERS.frontier} players`);
   const rng = new Rng(seed);
   const mapId = reuseBoard?.mapId ?? chooseMap(settings, people.length, rng);
   const def = MAPS[mapId];

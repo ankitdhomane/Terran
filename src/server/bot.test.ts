@@ -30,7 +30,7 @@ describe('bots', () => {
   for (const [players, seed] of [
     [3, 5],
     [4, 6],
-    [8, 7],
+    [6, 7],
   ] as const) {
     it(`finish a ${players}-player Frontier game on their own`, () => {
       let s = createGame(people(players), { ...DEFAULT_SETTINGS, mode: 'frontier', pointsToWin: 13, maxPlayers: players }, seed);

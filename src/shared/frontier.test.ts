@@ -204,8 +204,12 @@ describe('guilds and capitals', () => {
   it('sails a longer fleet with more players unless the host picks a length', () => {
     expect(ready(4).frontier!.fleetLength).toBe(7);
     expect(ready(6).frontier!.fleetLength).toBe(9);
-    expect(ready(8).frontier!.fleetLength).toBe(11);
-    expect(ready(8, { fleetLength: 5 }).frontier!.fleetLength).toBe(5);
+    expect(ready(5).frontier!.fleetLength).toBe(9);
+    expect(ready(6, { fleetLength: 5 }).frontier!.fleetLength).toBe(5);
+  });
+
+  it('is for up to 6 players', () => {
+    expect(() => ready(7)).toThrow(/up to 6 players/);
   });
 });
 
@@ -424,7 +428,7 @@ describe('raids', () => {
 });
 
 describe('frontier games run to the end', () => {
-  for (const n of [2, 4, 8]) {
+  for (const n of [2, 4, 6]) {
     it(`a ${n}-player game on the timer alone never breaks the rules`, () => {
       let s = ready(n, {}, 11 + n);
       for (let i = 0; i < 3000 && s.phase !== 'ended'; i++) s = autoAct(s, 10_000 + i);
