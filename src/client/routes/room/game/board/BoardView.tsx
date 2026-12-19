@@ -54,6 +54,12 @@ export function BoardView(props: {
         <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.38" />
         </filter>
+        {/* clear "glass" bubble for places you can tap: see-through middle, bright rim */}
+        <radialGradient id="glass" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.04" />
+          <stop offset="0.7" stopColor="#ffffff" stopOpacity="0.14" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0.5" />
+        </radialGradient>
         <filter id="tile-shadow" x="-20%" y="-20%" width="140%" height="150%">
           <feDropShadow dx="0" dy="4" stdDeviation="3.5" floodColor="#0f172a" floodOpacity="0.35" />
         </filter>
@@ -131,7 +137,12 @@ export function BoardView(props: {
                 </g>
               </g>
             )}
-            {clickable && <polygon points={pts} className="tile-hint" />}
+            {clickable && (
+              <g className="tile-bubble">
+                <circle cx={cx} cy={cy} r={S * 0.72} className="bubble big" />
+                <ellipse cx={cx - S * 0.28} cy={cy - S * 0.36} rx={S * 0.16} ry={S * 0.07} transform={`rotate(-35 ${cx - S * 0.28} ${cy - S * 0.36})`} className="glint" />
+              </g>
+            )}
           </g>
         );
       })}
