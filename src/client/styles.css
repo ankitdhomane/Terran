@@ -627,3 +627,9 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .replay-buttons button:last-child { flex: 2 1 0; }
   .replay-caption { font-size: .8rem; }
 }
+
+/* home and room pages sit on a blurred photo-style tabletop with a Terran board (rendered from our own art) */
+.home::before, .lobby::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, rgba(10,30,40,.15), rgba(10,20,30,.55)), url('./art/table-bg.jpg') center / cover no-repeat, #7a4b2a;
+}
