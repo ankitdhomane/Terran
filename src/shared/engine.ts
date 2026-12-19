@@ -345,6 +345,10 @@ function startTurn(s: GameState, index: number, now: number) {
   s.fortunePlayedThisTurn = false;
   s.extraBuilder = null;
   s.trade = null;
+  // Cards bought since your last turn (on your own turn or in the extra build phase) become playable now.
+  const p = s.players[index];
+  p.fortunes.push(...p.newFortunes);
+  p.newFortunes = [];
   setPhase(s, 'roll', now);
   checkWin(s, now); // points earned during the extra build phase count from the start of your turn
 }
@@ -389,6 +393,11 @@ function placeRoad(s: GameState, p: Player, edge: number, now: number) {
   s.roads[edge] = p.id;
   p.roadsLeft--;
   updateGrandRoute(s, now);
+}
+
+function checkTradeTerms(give: ResourceCounts, get: ResourceCounts) {
+  if (!countTotal(give) || !countTotal(get)) fail('A trade needs cards on both sides');
+  if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0)) fail("You can't give and get the same resource in one trade");
 }
 
 // ---------------------------------------------------------------------------
@@ -630,20 +639,23 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'offerTrade': {
       requirePhase('main');
       requireTurn();
-      if (!countTotal(action.give) || !countTotal(action.get)) fail('A trade needs cards on both sides');
+      checkTradeTerms(action.give, action.get);
       if (!canAfford(me, action.give)) fail('You do not have those cards');
+      const to = action.to?.filter((id) => id !== me.id && playerById(s, id)) ?? null;
+      if (to && !to.length) fail('Pick at least one player to trade with');
       s.trade = {
         id: s.nextTradeId++,
         from: me.id,
         give: action.give,
         get: action.get,
-        to: action.to?.filter((id) => id !== me.id && playerById(s, id)) ?? null,
+        to,
         responses: {},
       };
       log(s, now, `${me.name} offers a trade.`, me.id);
       break;
     }
     case 'respondTrade': {
+      requirePhase('main');
       const t = s.trade ?? fail('There is no trade offer');
       if (t.from === me.id) fail('You made this offer');
       if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
@@ -657,7 +669,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       const t = s.trade ?? fail('There is no trade offer');
       if (t.from === me.id) fail('You made this offer');
       if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
-      if (!countTotal(action.give) || !countTotal(action.get)) fail('A trade needs cards on both sides');
+      checkTradeTerms(action.give, action.get);
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       t.responses[me.id] = 'counter';
       t.counters = { ...(t.counters ?? {}), [me.id]: { give: action.get, get: action.give } };
@@ -665,6 +677,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       break;
     }
     case 'confirmTrade': {
+      requirePhase('main');
       requireTurn();
       const t = s.trade ?? fail('There is no trade offer');
       const terms =
@@ -690,8 +703,6 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'endTurn': {
       requirePhase('main');
       requireTurn();
-      me.fortunes.push(...me.newFortunes);
-      me.newFortunes = [];
       s.trade = null;
       const n = s.players.length;
       if (s.settings.extraBuildPhase && n >= 5) {

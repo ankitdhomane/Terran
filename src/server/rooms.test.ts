@@ -89,3 +89,43 @@ describe('auto roll', () => {
     rooms.remove(room);
   });
 });
+
+describe('rooms nobody is watching', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('pauses bots and timers when every human has left, and resumes when one returns', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.addBot(room, 'p1');
+    rooms.addBot(room, 'p1');
+    rooms.start(room, 'p1');
+    rooms.disconnect(room, 'p1');
+    const frozen = room.game;
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(room.game).toBe(frozen); // nothing moved
+    expect(room.timer).toBeNull();
+    expect(room.botTimer).toBeNull();
+    rooms.join(room, 'p1', 'Host');
+    vi.advanceTimersByTime(120_000);
+    expect(room.game).not.toBe(frozen);
+    rooms.remove(room);
+  });
+
+  it('lets another player start the next game if the host left', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.join(room, 'p3', 'Third');
+    rooms.start(room, 'p1');
+    room.game!.phase = 'ended';
+    room.game!.winner = 'p2';
+    expect(() => rooms.rematch(room, 'p2', false)).toThrow(/host/); // host is still here
+    rooms.disconnect(room, 'p1');
+    rooms.rematch(room, 'p2', false);
+    expect(room.hostId).toBe('p2');
+    expect(room.game!.phase).toBe('setup');
+    expect(room.members.map((m) => m.id).sort()).toEqual(['p2', 'p3']);
+    rooms.remove(room);
+  });
+});

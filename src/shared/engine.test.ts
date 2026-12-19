@@ -266,3 +266,64 @@ function randomStep(s: GameState, i: number): GameState {
   }
   return autoAct(s, 1000 + i);
 }
+
+describe('fixes from the 2026-12-19 audit', () => {
+  const toMain = (s: GameState) => {
+    s = applyAction(s, s.players[s.current].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    return s;
+  };
+
+  it('lets you play a Fortune card bought in the extra build phase on your next turn', () => {
+    let s = toMain(finishSetup(createGame(people(5), settings({ extraBuildPhase: true }), 9)));
+    s = applyAction(s, s.players[0].id, { type: 'endTurn' });
+    expect(s.extraBuilder).toBe(1);
+    const p1 = s.players[1];
+    p1.hand = { timber: 0, clay: 0, wool: 1, grain: 1, ore: 1 };
+    s.fortuneDeck.push('roadBuilder');
+    s = applyAction(s, p1.id, { type: 'buyFortune' });
+    expect(s.players[1].newFortunes).toEqual(['roadBuilder']);
+    for (let i = 1; i < 5; i++) s = applyAction(s, s.players[i].id, { type: 'passExtraBuild' });
+    expect(s.current).toBe(1);
+    expect(s.players[1].fortunes).toContain('roadBuilder');
+    expect(s.players[1].newFortunes).toEqual([]);
+    s = toMain(s);
+    s = applyAction(s, p1.id, { type: 'playRoadBuilder' });
+    expect(s.phase).toBe('roadBuilding');
+  });
+
+  it('still makes a card bought on your own turn wait until your next turn', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 4)));
+    const me = s.players[0];
+    me.hand = { timber: 0, clay: 0, wool: 1, grain: 1, ore: 1 };
+    s.fortuneDeck.push('monopoly');
+    s = applyAction(s, me.id, { type: 'buyFortune' });
+    expect(() => applyAction(s, me.id, { type: 'playMonopoly', resource: 'ore' })).toThrow();
+  });
+
+  it('refuses trades that give and get the same resource, or go to nobody', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const me = s.players[0];
+    me.hand = { timber: 2, clay: 1, wool: 0, grain: 0, ore: 0 };
+    const c = (x: Partial<typeof me.hand>) => ({ ...emptyCounts(), ...x });
+    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same resource/);
+    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [me.id] })).toThrow(/at least one/);
+    s = applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null });
+    const other = s.players[1];
+    other.hand = c({ ore: 1, wool: 1 });
+    expect(() => applyAction(s, other.id, { type: 'counterTrade', give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same resource/);
+  });
+
+  it('does not let a trade go through while the Raider is being moved', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const [a, b] = s.players;
+    a.hand = { timber: 1, clay: 0, wool: 0, grain: 0, ore: 0 };
+    a.fortunes = ['guard'];
+    b.hand = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 };
+    s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), timber: 1 }, get: { ...emptyCounts(), ore: 1 }, to: null });
+    s = applyAction(s, b.id, { type: 'respondTrade', response: 'accept' });
+    s = applyAction(s, a.id, { type: 'playGuard' });
+    expect(s.phase).toBe('moveRaider');
+    expect(() => applyAction(s, a.id, { type: 'confirmTrade', with: b.id })).toThrow();
+  });
+});

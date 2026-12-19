@@ -390,7 +390,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   75% { transform: translate(0,2px) rotate(5deg); }
   100% { transform: none; }
 }
-.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 28; /* above the board and trade panels, below modals so flying cards never cover a dialog */ overflow: hidden; }
 .fx-card {
   position: fixed; width: 38px; height: 50px; display: grid; place-items: center;
   background: #fff; border: 3px solid var(--rc); border-radius: 7px;

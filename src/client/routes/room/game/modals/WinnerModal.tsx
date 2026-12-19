@@ -8,7 +8,9 @@ import { Icon } from '@client/components/Icon';
 export function WinnerModal({ v, room }: { v: GameView; room: RoomInfo }) {
   const winner = v.players.find((p) => p.id === v.winner)!;
   const ranked = [...v.players].sort((a, b) => v.points[b.id] - v.points[a.id]);
-  const isHost = room.hostId === v.you;
+  // If the host has left, anyone still here can start the next game (the server hands them the host role).
+  const hostGone = !room.members.find((m) => m.id === room.hostId)?.connected;
+  const isHost = room.hostId === v.you || hostGone;
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState('');
   if (hidden) return null;

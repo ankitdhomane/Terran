@@ -98,6 +98,7 @@ export class RoomManager {
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.schedule(room);
+    this.scheduleBots(room); // bots pause while no human is connected, so wake them up
   }
 
   /** The player chose to leave: free their lobby seat now, or mark them offline in a running game. */
@@ -181,7 +182,7 @@ export class RoomManager {
   }
 
   newGame(room: Room, playerId: string) {
-    if (playerId !== room.hostId) throw new GameError('Only the host can start a new game');
+    this.claimHostAfterGame(room, playerId);
     if (room.game?.phase !== 'ended') throw new GameError('The current game is still running');
     room.game = null;
     room.members = room.members.filter((m) => m.connected);
@@ -190,9 +191,21 @@ export class RoomManager {
     this.events.onGame(room);
   }
 
+  /**
+   * Only the host starts the next game, but if the host has left, the first connected player to ask takes over,
+   * so a finished game is never stuck waiting for someone who is gone.
+   */
+  private claimHostAfterGame(room: Room, playerId: string) {
+    if (playerId === room.hostId) return;
+    const host = room.members.find((m) => m.id === room.hostId);
+    const me = room.members.find((m) => m.id === playerId);
+    if (host?.connected || !me || me.bot || !me.connected) throw new GameError('Only the host can start a new game');
+    room.hostId = playerId;
+  }
+
   /** Starts the next game straight away with everyone still here, on a new board or the same one. */
   rematch(room: Room, playerId: string, sameMap: boolean) {
-    if (playerId !== room.hostId) throw new GameError('Only the host can start a new game');
+    this.claimHostAfterGame(room, playerId);
     const old = room.game;
     if (old?.phase !== 'ended') throw new GameError('The current game is still running');
     room.members = room.members.filter((m) => m.connected);
@@ -247,14 +260,14 @@ export class RoomManager {
     if (room.botTimer) clearTimeout(room.botTimer);
     room.botTimer = null;
     const g = room.game;
-    if (!g || g.phase === 'ended' || !room.members.some((m) => m.bot)) return;
+    if (!g || g.phase === 'ended' || !room.members.some((m) => m.bot) || !humansOnline(room)) return;
     room.botTimer = setTimeout(() => this.runBots(room), delay);
   }
 
   private runBots(room: Room) {
     room.botTimer = null;
     const g = room.game;
-    if (!g || g.phase === 'ended' || !this.rooms.has(room.code)) return;
+    if (!g || g.phase === 'ended' || !this.rooms.has(room.code) || !humansOnline(room)) return;
     for (const m of room.members) {
       if (!m.bot) continue;
       const action = botAction(g, m.id);
@@ -265,7 +278,6 @@ export class RoomManager {
         console.error('bot action failed', m.name, action.type, e instanceof Error ? e.message : e);
         continue;
       }
-      room.lastActive = Date.now();
       return this.changed(room);
     }
     // Safety net: if only bots are holding up the game and none could act, let the timer logic act for them.
@@ -290,7 +302,8 @@ export class RoomManager {
   private schedule(room: Room) {
     this.clearTimer(room);
     const g = room.game;
-    if (!g || g.phase === 'ended') return;
+    // Nobody is watching: pause the game rather than letting timers and bots play it out alone.
+    if (!g || g.phase === 'ended' || !humansOnline(room)) return;
     const acting = actingPlayers(g);
     const offline = acting.some((id) => !room.members.find((m) => m.id === id)?.connected);
     const limit = room.settings.turnTimerSeconds * 1000;
@@ -331,6 +344,8 @@ export class RoomManager {
     }
   }
 }
+
+const humansOnline = (room: Room) => room.members.some((m) => !m.bot && m.connected);
 
 function cleanName(name: unknown) {
   return (typeof name === 'string' ? name : '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
