@@ -1,124 +1,202 @@
 import { useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
-import type { GameSettings } from '@shared/types';
+import { MAPS, suggestedMap } from '@shared/maps';
+import { PLAYER_COLORS, type GameSettings, type MapId } from '@shared/types';
 import { playerId, socket } from '@client/lib/socket';
-import { MAP_OPTIONS } from './mapOptions';
-import { Stepper } from './Stepper';
-import { Toggle } from './Toggle';
 import { Icon } from '@client/components/Icon';
+import { Avatar } from '@client/components/Avatar';
+import { MapThumb } from './MapThumb';
+import { Stepper } from './Stepper';
+import { Slider } from './Slider';
+import { Toggle } from './Toggle';
 
-/** Room page before the game starts: players, bots and host settings. */
+const TIMERS = [0, 30, 60, 90, 120, 180];
+const PLAYER_COUNTS = [2, 3, 4, 5, 6, 7, 8];
+const MAP_IDS = Object.keys(MAPS) as MapId[];
+
+/** Room page before the game starts: seats and bots on the left, the host's settings on the right. */
 export function LobbyPage({ room }: { room: RoomInfo }) {
   const isHost = room.hostId === playerId;
   const s = room.settings;
   const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
   const link = `${location.origin}/r/${room.code}`;
+  const locked = !isHost;
 
   const set = (patch: Partial<GameSettings>) =>
     socket.emit('updateSettings', { ...s, ...patch }, (r) => setError(r.ok ? '' : r.error));
-
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
   const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
   const removeBot = (id: string) => socket.emit('removeBot', id, (r) => setError(r.ok ? '' : r.error));
-  const full = room.members.length >= s.maxPlayers;
   const leave = () => socket.emit('leaveRoom'); // the root layout takes you home once you're out
 
-  const share = async () => {
-    if (navigator.share) await navigator.share({ title: 'Join my Terran game', url: link }).catch(() => {});
-    else await navigator.clipboard?.writeText(link);
+  const copy = async () => {
+    await navigator.clipboard?.writeText(link).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   };
+  const share = () => navigator.share?.({ title: 'Join my Terran game', url: link }).catch(() => {});
+
+  const open = Math.max(0, s.maxPlayers - room.members.length);
+  const bestFit = suggestedMap(s.maxPlayers);
+  const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
+  const minPlayers = Math.max(2, room.members.length);
 
   return (
     <div className="lobby">
-      <div className="card">
+      <aside className="card seats">
         <div className="row spread">
-          <h2>Room {room.code}</h2>
-          <button onClick={leave}>Leave</button>
+          <h2>
+            Players <span className="muted">{room.members.length}/{s.maxPlayers}</span>
+          </h2>
+          <button className="ghost-btn" onClick={leave} title="Leave the room">
+            <Icon name="leave" small /> Leave
+          </button>
         </div>
-        <p className="muted">Friends join with this code or link:</p>
-        <div className="row">
-          <input readOnly value={link} onFocus={(e) => e.target.select()} />
-          <button onClick={share}>Share</button>
-        </div>
-        <h3>
-          Players {room.members.length}/{s.maxPlayers}
-        </h3>
-        <ul className="members">
-          {room.members.map((m) => (
-            <li key={m.id} className="member">
-              <span>
-                {m.bot && <Icon name="bot" small />}
-                {m.name}
-                {m.id === room.hostId && <span className="badge">host</span>}
-                {m.id === playerId && <span className="badge">you</span>}
-                {!m.connected && <span className="badge">reconnecting…</span>}
+        <ul className="seat-list">
+          {room.members.map((m, i) => (
+            <li key={m.id} className="seat">
+              <Avatar name={m.name} color={PLAYER_COLORS[i % PLAYER_COLORS.length]} size={34} />
+              <span className="seat-name">
+                <b>
+                  {m.bot && <Icon name="bot" small />}
+                  {m.name}
+                </b>
+                <small>
+                  {[m.id === playerId && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
+                    .filter(Boolean)
+                    .join(' · ') || 'Ready'}
+                </small>
               </span>
-              {m.bot && isHost && (
-                <button className="x" title="Remove this bot" onClick={() => removeBot(m.id)}>
+              {m.bot && isHost ? (
+                <button className="seat-x" title="Remove this bot" aria-label={`Remove ${m.name}`} onClick={() => removeBot(m.id)}>
                   ✕
                 </button>
+              ) : (
+                <span className={`seat-dot${m.connected ? '' : ' off'}`} title={m.connected ? 'Connected' : 'Reconnecting'} />
+              )}
+            </li>
+          ))}
+          {Array.from({ length: open }, (_, i) => (
+            <li key={`open${i}`} className="seat open">
+              {isHost ? (
+                <button className="add-bot" onClick={addBot}>
+                  <Icon name="bot" small /> Add bot
+                </button>
+              ) : (
+                <span className="muted">Open seat</span>
               )}
             </li>
           ))}
         </ul>
-        {isHost && (
-          <button onClick={addBot} disabled={full} title={full ? 'Raise Max players to add more' : 'Add a computer player'}>
-            <Icon name="bot" small /> Add a bot {full && <span className="muted">(room full)</span>}
-          </button>
-        )}
-      </div>
+        <p className="muted small">Friends join with the room link or code. Empty seats can be filled with bots.</p>
+      </aside>
 
-      <div className="card settings">
-        <h3>Game settings {!isHost && <span className="muted">(host chooses)</span>}</h3>
-        <fieldset disabled={!isHost}>
-          <label>
-            Map
-            <select value={s.mapId} onChange={(e) => set({ mapId: e.target.value as GameSettings['mapId'] })}>
-              {MAP_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Stepper label="Max players" value={s.maxPlayers} min={2} max={8} onChange={(v) => set({ maxPlayers: v })} />
-          <Stepper label="Points to win" value={s.pointsToWin} min={3} max={20} onChange={(v) => set({ pointsToWin: v })} />
-          <Stepper label="Discard limit on a 7" value={s.discardLimit} min={5} max={20} onChange={(v) => set({ discardLimit: v })} />
-          <label>
-            Turn timer
-            <select value={s.turnTimerSeconds} onChange={(e) => set({ turnTimerSeconds: Number(e.target.value) })}>
-              {[0, 30, 60, 90, 120, 180].map((t) => (
-                <option key={t} value={t}>
-                  {t ? `${t} seconds` : 'Off'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Toggle label="Private game" hint="Only people with the code can join" value={s.privateGame} onChange={(v) => set({ privateGame: v })} />
-          <Toggle
-            label="Extra build phase"
-            hint="With 5+ players, everyone can build after each turn"
-            value={s.extraBuildPhase}
-            onChange={(v) => set({ extraBuildPhase: v })}
-          />
-          <Toggle label="Hide bank cards" hint="Don't show how many cards the bank has left" value={s.hideBankCards} onChange={(v) => set({ hideBankCards: v })} />
-          <Toggle
-            label="Friendly Raider"
-            hint="The Raider can't target players with 2 or fewer points"
-            value={s.friendlyRaider}
-            onChange={(v) => set({ friendlyRaider: v })}
-          />
-          <Toggle label="Balanced dice" hint="Rolls even out over the game" value={s.balancedDice} onChange={(v) => set({ balancedDice: v })} />
-        </fieldset>
-        {isHost ? (
-          <button className="primary big" onClick={start} disabled={room.members.length < 2}>
-            {room.members.length < 2 ? 'Waiting for players…' : `Start game with ${room.members.length} players`}
-          </button>
-        ) : (
-          <p className="muted">Waiting for the host to start…</p>
-        )}
-        {error && <div className="error">{error}</div>}
-      </div>
+      <section className="card room-settings">
+        <header className="room-head">
+          <h2>
+            Room <span className="room-code">{room.code}</span>
+          </h2>
+          <div className="invite">
+            <span className="invite-label">Invite friends</span>
+            <div className="invite-row">
+              <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Room link" />
+              <button className="primary" onClick={copy}>
+                <Icon name={copied ? 'check' : 'copy'} small /> {copied ? 'Copied' : 'Copy'}
+              </button>
+              {'share' in navigator && (
+                <button onClick={share} className="share-btn">
+                  Share
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div className="settings-scroll">
+          {locked && <p className="host-note">The host chooses the settings. You'll see changes here as they make them.</p>}
+
+          <h3 className="set-title">Map</h3>
+          <div className="choice-grid">
+            <button type="button" className={`choice${s.mapId === 'auto' ? ' on' : ''}`} disabled={locked} onClick={() => set({ mapId: 'auto' })}>
+              <span className="choice-art">
+                <MapThumb mapId={bestFit} />
+                <span className="choice-badge"><Icon name="sparkle" small />Best fit</span>
+              </span>
+              <b>Best fit</b>
+              <small>{MAPS[bestFit].name} for {s.maxPlayers} players</small>
+            </button>
+            {MAP_IDS.map((id) => (
+              <button
+                type="button"
+                key={id}
+                className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
+                disabled={locked}
+                onClick={() => set({ mapId: id })}
+              >
+                <span className="choice-art">
+                  <MapThumb mapId={id} />
+                </span>
+                <b>{MAPS[id].name}</b>
+                <small>
+                  {MAPS[id].minPlayers}–{MAPS[id].maxPlayers} players
+                </small>
+              </button>
+            ))}
+            <button type="button" className={`choice${s.mapId === 'random' ? ' on' : ''}`} disabled={locked} onClick={() => set({ mapId: 'random' })}>
+              <span className="choice-art">
+                <MapThumb mapId={bestFit} mystery />
+              </span>
+              <b>Random</b>
+              <small>Any map that fits</small>
+            </button>
+          </div>
+
+          <h3 className="set-title">Rules</h3>
+          <div className="rule-grid">
+            <Toggle label="Private game" hint="Only people with the link can join" icon={<Icon name="lock" />} value={s.privateGame} disabled={locked} onChange={(v) => set({ privateGame: v })} />
+            <Toggle label="Hide bank cards" hint="Don't show what's left in the bank" icon={<Icon name="eyeOff" />} value={s.hideBankCards} disabled={locked} onChange={(v) => set({ hideBankCards: v })} />
+            <Toggle label="Friendly Raider" hint="Can't target players with 2 or fewer points" icon={<Icon name="heart" />} value={s.friendlyRaider} disabled={locked} onChange={(v) => set({ friendlyRaider: v })} />
+            <Toggle label="Balanced dice" hint="Rolls even out over the game" icon={<Icon name="dice" />} value={s.balancedDice} disabled={locked} onChange={(v) => set({ balancedDice: v })} />
+            <Toggle label="Extra build phase" hint="With 5+ players, all can build after each turn" icon={<Icon name="hammer" />} value={s.extraBuildPhase} disabled={locked} onChange={(v) => set({ extraBuildPhase: v })} />
+          </div>
+
+          <h3 className="set-title">Game settings</h3>
+          <div className="adv-grid">
+            <Stepper
+              label="Turn timer"
+              icon={<Icon name="timer" small />}
+              value={s.turnTimerSeconds}
+              options={TIMERS}
+              format={(t) => (t ? `${t}s` : 'Off')}
+              disabled={locked}
+              onChange={(v) => set({ turnTimerSeconds: v })}
+            />
+            <Stepper
+              label="Max players"
+              icon={<Icon name="users" small />}
+              value={s.maxPlayers}
+              options={PLAYER_COUNTS.filter((n) => n >= minPlayers || n === s.maxPlayers)}
+              format={(n) => `${n} / 8`}
+              disabled={locked}
+              onChange={(v) => set({ maxPlayers: v })}
+            />
+            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} onChange={(v) => set({ pointsToWin: v })} />
+            <Slider label="Discard limit on a 7" icon={<Icon name="cards" small />} value={s.discardLimit} min={5} max={20} disabled={locked} onChange={(v) => set({ discardLimit: v })} />
+          </div>
+        </div>
+
+        <footer className="room-foot">
+          {error && <div className="error">{error}</div>}
+          {isHost ? (
+            <button className="primary big" onClick={start} disabled={room.members.length < 2}>
+              {room.members.length < 2 ? 'Add a bot or wait for a friend to start' : `Start game with ${room.members.length} players`}
+            </button>
+          ) : (
+            <p className="muted waiting">Waiting for the host to start…</p>
+          )}
+        </footer>
+      </section>
     </div>
   );
 }
