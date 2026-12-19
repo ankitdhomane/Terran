@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FLAG_PHASES, actingPlayers, specialBuildOn } from '@shared/engine';
 import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
@@ -20,6 +20,7 @@ import { LeaveModal } from './modals/LeaveModal';
 import { FortuneModal } from './modals/FortuneModal';
 import { StealModal } from './modals/StealModal';
 import { PostGame } from './postgame/PostGame';
+import { WinCelebration } from './postgame/WinCelebration';
 import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
 import { SidePanel } from './sidebar/SidePanel';
 import { asState } from './state';
@@ -49,6 +50,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const [resultsHidden, setResultsHidden] = useState(false);
   const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
   const [replay, setReplay] = useState<ReplayState | null>(null);
+  // Celebrate only when the game ends while you watch, not when you reload a finished game.
+  const [celebrate, setCelebrate] = useState(false);
+  const lastPhase = useRef(v.phase);
+  useEffect(() => {
+    if (v.phase === 'ended' && lastPhase.current !== 'ended' && v.winner) setCelebrate(true);
+    if (v.phase !== 'ended') setCelebrate(false);
+    lastPhase.current = v.phase;
+  }, [v.phase, v.winner]);
+  const endCelebration = useCallback(() => setCelebrate(false), []);
   useEffect(() => {
     if (!ended) {
       setResultsHidden(false);
@@ -182,6 +192,9 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
+      {celebrate && v.winner && (
+        <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
+      )}
       {ended && !resultsHidden && !replay && (
         <PostGame
           v={v}

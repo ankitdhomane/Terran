@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { LogText } from '@client/components/LogText';
 import type { GameView } from '@shared/engine';
 import type { ReplayFrame } from '@shared/protocol';
 
@@ -114,7 +115,12 @@ export function ReplayBar({ r, set, close }: { r: ReplayState; set: (r: ReplaySt
           {' '}
           · move {r.index + 1} of {last + 1}
         </span>
-        {f.text.length > 0 && <span className="replay-text"> · {f.text[f.text.length - 1]}</span>}
+        {f.text.length > 0 && (
+          <span className="replay-text">
+            {' '}
+            · <LogText text={f.text[f.text.length - 1]} />
+          </span>
+        )}
       </div>
     </div>
   );

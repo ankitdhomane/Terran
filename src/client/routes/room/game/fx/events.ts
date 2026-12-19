@@ -17,8 +17,8 @@ export type FxEvent =
   | { type: 'steal'; thief: string; victim: string }
   | { type: 'fortuneBuy'; player: string }
   | { type: 'fortunePlay'; player: string }
-  /** Grand Route or Strongest Guard changed hands. */
-  | { type: 'award'; player: string }
+  /** Grand Route (longest road) or Most Robbers (largest army) changed hands. */
+  | { type: 'award'; player: string; kind: 'route' | 'robbers' }
   | { type: 'tradeDone'; from: string; with: string; give: Partial<Record<Resource, number>>; get: Partial<Record<Resource, number>> }
   | { type: 'win'; winner: string };
 
@@ -103,8 +103,8 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
     out.push({ type: 'tradeDone', from: from.id, with: partner.id, give: terms.give, get: terms.get });
   }
 
-  for (const holder of [next.grandRoute, next.strongestGuard].filter((h, i) => h && h !== [prev.grandRoute, prev.strongestGuard][i]))
-    out.push({ type: 'award', player: holder! });
+  if (next.grandRoute && next.grandRoute !== prev.grandRoute) out.push({ type: 'award', player: next.grandRoute, kind: 'route' });
+  if (next.strongestGuard && next.strongestGuard !== prev.strongestGuard) out.push({ type: 'award', player: next.strongestGuard, kind: 'robbers' });
 
   // Moments that only show up in the log, matched by the player names in each line.
   const byName = [...next.players].sort((a, b) => b.name.length - a.name.length);

@@ -8,15 +8,17 @@ import { Icon } from '@client/components/Icon';
 import { ResIcon } from '@client/components/ResIcon';
 import { socket } from '@client/lib/socket';
 import { FORTUNE_INFO, RES_COLOR, RES_NAME } from '@client/lib/resources';
+import { LogText } from '@client/components/LogText';
 import { BarChart, PointsChart } from './charts';
 
-type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity';
+type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity' | 'log';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'dice', label: 'Dice' },
   { key: 'resources', label: 'Resources' },
   { key: 'fortunes', label: 'Fortune cards' },
   { key: 'activity', label: 'Activity' },
+  { key: 'log', label: 'Game log' },
 ];
 const FORTUNES: FortuneType[] = ['guard', 'victoryPoint', 'roadBuilder', 'windfall', 'monopoly'];
 
@@ -281,6 +283,8 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
               </table>
             </div>
           )}
+
+          {tab === 'log' && <FullLog v={v} frames={p.frames} />}
         </section>
 
         <footer className="pg-actions">
@@ -305,6 +309,48 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
         </footer>
         {error && <div className="error">{error}</div>}
       </div>
+    </div>
+  );
+}
+
+/** Every line of the game, turn by turn, from the replay record (the live log only keeps the latest lines). */
+function FullLog({ v, frames }: { v: GameView; frames: ReplayFrame[] | null }) {
+  if (!frames) return <p className="muted">Loading the log…</p>;
+  const turns: { turn: number; player: number; lines: string[] }[] = [];
+  for (const f of frames) {
+    if (!f.text.length) continue;
+    const last = turns[turns.length - 1];
+    if (last && last.turn === f.turn) last.lines.push(...f.text);
+    else turns.push({ turn: f.turn, player: f.current, lines: [...f.text] });
+  }
+  const byName = [...v.players].sort((a, b) => b.name.length - a.name.length);
+  const colorOf = (line: string) => byName.find((p) => line.startsWith(p.name + ' '))?.color;
+  return (
+    <div className="pg-log">
+      {turns.map((t, i) => {
+        const p = v.players[t.player];
+        return (
+          <section key={i}>
+            <h4>
+              {t.turn === 0 ? 'Opening placement' : `Turn ${t.turn}`}
+              {t.turn > 0 && p && (
+                <span className="pg-log-who" style={{ color: p.color }}>
+                  {' '}
+                  · {p.name}
+                </span>
+              )}
+            </h4>
+            {t.lines.map((line, j) => (
+              <div key={j} className="log-line">
+                <span className="log-dot" style={{ background: colorOf(line) ?? 'transparent' }} />
+                <span>
+                  <LogText text={line} />
+                </span>
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

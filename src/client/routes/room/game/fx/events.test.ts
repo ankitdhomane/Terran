@@ -100,6 +100,6 @@ describe('diffViews log moments', () => {
     const before = viewFor(s, 'p0');
     const after = structuredClone(s);
     after.grandRoute = 'p1';
-    expect(diffViews(before, viewFor(after, 'p0'))).toContainEqual({ type: 'award', player: 'p1' });
+    expect(diffViews(before, viewFor(after, 'p0'))).toContainEqual({ type: 'award', player: 'p1', kind: 'route' });
   });
 });

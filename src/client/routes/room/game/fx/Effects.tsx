@@ -4,6 +4,8 @@ import type { Resource } from '@shared/types';
 import { RES_COLOR } from '@client/lib/resources';
 import { resIconMarkup } from '@client/components/ResIcon';
 import { play } from '@client/lib/sound';
+import { Avatar } from '@client/components/Avatar';
+import { Icon } from '@client/components/Icon';
 import { diffViews, type FxEvent } from './events';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -54,7 +56,9 @@ function fly(layer: HTMLElement, r: Resource, from: { x: number; y: number }, to
   return delay + 850;
 }
 
-function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: (text: string) => void) {
+type Award = { player: string; kind: 'route' | 'robbers'; key: number };
+
+function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: (text: string) => void, showAward: (a: Award) => void) {
   const still = reducedMotion();
   const board = document.querySelector('svg.board');
   let soundAt = 0;
@@ -136,7 +140,10 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
         play('fortunePlay', { vol: e.player === view.you ? 1 : 0.6 });
         break;
       case 'award':
-        later(300, () => play('award', { mine: e.player === view.you }));
+        later(300, () => {
+          play('award', { mine: e.player === view.you });
+          showAward({ player: e.player, kind: e.kind, key: Date.now() + Math.random() });
+        });
         break;
       case 'tradeDone': {
         play('tradeDone', { vol: e.from === view.you || e.with === view.you ? 1 : 0.5 });
@@ -169,12 +176,19 @@ export function Effects({ view }: { view: GameView }) {
   const prev = useRef<GameView | null>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  const [award, setAward] = useState<Award | null>(null);
 
   useEffect(() => {
     const events = diffViews(prev.current, view);
     prev.current = view;
-    if (events.length && layer.current) run(events, view, layer.current, (text) => setBanner({ text, key: Date.now() }));
+    if (events.length && layer.current) run(events, view, layer.current, (text) => setBanner({ text, key: Date.now() }), setAward);
   }, [view]);
+
+  useEffect(() => {
+    if (!award) return;
+    const t = setTimeout(() => setAward(null), 3200);
+    return () => clearTimeout(t);
+  }, [award]);
 
   useEffect(() => {
     if (!banner) return;
@@ -189,6 +203,30 @@ export function Effects({ view }: { view: GameView }) {
           {banner.text}
         </div>
       )}
+      {award && <AwardPopup key={award.key} view={view} award={award} />}
+    </div>
+  );
+}
+
+/** A short card announcing who took Grand Route or Most Robbers. */
+function AwardPopup({ view, award }: { view: GameView; award: Award }) {
+  const p = view.players.find((x) => x.id === award.player);
+  if (!p) return null;
+  const mine = p.id === view.you;
+  const title = award.kind === 'route' ? 'Grand Route' : 'Most Robbers';
+  const what = award.kind === 'route' ? 'Longest road' : 'Largest army';
+  return (
+    <div className="award-pop" style={{ '--pc': p.color } as React.CSSProperties} role="status">
+      <span className="award-icon">
+        <Icon name={award.kind === 'route' ? 'route' : 'shield'} />
+      </span>
+      <div>
+        <b>
+          {mine ? 'You take' : `${p.name} takes`} {title}
+        </b>
+        <small>{what} · +2 points</small>
+      </div>
+      <Avatar name={p.name} color={p.color} size={34} />
     </div>
   );
 }

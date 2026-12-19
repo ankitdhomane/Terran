@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { GameView } from '@shared/engine';
+import { LogText } from '@client/components/LogText';
 
 export function LogPanel({ v, open }: { v: GameView; open: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -12,7 +13,9 @@ export function LogPanel({ v, open }: { v: GameView; open: boolean }) {
       {v.log.slice(-120).map((l, i) => (
         <div key={i} className="log-line">
           {l.player && <span className="log-dot" style={{ background: colorOf[l.player] }} />}
-          <span>{l.text}</span>
+          <span>
+            <LogText text={l.text} />
+          </span>
         </div>
       ))}
     </div>
