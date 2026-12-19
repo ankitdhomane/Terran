@@ -90,7 +90,7 @@ export function blockedFor(s: GameState, v: number, id: string): boolean {
 }
 
 export function robberLocked(s: GameState): boolean {
-  return isFrontier(s) && s.settings.robberLock && s.frontier!.raids === 0;
+  return isFrontier(s) && s.frontier!.raids === 0;
 }
 
 export function rampartCount(s: GameState, id: string) {

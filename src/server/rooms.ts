@@ -87,7 +87,6 @@ export function clampSettings(input: unknown): GameSettings {
     friendlyRaider: !!s.friendlyRaider,
     balancedDice: !!s.balancedDice,
     mode: s.mode === 'frontier' ? 'frontier' : 'classic',
-    robberLock: s.robberLock !== false,
   };
 }
 

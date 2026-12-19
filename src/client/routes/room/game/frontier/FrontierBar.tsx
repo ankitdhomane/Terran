@@ -28,7 +28,7 @@ export function FrontierBar({ v }: { v: GameView }) {
         <div className="fleet-score">
           <span className={raiders > island ? 'bad' : ''}>Raiders {raiders}</span>
           <span className={island >= raiders ? 'good' : ''}>Island {island}</span>
-          {s.settings.robberLock && f.raids === 0 && <span className="muted">Robber waits</span>}
+          {f.raids === 0 && <span className="muted">Robber waits</span>}
         </div>
       </div>
     </div>

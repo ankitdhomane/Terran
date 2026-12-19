@@ -33,6 +33,7 @@ import { FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
 import { WardenPanel } from './frontier/WardenPanel';
 import { WellspringModal } from './frontier/WellspringModal';
+import { RobberNotice } from './frontier/RobberNotice';
 
 /** Room page once the game has started: board, hand, actions, trades and pop-ups. */
 export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate }) {
@@ -169,6 +170,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           </div>
         )}
         {error && <div className="toast">{error}</div>}
+        {!replay && !error && v.frontier && <RobberNotice v={v} />}
         {shown.frontier && <FrontierBar v={shown} />}
         <div className="turn-box">
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />

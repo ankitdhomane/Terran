@@ -110,7 +110,6 @@ export interface GameSettings {
   /** Classic rules, or the Frontier expansion. */
   mode: GameMode;
   /** Frontier: the Robber stays put until the first raid. */
-  robberLock: boolean;
   /** Frontier: spaces the raiders' fleet sails before it lands. */
 }
 
@@ -126,7 +125,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   friendlyRaider: false,
   balancedDice: false,
   mode: 'classic',
-  robberLock: true,
 };
 
 /** Default points to win for each mode. */
