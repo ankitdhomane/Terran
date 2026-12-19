@@ -17,9 +17,8 @@ import { Rail } from './hud/Rail';
 import { Effects } from './fx/Effects';
 import { DiscardModal } from './modals/DiscardModal';
 import { LeaveModal } from './modals/LeaveModal';
-import { MonopolyModal } from './modals/MonopolyModal';
+import { FortuneModal } from './modals/FortuneModal';
 import { StealModal } from './modals/StealModal';
-import { WindfallModal } from './modals/WindfallModal';
 import { PostGame } from './postgame/PostGame';
 import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
 import { SidePanel } from './sidebar/SidePanel';
@@ -170,7 +169,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
-          <Hand me={me} />
+          <Hand me={me} limit={v.settings.discardLimit} />
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
         <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
@@ -179,8 +178,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <Effects view={v} />
       {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
-      {modal === 'windfall' && <WindfallModal v={v} act={act} close={closeModal} />}
-      {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
+      {(modal === 'guard' || modal === 'roadBuilder' || modal === 'windfall' || modal === 'monopoly') && !replay && <FortuneModal card={modal} v={v} act={act} close={closeModal} />}
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
