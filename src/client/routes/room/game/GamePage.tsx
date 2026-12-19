@@ -4,6 +4,9 @@ import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
 import { socket } from '@client/lib/socket';
 import { BoardView } from './board/BoardView';
+import { PanZoom } from './board/PanZoom';
+import { Icon } from '@client/components/Icon';
+import { BankPanel } from './sidebar/BankPanel';
 import { ActionBar } from './dock/ActionBar';
 import { Fortunes } from './dock/Fortunes';
 import { Hand } from './dock/Hand';
@@ -39,6 +42,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const [mode, setMode] = useState<Mode>(null);
   const [modal, setModal] = useState<ModalKind>(null);
   const [error, setError] = useState('');
+  const [logOpen, setLogOpen] = useState(false);
   const closeModal = () => setModal(null);
 
   // After the game: the results screen, and the replay built from the server's recorded moves.
@@ -107,10 +111,17 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
   return (
     <div className="game">
-      <Rail code={room.code} onLeave={() => setModal('leave')} />
+      <Rail code={room.code} onLeave={() => setModal('leave')}>
+        <BankPanel v={v} className="rail-bank" />
+      </Rail>
 
       <main className="stage">
-        <BoardView view={shown} highlights={replay ? {} : highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+        <PanZoom>
+          <BoardView view={shown} highlights={replay ? {} : highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+        </PanZoom>
+        <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
+          <Icon name="log" />
+        </button>
         <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
           <Avatar name={current.name} color={current.color} size={26} />
           {turnPrompt(v, me, mode)}
@@ -137,7 +148,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         {v.trade && <TradeOffer key={v.trade.id} v={v} me={me} act={act} />}
       </main>
 
-      <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} />
+      <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
