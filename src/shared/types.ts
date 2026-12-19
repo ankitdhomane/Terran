@@ -112,7 +112,6 @@ export interface GameSettings {
   /** Frontier: the Robber stays put until the first raid. */
   robberLock: boolean;
   /** Frontier: spaces the raiders' fleet sails before it lands. */
-  fleetLength: number; // 0 = auto (by player count), or 5, 7, 9
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -128,7 +127,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   balancedDice: false,
   mode: 'classic',
   robberLock: true,
-  fleetLength: 0,
 };
 
 /** Default points to win for each mode. */

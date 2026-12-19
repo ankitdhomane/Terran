@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, suggestedMap } from '@shared/maps';
-import { autoFleetLength } from '@shared/frontier';
 import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { playerId, socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
@@ -237,17 +236,6 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
             />
             <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
             <Slider label="Discard limit on a 7" icon={<Icon name="cards" small />} value={s.discardLimit} min={5} max={20} disabled={locked} onChange={(v) => set({ discardLimit: v })} />
-            {s.mode === 'frontier' && (
-              <Stepper
-                label="Fleet track"
-                icon={<Icon name="route" small />}
-                value={s.fleetLength}
-                options={[0, 5, 7, 9]}
-                format={(n) => (n ? `${n} spaces` : `Auto (${autoFleetLength(s.maxPlayers)})`)}
-                disabled={locked}
-                onChange={(v) => set({ fleetLength: v })}
-              />
-            )}
           </div>
         </div>
 

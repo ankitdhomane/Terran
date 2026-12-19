@@ -41,16 +41,16 @@ export const GOOD_NAMES: Record<Good, string> = { charts: 'Charts', cloth: 'Clot
 export const PERK_NAMES: Record<Guild, string> = { learning: 'Wellspring', commerce: 'Counting House', order: 'Citadel' };
 export const RANK_NAMES: Record<WardenRank, string> = { 1: 'Scout', 2: 'Guard', 3: 'Champion' };
 
-/** Auto fleet length: more players means more rolls per round, so the fleet sails further. */
-export const autoFleetLength = (players: number) => (players <= 4 ? 7 : 9);
+/** Fleet track length, fixed by the rules: more players means more rolls per round, so the fleet sails further. */
+export const fleetLengthFor = (players: number) => (players <= 4 ? 7 : 9);
 
-export function newFrontierState(playerCount: number, fleetSetting = 0): FrontierState {
+export function newFrontierState(playerCount: number): FrontierState {
   const goodsBank = emptyGoods();
   for (const g of GOODS) goodsBank[g] = GOODS_IN_BANK(playerCount);
   return {
     omen: null,
     fleet: 0,
-    fleetLength: fleetSetting || autoFleetLength(playerCount),
+    fleetLength: fleetLengthFor(playerCount),
     raids: 0,
     wardens: {},
     ramparts: {},

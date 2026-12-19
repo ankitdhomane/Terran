@@ -201,11 +201,11 @@ describe('guilds and capitals', () => {
     void before;
   });
 
-  it('sails a longer fleet with more players unless the host picks a length', () => {
+  it('sails a longer fleet with more players', () => {
     expect(ready(4).frontier!.fleetLength).toBe(7);
     expect(ready(6).frontier!.fleetLength).toBe(9);
     expect(ready(5).frontier!.fleetLength).toBe(9);
-    expect(ready(6, { fleetLength: 5 }).frontier!.fleetLength).toBe(5);
+    expect(ready(6).frontier!.fleetLength).toBe(9);
   });
 
   it('is for up to 6 players', () => {
