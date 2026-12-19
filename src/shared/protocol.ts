@@ -1,7 +1,7 @@
 // Messages between the browser and the server (socket.io).
 
 import type { GameView } from './engine';
-import type { Action, GameSettings } from './types';
+import type { Action, GameSettings, GameState, Phase } from './types';
 
 export interface Member {
   id: string;
@@ -31,6 +31,23 @@ export interface PublicRoom {
   maxPlayers: number;
 }
 
+/** One step of a finished game's replay: the public board and scores right after a move. */
+export interface ReplayFrame {
+  t: number; // ms timestamp
+  turn: number;
+  current: number; // index into the game's players
+  phase: Phase;
+  dice: [number, number] | null;
+  roads: GameState['roads'];
+  buildings: GameState['buildings'];
+  raiderTile: number;
+  grandRoute: string | null;
+  strongestGuard: string | null;
+  points: Record<string, number>; // including hidden Victory Point cards (replays are only shown after the game)
+  hands: Record<string, number>; // resource cards held
+  text: string[]; // log lines written by this move
+}
+
 export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void;
 
 export interface ClientToServer {
@@ -45,6 +62,7 @@ export interface ClientToServer {
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
   rematch: (sameMap: boolean, ack: Ack) => void;
+  getReplay: (ack: Ack<{ frames: ReplayFrame[] }>) => void;
 }
 
 export interface ServerToClient {

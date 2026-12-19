@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { actingPlayers } from '@shared/engine';
-import type { GameUpdate, RoomInfo } from '@shared/protocol';
+import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
 import { socket } from '@client/lib/socket';
 import { BoardView } from './board/BoardView';
@@ -17,7 +17,8 @@ import { LeaveModal } from './modals/LeaveModal';
 import { MonopolyModal } from './modals/MonopolyModal';
 import { StealModal } from './modals/StealModal';
 import { WindfallModal } from './modals/WindfallModal';
-import { WinnerModal } from './modals/WinnerModal';
+import { PostGame } from './postgame/PostGame';
+import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
 import { SidePanel } from './sidebar/SidePanel';
 import { asState } from './state';
 import { TradeOffer } from './trade/TradeOffer';
@@ -39,6 +40,26 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const [modal, setModal] = useState<ModalKind>(null);
   const [error, setError] = useState('');
   const closeModal = () => setModal(null);
+
+  // After the game: the results screen, and the replay built from the server's recorded moves.
+  const ended = v.phase === 'ended';
+  const [resultsHidden, setResultsHidden] = useState(false);
+  const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
+  const [replay, setReplay] = useState<ReplayState | null>(null);
+  useEffect(() => {
+    if (!ended) {
+      setResultsHidden(false);
+      setFrames(null);
+      setReplay(null);
+      return;
+    }
+    socket.emit('getReplay', (r) => setFrames(r.ok ? r.frames : []));
+  }, [ended]);
+  const closeReplay = useCallback(() => {
+    setReplay(null);
+    setResultsHidden(false);
+  }, []);
+  const shown = replay ? viewAtFrame(v, replay) : v;
 
   useEffect(() => {
     if (!myBuildWindow) setMode(null);
@@ -89,19 +110,24 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       <Rail code={room.code} onLeave={() => setModal('leave')} />
 
       <main className="stage">
-        <BoardView view={v} highlights={highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+        <BoardView view={shown} highlights={replay ? {} : highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
         <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
           <Avatar name={current.name} color={current.color} size={26} />
           {turnPrompt(v, me, mode)}
         </div>
         {error && <div className="toast">{error}</div>}
         <div className="turn-box">
-          <Dice dice={v.dice} rollKey={String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
+          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
             <Countdown deadline={update.deadline} serverNow={update.serverNow} />
             {primary && (
               <button className="primary turn-btn" onClick={primary.action}>
                 {primary.label}
+              </button>
+            )}
+            {ended && resultsHidden && !replay && (
+              <button className="primary turn-btn" onClick={() => setResultsHidden(false)}>
+                Results
               </button>
             )}
           </div>
@@ -111,16 +137,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         {v.trade && <TradeOffer key={v.trade.id} v={v} me={me} act={act} />}
       </main>
 
-      <SidePanel v={v} acting={acting} members={room.members} />
+      <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} />
 
-      <footer className="dock">
+      <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
           <Hand me={me} />
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
         <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
       </footer>
-      <MeCard v={v} me={me} acting={acting} members={room.members} />
+      <MeCard v={shown} me={me} acting={replay ? [] : acting} members={room.members} />
 
       <Effects view={v} />
       {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
@@ -128,7 +154,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
-      {v.phase === 'ended' && <WinnerModal v={v} room={room} />}
+      {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
+      {ended && !resultsHidden && !replay && (
+        <PostGame
+          v={v}
+          room={room}
+          frames={frames}
+          onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
+          onHide={() => setResultsHidden(true)}
+        />
+      )}
     </div>
   );
 }

@@ -428,3 +428,71 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .fx-banner { animation: fx-fade 1.5s linear both; }
   @keyframes fx-fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
 }
+
+/* ---------- end-of-game results ---------- */
+.postgame-back { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 32; padding: 12px; }
+.postgame { background: var(--panel); border-radius: 20px; width: min(980px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; box-shadow: var(--shadow-md); overflow: hidden; }
+.pg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px 6px; }
+.pg-head h2 { display: flex; align-items: center; gap: 8px; font-size: 1.6rem; }
+.pg-head p { margin: 2px 0 0; }
+.pg-head .x { min-height: 36px; padding: 2px 12px; }
+.pg-tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.pg-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.pg-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); background: none; }
+.pg-body { padding: 14px 20px; overflow: auto; flex: 1; min-height: 220px; display: flex; flex-direction: column; gap: 12px; }
+.pg-body h4 { margin: 4px 0 0; }
+.pg-body > p { margin: 0; }
+.pg-table-wrap { overflow-x: auto; }
+.pg-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.pg-table th { font-size: .78rem; font-weight: 600; color: var(--muted); text-align: center; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pg-table td { text-align: center; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 1rem; }
+.pg-table td:first-child, .pg-table th:first-child { text-align: left; }
+.pg-table td.big-num { font-family: var(--display); font-weight: 700; font-size: 1.2rem; }
+.pg-table td.award { font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 8px; }
+.pg-player { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.pg-name { font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.pg-res { width: 34px; height: 34px; }
+.pg-res.small { width: 24px; height: 24px; }
+.pg-fortune { display: inline-flex; width: 32px; height: 32px; color: #7c3aed; }
+.pg-fortune svg { width: 100%; height: 100%; }
+.pg-actions { display: flex; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+.pg-actions button.big { width: auto; flex: 1 1 180px; padding: 12px; }
+.pg-actions p { margin: 0; flex: 1 1 200px; }
+.postgame > .error { padding: 0 20px 12px; margin: 0; }
+
+.bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 220px; padding: 0 4px; margin-top: 22px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+.bar-track { position: relative; flex: 1; width: 100%; max-width: 72px; display: flex; align-items: flex-end; }
+.bar { position: relative; width: 100%; border-radius: 8px 8px 3px 3px; min-height: 2px; transition: height .4s ease; }
+.bar-value { position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-weight: 700; font-size: .85rem; }
+.bar-expected { position: absolute; left: -3px; right: -3px; bottom: 0; border: 2px dashed #64748b; border-bottom: 0; border-radius: 8px 8px 0 0; pointer-events: none; z-index: 1; }
+.bar-label { margin-top: 6px; font-weight: 600; font-size: .9rem; display: flex; justify-content: center; }
+
+.points-chart { width: 100%; max-height: 260px; }
+.points-chart .grid { stroke: var(--line); stroke-width: 1; }
+.points-chart .axis { font-size: 11px; fill: var(--muted); }
+.points-chart .line { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.points-chart .line-halo { fill: none; stroke: #0f172a; stroke-opacity: .35; stroke-width: 5; stroke-linejoin: round; }
+
+/* ---------- replay ---------- */
+.dock.in-replay > * { visibility: hidden; } /* your final hand isn't part of the replay; the bar sits here instead */
+.replay-bar { position: fixed; bottom: 10px; left: 10px; width: min(760px, calc(100% - 380px)); background: var(--panel); border-radius: 16px; box-shadow: var(--shadow-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; z-index: 31; }
+.replay-buttons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.replay-buttons button { min-width: 42px; padding: 6px 10px; }
+.replay-bar input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; border: 0; }
+.replay-caption { font-size: .9rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 820px) {
+  .postgame-back { padding: 0; align-items: stretch; }
+  .postgame { border-radius: 0; max-height: 100dvh; height: 100dvh; }
+  .pg-head { padding: 12px 14px 4px; }
+  .pg-head h2 { font-size: 1.3rem; }
+  .pg-body { padding: 10px 12px; }
+  .pg-table th, .pg-table td { padding: 5px 5px; font-size: .85rem; }
+  .pg-name { max-width: 80px; }
+  .bar-chart { height: 170px; gap: 4px; }
+  .pg-actions { padding: 10px 12px 14px; }
+  .pg-actions button.big { flex: 1 1 140px; font-size: .95rem; }
+  .replay-bar { left: 6px; right: 6px; width: auto; bottom: 6px; }
+  .replay-buttons button { min-width: 36px; padding: 4px 6px; }
+}

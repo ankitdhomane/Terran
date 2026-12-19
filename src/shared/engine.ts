@@ -21,6 +21,8 @@ import {
   type Player,
   type Resource,
   type ResourceCounts,
+  type PlayerStats,
+  emptyPlayerStats,
 } from './types';
 import { parseAction } from './validate';
 
@@ -111,7 +113,19 @@ export function createGame(
     log: [{ t: now, text: `New game on ${def.name} with ${players.length} players.` }],
     rng: rng.state,
     phaseStartedAt: now,
+    stats: {
+      dice: Array(13).fill(0),
+      players: Object.fromEntries(players.map((p) => [p.id, emptyPlayerStats()])),
+      startedAt: now,
+      endedAt: null,
+    },
   };
+}
+
+/** The running stats for a player (games created before stats existed get a fresh record). */
+function statsOf(s: GameState, id: string): PlayerStats {
+  s.stats ??= { dice: Array(13).fill(0), players: {}, startedAt: s.phaseStartedAt, endedAt: null };
+  return (s.stats.players[id] ??= emptyPlayerStats());
 }
 
 // ---------------------------------------------------------------------------
@@ -274,9 +288,16 @@ function produce(s: GameState, roll: number, now: number) {
     ore: new Map(),
   };
   for (const tile of s.board.tiles) {
-    if (tile.number !== roll || tile.id === s.raiderTile) continue;
+    if (tile.number !== roll) continue;
     const r = TERRAIN_RESOURCE[tile.terrain];
     if (!r) continue;
+    if (tile.id === s.raiderTile) {
+      for (const v of tile.vertices) {
+        const b = s.buildings[v];
+        if (b) statsOf(s, b.owner).blocked += b.kind === 'town' ? 2 : 1;
+      }
+      continue;
+    }
     for (const v of tile.vertices) {
       const b = s.buildings[v];
       if (!b) continue;
@@ -293,6 +314,7 @@ function produce(s: GameState, roll: number, now: number) {
     }
     for (const [id, n] of owed[r]) {
       const got = fromBank(s, playerById(s, id)!, r, n);
+      statsOf(s, id).produced[r] += got;
       if (got) gains.push(`${playerById(s, id)!.name} +${got} ${r}`);
     }
   }
@@ -328,6 +350,8 @@ function checkWin(s: GameState, now: number) {
     s.phase = 'ended';
     s.winner = p.id;
     s.trade = null;
+    statsOf(s, p.id);
+    s.stats.endedAt = now;
     log(s, now, `${p.name} wins with ${totalPoints(s, p.id)} points!`);
   }
 }
@@ -377,6 +401,8 @@ function stealFrom(s: GameState, victimId: string, rng: Rng, now: number) {
     const r = pool[rng.int(pool.length)];
     victim.hand[r]--;
     thief.hand[r]++;
+    statsOf(s, thief.id).stole++;
+    statsOf(s, victim.id).robbedOf++;
     log(s, now, `${thief.name} steals a card from ${victim.name}.`);
   }
   s.stealCandidates = [];
@@ -426,6 +452,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     if (i < 0) fail(`You don't have a playable ${card} card`);
     me.fortunes.splice(i, 1);
     s.fortunePlayedThisTurn = true;
+    statsOf(s, me.id).fortunesPlayed[card]++;
   };
 
   switch (action.type) {
@@ -441,7 +468,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (s.setupStep.round === 1) {
         for (const t of s.board.vertices[action.vertex].tiles) {
           const r = TERRAIN_RESOURCE[s.board.tiles[t].terrain];
-          if (r) fromBank(s, me, r, 1);
+          if (r) statsOf(s, me.id).starting += fromBank(s, me, r, 1);
         }
       }
       break;
@@ -478,6 +505,9 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       s.dice = dice;
       s.hasRolled = true;
       const total = dice[0] + dice[1];
+      statsOf(s, me.id);
+      s.stats.dice[total]++;
+      statsOf(s, me.id).rolls++;
       log(s, now, `${me.name} rolls ${total}.`, me.id);
       if (total === 7) {
         s.pendingDiscards = {};
@@ -499,6 +529,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (countTotal(action.cards) !== need) fail(`Discard exactly ${need} cards`);
       if (!canAfford(me, action.cards)) fail('You do not have those cards');
       pay(s, me, action.cards);
+      statsOf(s, me.id).discarded += need;
       delete s.pendingDiscards[me.id];
       log(s, now, `${me.name} discards ${need} cards.`, me.id);
       if (!Object.keys(s.pendingDiscards).length) setPhase(s, 'moveRaider', now);
@@ -546,6 +577,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         pay(s, me, COSTS.road);
         placeRoad(s, me, action.edge, now);
       }
+      statsOf(s, me.id).roadsBuilt++;
       log(s, now, `${me.name} builds a Road.`, me.id);
       break;
     }
@@ -554,6 +586,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (!legalVillageSpots(s, me.id).includes(action.vertex)) fail('You cannot build a Village there');
       pay(s, me, COSTS.village);
       placeBuilding(s, me, action.vertex, now);
+      statsOf(s, me.id).villagesBuilt++;
       log(s, now, `${me.name} builds a Village.`, me.id);
       break;
     }
@@ -564,6 +597,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       s.buildings[action.vertex] = { owner: me.id, kind: 'town' };
       me.villagesLeft++;
       me.townsLeft--;
+      statsOf(s, me.id).townsBuilt++;
       log(s, now, `${me.name} upgrades to a Town.`, me.id);
       break;
     }
@@ -572,6 +606,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (!s.fortuneDeck.length) fail('The Fortune deck is empty');
       pay(s, me, COSTS.fortune);
       me.newFortunes.push(s.fortuneDeck.pop()!);
+      statsOf(s, me.id).fortunesBought++;
       log(s, now, `${me.name} buys a Fortune card.`, me.id);
       break;
     }
@@ -618,6 +653,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         me.hand[action.resource] += p.hand[action.resource];
         p.hand[action.resource] = 0;
       }
+      statsOf(s, me.id).monopolyTaken += taken;
       log(s, now, `${me.name} plays Monopoly on ${action.resource} and takes ${taken}.`, me.id);
       break;
     }
@@ -633,6 +669,8 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       me.hand[action.give] -= rate;
       s.bank[action.give] += rate;
       fromBank(s, me, action.get, 1);
+      statsOf(s, me.id).bankTrades++;
+      statsOf(s, me.id).cardsToBank += rate;
       log(s, now, `${me.name} trades ${rate} ${action.give} with the bank for 1 ${action.get}.`, me.id);
       break;
     }
@@ -690,6 +728,15 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         other.hand[r] += terms.give[r] - terms.get[r];
       }
       s.trade = null;
+      for (const [who, away, got] of [
+        [me.id, countTotal(terms.give), countTotal(terms.get)],
+        [other.id, countTotal(terms.get), countTotal(terms.give)],
+      ] as const) {
+        const st = statsOf(s, who);
+        st.playerTrades++;
+        st.cardsTradedAway += away;
+        st.cardsTradedFor += got;
+      }
       log(s, now, `${me.name} trades with ${other.name}.`, me.id);
       break;
     }
