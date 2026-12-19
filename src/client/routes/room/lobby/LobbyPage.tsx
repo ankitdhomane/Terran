@@ -34,6 +34,8 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
       maxPlayers: Math.min(s.maxPlayers, MODE_MAX_PLAYERS[mode]),
     });
   const maxSeats = MODE_MAX_PLAYERS[s.mode];
+  // Without Guild cards, Frontier points mostly come from buildings, so very high targets drag on.
+  const FRONTIER_LONG_GAME = 16;
   const tooManyForFrontier = room.members.length > MODE_MAX_PLAYERS.frontier;
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
   const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
@@ -233,7 +235,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               disabled={locked}
               onChange={(v) => set({ maxPlayers: v })}
             />
-            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} onChange={(v) => set({ pointsToWin: v })} />
+            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
             <Slider label="Discard limit on a 7" icon={<Icon name="cards" small />} value={s.discardLimit} min={5} max={20} disabled={locked} onChange={(v) => set({ discardLimit: v })} />
             {s.mode === 'frontier' && (
               <Stepper
