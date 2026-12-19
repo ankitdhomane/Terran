@@ -63,31 +63,44 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
   for (const e of events) {
     switch (e.type) {
       case 'roll':
-        play(e.total === 7 ? 'raider' : 'dice');
+        play('dice');
+        if (e.total === 7) later(650, () => play('raider'));
         if (!still) for (const t of e.tiles) later(450, () => flash(board?.querySelector(`[data-tile="${t}"]`) ?? null, 'fx-produce', 1400));
         soundAt = 450;
         break;
       case 'produce': {
         let i = 0;
+        let mine = 0;
         let landed = 0;
         for (const g of e.gains) {
           const from = center(board?.querySelector(`[data-tile="${g.tile}"] polygon`) ?? null);
           const to = cardTarget(view, g.player, g.resource);
           const target = g.player === view.you ? document.querySelector(`[data-hand-res="${g.resource}"]`) : document.querySelector(`[data-player-cards="${g.player}"]`);
           if (still || !from || !to) {
-            later(soundAt, () => flash(target, 'fx-bump', 500));
+            const step = mine;
+            if (g.player === view.you) mine++;
+            later(soundAt + step * 90, () => {
+              flash(target, 'fx-bump', 500);
+              if (g.player === view.you) play('card', { step });
+            });
             continue;
           }
           const end = fly(layer, g.resource, from, to, 450 + i * 90);
-          later(end, () => flash(target, 'fx-bump', 500));
+          const step = mine;
+          if (g.player === view.you) mine++;
+          later(end, () => {
+            flash(target, 'fx-bump', 500);
+            if (g.player === view.you) play('card', { step });
+          });
           landed = Math.max(landed, end);
           i++;
         }
-        if (e.gains.some((g) => g.player === view.you)) later(still ? soundAt : landed - 100, () => play('collect'));
+        if (mine > 1) later((still ? soundAt + mine * 90 : landed) + 120, () => play('cardsDone'));
         break;
       }
       case 'build': {
-        play(e.kind === 'road' ? 'road' : 'build');
+        const own = e.owner === view.you;
+        play(e.kind, { mine: own, vol: own ? 1 : 0.55 });
         if (!still) {
           const sel = e.kind === 'road' ? `[data-edge="${e.edge}"]` : `[data-vertex="${e.vertex}"]`;
           flash(board?.querySelector(sel) ?? null, 'fx-pop', 600);
@@ -106,8 +119,27 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
       case 'offer':
         play('offer');
         break;
+      case 'offerAnswer':
+        play('offerAnswer');
+        break;
+      case 'bank':
+        play('bank', { vol: e.player === view.you ? 1 : 0.45 });
+        break;
+      case 'steal':
+        if (e.victim === view.you) play('robbed');
+        else play('steal', { vol: e.thief === view.you ? 1 : 0.45 });
+        break;
+      case 'fortuneBuy':
+        play('fortuneBuy', { vol: e.player === view.you ? 1 : 0.45 });
+        break;
+      case 'fortunePlay':
+        play('fortunePlay', { vol: e.player === view.you ? 1 : 0.6 });
+        break;
+      case 'award':
+        later(300, () => play('award', { mine: e.player === view.you }));
+        break;
       case 'tradeDone': {
-        play('tradeDone');
+        play('tradeDone', { vol: e.from === view.you || e.with === view.you ? 1 : 0.5 });
         if (still) break;
         let i = 0;
         const send = (counts: Partial<Record<Resource, number>>, giver: string, taker: string) => {
@@ -123,7 +155,7 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
         break;
       }
       case 'win':
-        play('win');
+        play(e.winner === view.you ? 'win' : 'lose');
         break;
     }
   }

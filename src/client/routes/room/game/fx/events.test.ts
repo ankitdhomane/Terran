@@ -76,3 +76,30 @@ describe('diffViews', () => {
     expect(diffViews(before, offered)).toContainEqual({ type: 'offer' });
   });
 });
+
+describe('diffViews log moments', () => {
+  it('spots a fortune purchase, a bank trade and a steal from the log', () => {
+    const s = finishSetup(start());
+    const me = s.players[s.current];
+    const other = s.players.find((p) => p.id !== me.id)!;
+    const before = viewFor(s, me.id);
+    const after = structuredClone(s);
+    after.log.push(
+      { t: 5000, player: me.id, text: `${me.name} buys a Fortune card.` },
+      { t: 5001, player: me.id, text: `${me.name} trades 4 ore with the bank for 1 wool.` },
+      { t: 5002, text: `${me.name} steals a card from ${other.name}.` },
+    );
+    const types = diffViews(before, viewFor(after, me.id));
+    expect(types).toContainEqual({ type: 'fortuneBuy', player: me.id });
+    expect(types).toContainEqual({ type: 'bank', player: me.id });
+    expect(types).toContainEqual({ type: 'steal', thief: me.id, victim: other.id });
+  });
+
+  it('reports an award when the Grand Route changes hands', () => {
+    const s = finishSetup(start());
+    const before = viewFor(s, 'p0');
+    const after = structuredClone(s);
+    after.grandRoute = 'p1';
+    expect(diffViews(before, viewFor(after, 'p0'))).toContainEqual({ type: 'award', player: 'p1' });
+  });
+});

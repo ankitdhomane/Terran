@@ -139,7 +139,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         <div className="turn-box">
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
-            <Countdown deadline={update.deadline} serverNow={update.serverNow} />
+            <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
             {canFlag && (
               <button
                 className={`flag-btn ${flagged ? 'on' : ''}`}
