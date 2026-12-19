@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_ROLL_MS, LOBBY_GRACE_MS, RoomManager } from './rooms';
-import { applyAction } from '../shared/engine';
+import { AUTO_ROLL_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager } from './rooms';
+import { TRADE_ANSWER_MS, applyAction } from '../shared/engine';
+import { emptyCounts } from '../shared/types';
 
 const manager = () => new RoomManager({ onRoom: () => {}, onGame: () => {} });
 
@@ -164,5 +165,53 @@ describe('replays', () => {
     expect(room.frames.length).toBe(1);
     rooms.remove(room);
     void applyAction;
+  });
+});
+
+describe('raider and trade timers', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const mainPhase = () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.join(room, 'p3', 'Third');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 0 });
+    rooms.start(room, 'p1');
+    for (let i = 0; i < 40 && room.game!.phase !== 'main'; i++) {
+      room.game!.phaseStartedAt = Date.now();
+      (rooms as any).timeout(room);
+    }
+    return { rooms, room };
+  };
+
+  it('moves the Raider for a player who takes more than 10 seconds, even with the turn timer off', () => {
+    const { rooms, room } = mainPhase();
+    expect(room.game!.phase).toBe('main');
+    const cur = room.game!.players[room.game!.current];
+    cur.fortunes = ['guard'];
+    rooms.act(room, cur.id, { type: 'playGuard' });
+    expect(room.game!.phase).toBe('moveRaider');
+    expect(room.deadline).toBe(room.game!.phaseStartedAt + RAIDER_MS);
+    const before = room.game!.raiderTile;
+    vi.advanceTimersByTime(RAIDER_MS + 50);
+    expect(room.game!.raiderTile).not.toBe(before);
+    rooms.remove(room);
+  });
+
+  it('declines for players who do not answer a trade in time and closes the offer', () => {
+    const { rooms, room } = mainPhase();
+    const g = room.game!;
+    const cur = g.players[g.current];
+    cur.hand = { ...emptyCounts(), timber: 1 };
+    for (const p of g.players) if (p !== cur) p.hand = { ...emptyCounts(), ore: 1 };
+    rooms.act(room, cur.id, { type: 'offerTrade', give: { ...emptyCounts(), timber: 1 }, get: { ...emptyCounts(), ore: 1 }, to: null });
+    expect(room.game!.trades).toHaveLength(1);
+    vi.advanceTimersByTime(TRADE_ANSWER_MS - 100);
+    expect(room.game!.trades).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    expect(room.game!.trades).toEqual([]);
+    rooms.remove(room);
   });
 });

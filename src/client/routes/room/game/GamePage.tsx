@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FLAG_PHASES, actingPlayers, specialBuildOn } from '@shared/engine';
 import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
@@ -17,14 +17,14 @@ import { Rail } from './hud/Rail';
 import { Effects } from './fx/Effects';
 import { DiscardModal } from './modals/DiscardModal';
 import { LeaveModal } from './modals/LeaveModal';
-import { MonopolyModal } from './modals/MonopolyModal';
+import { FortuneModal } from './modals/FortuneModal';
 import { StealModal } from './modals/StealModal';
-import { WindfallModal } from './modals/WindfallModal';
 import { PostGame } from './postgame/PostGame';
+import { WinCelebration } from './postgame/WinCelebration';
 import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
 import { SidePanel } from './sidebar/SidePanel';
 import { asState } from './state';
-import { TradeOffer } from './trade/TradeOffer';
+import { TradeOffers } from './trade/TradeOffer';
 import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
@@ -56,6 +56,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const [resultsHidden, setResultsHidden] = useState(false);
   const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
   const [replay, setReplay] = useState<ReplayState | null>(null);
+  // Celebrate only when the game ends while you watch, not when you reload a finished game.
+  const [celebrate, setCelebrate] = useState(false);
+  const lastPhase = useRef(v.phase);
+  useEffect(() => {
+    if (v.phase === 'ended' && lastPhase.current !== 'ended' && v.winner) setCelebrate(true);
+    if (v.phase !== 'ended') setCelebrate(false);
+    lastPhase.current = v.phase;
+  }, [v.phase, v.winner]);
+  const endCelebration = useCallback(() => setCelebrate(false), []);
   useEffect(() => {
     if (!ended) {
       setResultsHidden(false);
@@ -197,8 +206,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           </div>
         </div>
         {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
-        {/* Keyed by offer, so a new offer never inherits the last one's open or editing state. */}
-        {v.trade && <TradeOffer key={v.trade.id} v={v} me={me} act={act} />}
+        {!replay && <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />}
         {modal === 'guilds' && v.frontier && <GuildPanel v={v} me={me} canBuild={myBuildWindow} act={act} setMode={setMode} close={closeModal} />}
         {selected !== null && myBuildWindow && !replay && (
           <WardenPanel
@@ -219,7 +227,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
-          <Hand me={me} />
+          <Hand me={me} limit={v.settings.discardLimit} />
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
         <ActionBar
@@ -239,13 +247,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <Effects view={v} />
       {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
-      {modal === 'windfall' && <WindfallModal v={v} act={act} close={closeModal} />}
-      {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
+      {(modal === 'guard' || modal === 'roadBuilder' || modal === 'windfall' || modal === 'monopoly') && !replay && <FortuneModal card={modal} v={v} act={act} close={closeModal} />}
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
       {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
-      {ended && !resultsHidden && !replay && (
+      {celebrate && v.winner && (
+        <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
+      )}
+      {ended && !resultsHidden && !replay && !celebrate && (
         <PostGame
           v={v}
           room={room}

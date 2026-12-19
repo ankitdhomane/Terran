@@ -29,6 +29,7 @@ function candidates(s: GameState, id: string, rng: Rng): Action[] {
   const pick = <T>(a: T[]) => a[rng.int(a.length)];
   const r = () => pick([...RESOURCES]);
   const others = s.players.filter((p) => p.id !== id).map((p) => p.id);
+  const tradeId = () => (s.trades.length && rng.next() < 0.9 ? pick(s.trades).id : s.nextTradeId);
   const acts: Action[] = [
     { type: 'rollDice' },
     { type: 'endTurn' },
@@ -42,10 +43,11 @@ function candidates(s: GameState, id: string, rng: Rng): Action[] {
     { type: 'playMonopoly', resource: r() },
     { type: 'bankTrade', give: r(), get: r() },
     { type: 'offerTrade', give: randomCounts(rng, 2), get: randomCounts(rng, 2), to: rng.next() < 0.5 ? null : [pick(others)] },
-    { type: 'counterTrade', give: randomCounts(rng, 2), get: randomCounts(rng, 2) },
-    { type: 'respondTrade', response: rng.next() < 0.6 ? 'accept' : 'reject' },
-    { type: 'confirmTrade', with: pick(others) },
+    { type: 'counterTrade', trade: tradeId(), give: randomCounts(rng, 2), get: randomCounts(rng, 2) },
+    { type: 'respondTrade', trade: tradeId(), response: rng.next() < 0.6 ? 'accept' : 'reject' },
+    { type: 'confirmTrade', trade: tradeId(), with: pick(others) },
     { type: 'cancelTrade' },
+    { type: 'cancelTrade', trade: tradeId() },
     { type: 'steal', victim: pick(others) },
     { type: 'discard', cards: randomCounts(rng, 3) },
   ];
@@ -115,7 +117,13 @@ function checkInvariants(s: GameState, start: GameState) {
     expect(opening).toBe(s.phase === 'setup' ? opening : 2);
     expect(ps.townsBuilt).toBe(4 - p.townsLeft);
   }
-  if (s.trade) expect(s.phase === 'main' || s.phase === 'moveRaider' || s.phase === 'steal' || s.phase === 'roadBuilding').toBe(true);
+  for (const t of s.trades) {
+    // An offer that everyone has declined is closed, never left hanging.
+    const targets = s.players.filter((p) => p.id !== t.from && (!t.to || t.to.includes(p.id)));
+    expect(targets.every((p) => t.responses[p.id] === 'reject')).toBe(false);
+    expect(t.from).toBe(s.players[s.current].id);
+  }
+  if (s.trades.length) expect(s.phase === 'main' || s.phase === 'moveRaider' || s.phase === 'steal' || s.phase === 'roadBuilding').toBe(true);
   void start;
 }
 

@@ -16,6 +16,8 @@ function int(x: unknown, what: string): number {
   return Number.isInteger(x) ? (x as number) : bad(what);
 }
 
+const tradeId = (x: unknown) => int(x, 'trade');
+
 function str(x: unknown, what: string): string {
   return typeof x === 'string' && x.length > 0 && x.length <= 100 ? x : bad(what);
 }
@@ -93,12 +95,14 @@ export function parseAction(input: unknown): Action {
       return { type: a.type, give: counts(a.give), get: counts(a.get), to };
     }
     case 'counterTrade':
-      return { type: a.type, give: counts(a.give), get: counts(a.get) };
+      return { type: a.type, trade: tradeId(a.trade), give: counts(a.give), get: counts(a.get) };
     case 'respondTrade':
       if (a.response !== 'accept' && a.response !== 'reject') return bad('response');
-      return { type: a.type, response: a.response };
+      return { type: a.type, trade: tradeId(a.trade), response: a.response };
     case 'confirmTrade':
-      return { type: a.type, with: str(a.with, 'player') };
+      return { type: a.type, trade: tradeId(a.trade), with: str(a.with, 'player') };
+    case 'cancelTrade':
+      return a.trade == null ? { type: a.type } : { type: a.type, trade: tradeId(a.trade) };
     case 'requestExtraBuild':
       if (typeof a.on !== 'boolean') return bad('on');
       return { type: a.type, on: a.on };
@@ -123,7 +127,6 @@ export function parseAction(input: unknown): Action {
     case 'buyFortune':
     case 'playGuard':
     case 'playRoadBuilder':
-    case 'cancelTrade':
     case 'endTurn':
     case 'passExtraBuild':
       return { type: a.type };

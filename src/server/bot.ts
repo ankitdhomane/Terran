@@ -120,10 +120,11 @@ export function botAction(s: GameState, id: string): Action | null {
   const frontierChoice = defaultFrontierAction(s, id);
   if (frontierChoice) return frontierChoice;
 
-  if (s.trade && s.trade.from !== id && !s.trade.responses[id] && (!s.trade.to || s.trade.to.includes(id))) {
-    const t = s.trade;
+  const unanswered = s.phase === 'main' ? s.trades.find((t) => t.from !== id && !t.responses[id] && (!t.to || t.to.includes(id))) : undefined;
+  if (unanswered) {
+    const t = unanswered;
     const fair = countTotal(t.give) >= countTotal(t.get);
-    return { type: 'respondTrade', response: affords(me, t.get) && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
+    return { type: 'respondTrade', trade: t.id, response: affords(me, t.get) && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
   }
 
   // Raise the flag for the special build phase when there is something worth building.
@@ -180,7 +181,7 @@ export function botAction(s: GameState, id: string): Action | null {
       if (affords(me, COSTS.fortune) && !affords(me, COSTS.village) && Math.random() < 0.5) tries.push({ type: 'buyFortune' });
       if (isFrontier(s)) tries.push(...frontierTries(s, me));
       for (const a of tries) if (a && legal(s, id, a)) return a;
-      if (s.trade?.from === id) return { type: 'cancelTrade' };
+      if (s.trades.some((t) => t.from === id)) return { type: 'cancelTrade' };
       return s.phase === 'main' ? { type: 'endTurn' } : { type: 'passExtraBuild' };
     }
     default:

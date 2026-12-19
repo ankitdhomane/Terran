@@ -22,6 +22,7 @@ import {
   type Resource,
   type ResourceCounts,
   type PlayerStats,
+  type TradeOffer,
   emptyPlayerStats,
   GOODS,
   emptyGoods,
@@ -140,7 +141,7 @@ export function createGame(
     diceDeck: [],
     grandRoute: null,
     strongestGuard: null,
-    trade: null,
+    trades: [],
     nextTradeId: 1,
     winner: null,
     log: [{ t: now, text: `New game on ${def.name} with ${players.length} players.` }],
@@ -386,7 +387,7 @@ function checkWin(s: GameState, now: number) {
   if (totalPoints(s, p.id) >= s.settings.pointsToWin) {
     s.phase = 'ended';
     s.winner = p.id;
-    s.trade = null;
+    s.trades = [];
     statsOf(s, p.id);
     s.stats.endedAt = now;
     log(s, now, `${p.name} wins with ${totalPoints(s, p.id)} points!`);
@@ -396,6 +397,61 @@ function checkWin(s: GameState, now: number) {
 function setPhase(s: GameState, phase: GameState['phase'], now: number) {
   s.phase = phase;
   s.phaseStartedAt = now;
+}
+
+/** How long players get to answer a trade offer before they count as declining. */
+export const TRADE_ANSWER_MS = 10_000;
+/** Most offers one player can have open at once. */
+export const MAX_OPEN_TRADES = 5;
+
+/** An open offer that `playerId` can answer. */
+function openTrade(s: GameState, id: number, playerId: string): TradeOffer {
+  const t = s.trades.find((x) => x.id === id) ?? fail('That offer is closed');
+  if (t.from === playerId) fail('You made this offer');
+  if (t.to && !t.to.includes(playerId)) fail('This offer is not for you');
+  return t;
+}
+
+function tradeTargets(s: GameState, t: TradeOffer): string[] {
+  return s.players.filter((p) => p.id !== t.from && (!t.to || t.to.includes(p.id))).map((p) => p.id);
+}
+
+/** Offers that everyone has declined close themselves. */
+function closeDeclinedTrades(s: GameState, now: number) {
+  const before = s.trades.length;
+  s.trades = s.trades.filter((t) => !tradeTargets(s, t).every((id) => t.responses[id] === 'reject'));
+  if (s.trades.length < before) log(s, now, before - s.trades.length > 1 ? 'Trade offers closed: everyone declined.' : 'Trade offer closed: everyone declined.');
+}
+
+/** Players who haven't answered an offer in time count as declining. Mutates `s`; returns whether anything changed. */
+function expireTrades(s: GameState, now: number): boolean {
+  let changed = false;
+  for (const t of s.trades ?? []) {
+    if (now < t.expiresAt) continue;
+    for (const id of tradeTargets(s, t))
+      if (!t.responses[id]) {
+        t.responses[id] = 'reject';
+        changed = true;
+      }
+  }
+  if (changed) closeDeclinedTrades(s, now);
+  return changed;
+}
+
+/** The next moment an open offer times out, if any player still has to answer one. */
+export function nextTradeDeadline(s: GameState): number | null {
+  let next: number | null = null;
+  for (const t of s.trades ?? [])
+    if (tradeTargets(s, t).some((id) => !t.responses[id]) && (next === null || t.expiresAt < next)) next = t.expiresAt;
+  return next;
+}
+
+/** Applies trade time-outs. Returns the same state object when nothing timed out. */
+export function tickTrades(state: GameState, now = Date.now()): GameState {
+  if (nextTradeDeadline(state) === null || nextTradeDeadline(state)! > now) return state;
+  const s = structuredClone(state);
+  expireTrades(s, now);
+  return s;
 }
 
 /** The special build phase is on with 5+ players when the host left the setting on. */
@@ -422,7 +478,7 @@ function startTurn(s: GameState, index: number, now: number) {
   s.fortunePlayedThisTurn = false;
   s.extraBuilder = null;
   s.buildRequests = [];
-  s.trade = null;
+  s.trades = [];
   // Cards bought since your last turn (on your own turn or in the extra build phase) become playable now.
   const p = s.players[index];
   p.fortunes.push(...p.newFortunes);
@@ -528,6 +584,8 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
   const s: GameState = structuredClone(state);
   const rng = new Rng(s.rng);
   const me = playerById(s, playerId) ?? fail('You are not in this game');
+  s.trades ??= [];
+  expireTrades(s, now);
   const isCurrent = currentPlayer(s).id === playerId;
   const requireTurn = () => {
     if (!isCurrent) fail('It is not your turn');
@@ -802,32 +860,34 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       const to = action.to?.filter((id) => id !== me.id && playerById(s, id)) ?? null;
       if (to && !to.length) fail('Pick at least one player to trade with');
-      s.trade = {
+      const targets = s.players.filter((p) => p.id !== me.id && (!to || to.includes(p.id)));
+      if (!targets.some((p) => canAfford(p, action.get))) fail(to ? 'None of them has the cards you want' : 'No one has the cards you want');
+      if (s.trades.filter((t) => t.from === me.id).length >= MAX_OPEN_TRADES) fail(`You can have ${MAX_OPEN_TRADES} offers open at once`);
+      s.trades.push({
         id: s.nextTradeId++,
         from: me.id,
         give: action.give,
         get: action.get,
         to,
         responses: {},
-      };
+        expiresAt: now + TRADE_ANSWER_MS,
+      });
       log(s, now, `${me.name} offers a trade.`, me.id);
       break;
     }
     case 'respondTrade': {
       requirePhase('main');
-      const t = s.trade ?? fail('There is no trade offer');
-      if (t.from === me.id) fail('You made this offer');
-      if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
+      const t = openTrade(s, action.trade, me.id);
+      // Answers can be changed (accept after declining, or the other way) until the offerer confirms.
       if (action.response === 'accept' && !canAfford(me, t.get)) fail('You do not have the cards they want');
       t.responses[me.id] = action.response;
       if (t.counters) delete t.counters[me.id];
+      closeDeclinedTrades(s, now);
       break;
     }
     case 'counterTrade': {
       requirePhase('main');
-      const t = s.trade ?? fail('There is no trade offer');
-      if (t.from === me.id) fail('You made this offer');
-      if (t.to && !t.to.includes(me.id)) fail('This offer is not for you');
+      const t = openTrade(s, action.trade, me.id);
       checkTradeTerms(action.give, action.get);
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       t.responses[me.id] = 'counter';
@@ -838,7 +898,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'confirmTrade': {
       requirePhase('main');
       requireTurn();
-      const t = s.trade ?? fail('There is no trade offer');
+      const t = s.trades.find((x) => x.id === action.trade && x.from === me.id) ?? fail('That offer is closed');
       const terms =
         (t.responses[action.with] === 'counter' ? t.counters?.[action.with] : t.responses[action.with] === 'accept' ? t : null) ??
         fail('That player has not accepted');
@@ -848,7 +908,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         me.hand[r] += terms.get[r] - terms.give[r];
         other.hand[r] += terms.give[r] - terms.get[r];
       }
-      s.trade = null;
+      s.trades = s.trades.filter((x) => x !== t);
       for (const [who, away, got] of [
         [me.id, countTotal(terms.give), countTotal(terms.get)],
         [other.id, countTotal(terms.get), countTotal(terms.give)],
@@ -863,7 +923,8 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     }
     case 'cancelTrade': {
       requireTurn();
-      s.trade = null;
+      if (action.trade !== undefined && !s.trades.some((t) => t.id === action.trade && t.from === me.id)) fail('That offer is already closed');
+      s.trades = s.trades.filter((t) => t.from !== me.id || (action.trade !== undefined && t.id !== action.trade));
       break;
     }
 
@@ -871,7 +932,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'endTurn': {
       requirePhase('main');
       requireTurn();
-      s.trade = null;
+      s.trades = [];
       const n = s.players.length;
       const first = nextRequester(s, s.current);
       if (first !== null) {
@@ -930,6 +991,41 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
 // ---------------------------------------------------------------------------
 // Turn timer: what to do when the acting player runs out of time.
 
+function weightedIndex(weights: number[], rng: Rng): number {
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) return rng.int(weights.length);
+  let x = rng.next() * total;
+  for (let i = 0; i < weights.length; i++) if ((x -= weights[i]) < 0) return i;
+  return weights.length - 1;
+}
+
+const PIPS: Record<number, number> = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
+
+/**
+ * Where the Raider goes when the player runs out of time: a tile that blocks other players' production,
+ * picked at random but weighted towards the leaders (more points, more likely) and busy numbers.
+ * Never a tile with the mover's own buildings if there is any other choice.
+ */
+function autoRaiderTile(s: GameState, mover: string, rng: Rng): number {
+  const tiles = legalRaiderTiles(s);
+  const score = (t: number) => {
+    const tile = s.board.tiles[t];
+    let v = 0;
+    for (const vx of tile.vertices) {
+      const b = s.buildings[vx];
+      if (!b) continue;
+      if (b.owner === mover) return -1;
+      v += (publicPoints(s, b.owner) + 1) ** 2 * (b.kind === 'town' ? 2 : 1) * (PIPS[tile.number ?? 0] ?? 0);
+    }
+    return v;
+  };
+  const scored = tiles.map((t) => ({ t, v: score(t) }));
+  const good = scored.filter((x) => x.v > 0);
+  if (good.length) return good[weightedIndex(good.map((x) => x.v), rng)].t;
+  const safe = scored.filter((x) => x.v === 0);
+  return (safe.length ? safe : scored)[rng.int((safe.length ? safe : scored).length)].t;
+}
+
 export function autoAct(state: GameState, now = Date.now()): GameState {
   let s = state;
   const rng = new Rng(s.rng ^ now);
@@ -964,9 +1060,12 @@ export function autoAct(state: GameState, now = Date.now()): GameState {
       }
       return s;
     case 'moveRaider':
-      return applyAction(s, cur, { type: 'moveRaider', tile: pick(legalRaiderTiles(s)) }, now);
-    case 'steal':
-      return applyAction(s, cur, { type: 'steal', victim: pick(s.stealCandidates) }, now);
+      return applyAction(s, cur, { type: 'moveRaider', tile: autoRaiderTile(s, cur, rng) }, now);
+    case 'steal': {
+      // Players with more points are more likely to be robbed.
+      const weights = s.stealCandidates.map((id) => publicPoints(s, id) + 1);
+      return applyAction(s, cur, { type: 'steal', victim: s.stealCandidates[weightedIndex(weights, rng)] }, now);
+    }
     case 'roadBuilding':
       s = structuredClone(s);
       s.freeRoads = 0;

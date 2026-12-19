@@ -52,6 +52,20 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
           ✕
         </button>
       </div>
+      {/* What you ask for on top, what you hand over at the bottom. */}
+      <div className="tp-row">
+        <span className="tp-label">You get</span>
+        <div className="tp-cards">
+          {cards.map((r) => (
+            <div key={r} className="tp-cell">
+              <ResCard r={r} count={get[r] || undefined} onClick={() => setGet({ ...get, [r]: get[r] + 1 })} title={`Ask for ${RES_NAME[r]}`} />
+              <button className="minus" disabled={!get[r]} onClick={() => setGet({ ...get, [r]: get[r] - 1 })}>
+                −
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="tp-row">
         <span className="tp-label">You give</span>
         <div className="tp-cards">
@@ -62,19 +76,6 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
                 −
               </button>
               <small className={`rate ${rate[r] < 4 ? 'port' : ''}`}>{rate[r]}:1</small>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="tp-row">
-        <span className="tp-label">You get</span>
-        <div className="tp-cards">
-          {cards.map((r) => (
-            <div key={r} className="tp-cell">
-              <ResCard r={r} count={get[r] || undefined} onClick={() => setGet({ ...get, [r]: get[r] + 1 })} title={`Ask for ${RES_NAME[r]}`} />
-              <button className="minus" disabled={!get[r]} onClick={() => setGet({ ...get, [r]: get[r] - 1 })}>
-                −
-              </button>
             </div>
           ))}
         </div>

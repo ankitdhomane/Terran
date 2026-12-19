@@ -1,13 +1,38 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { GameView } from '@shared/engine';
-import { RESOURCES, type Player } from '@shared/types';
+import { RESOURCES, type Player, type TradeOffer as Offer } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import type { Act } from '../types';
 import { CounterEditor } from './CounterEditor';
 import { OfferRow } from './OfferRow';
 
-export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }) {
-  const t = v.trade!;
+/** Every open offer you made or can answer, newest at the bottom. */
+export function TradeOffers({ v, me, act, serverNow }: { v: GameView; me: Player; act: Act; serverNow: number }) {
+  const shown = v.trades.filter((t) => t.from === me.id || !t.to || t.to.includes(me.id));
+  if (!shown.length) return null;
+  return (
+    <div className="trade-offers">
+      {/* Keyed by offer, so a new offer never inherits another one's open or editing state. */}
+      {shown.map((t) => (
+        <TradeOffer key={t.id} t={t} v={v} me={me} act={act} serverNow={serverNow} />
+      ))}
+    </div>
+  );
+}
+
+/** A thin bar that runs out when unanswered players count as declining. */
+function AnswerClock({ expiresAt, serverNow }: { expiresAt: number; serverNow: number }) {
+  // Turn the server's deadline into local time once, so later updates don't restart the bar.
+  const ms = useMemo(() => Math.max(0, expiresAt - serverNow), [expiresAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ms) return null;
+  return (
+    <div className="answer-clock" title="Players who don't answer in time decline">
+      <span style={{ animationDuration: `${ms}ms` }} />
+    </div>
+  );
+}
+
+function TradeOffer({ t, v, me, act, serverNow }: { t: Offer; v: GameView; me: Player; act: Act; serverNow: number }) {
   const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
   const mine = t.from === me.id;
@@ -25,6 +50,12 @@ export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }
         <b>{mine ? 'Your trade offer' : `${from.name} offers a trade`}</b>
         <span className="chev">{open ? '⌃' : '⌄'}</span>
       </button>
+      {targetsWaiting(t, v) && <AnswerClock expiresAt={t.expiresAt} serverNow={serverNow} />}
+      {!open && mine && (
+        <button className="sq no wide" onClick={() => act({ type: 'cancelTrade', trade: t.id })}>
+          ✕ Cancel offer
+        </button>
+      )}
       {open && mine && (
         <div className="offer-list">
           {targets.map((p) => {
@@ -44,7 +75,7 @@ export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }
                       <OfferRow who={p} dir="in" counts={terms.get} />
                       <OfferRow who={me} dir="out" counts={terms.give} />
                     </div>
-                    <button className="sq ok" title={`Trade with ${p.name}`} onClick={() => act({ type: 'confirmTrade', with: p.id })}>
+                    <button className="sq ok" title={`Trade with ${p.name}`} onClick={() => act({ type: 'confirmTrade', trade: t.id, with: p.id })}>
                       ✓
                     </button>
                   </div>
@@ -53,7 +84,7 @@ export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }
             );
           })}
           <div className="offer-buttons">
-            <button className="sq no wide" onClick={() => act({ type: 'cancelTrade' })}>
+            <button className="sq no wide" onClick={() => act({ type: 'cancelTrade', trade: t.id })}>
               ✕ Cancel offer
             </button>
           </div>
@@ -69,14 +100,22 @@ export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }
             <button className="sq" title="Make a counter-offer" onClick={() => setEditing(true)} disabled={v.phase !== 'main'}>
               ✎
             </button>
-            <button className={`sq no ${myResponse === 'reject' ? 'picked' : ''}`} title="Decline" onClick={() => act({ type: 'respondTrade', response: 'reject' })}>
+            <button className={`sq no ${myResponse === 'reject' ? 'picked' : ''}`} title="Decline" onClick={() => act({ type: 'respondTrade', trade: t.id, response: 'reject' })}>
               ✕
             </button>
-            <button className={`sq ok ${myResponse === 'accept' ? 'picked' : ''}`} title="Accept" disabled={!canGive} onClick={() => act({ type: 'respondTrade', response: 'accept' })}>
+            <button className={`sq ok ${myResponse === 'accept' ? 'picked' : ''}`} title="Accept" disabled={!canGive} onClick={() => act({ type: 'respondTrade', trade: t.id, response: 'accept' })}>
               ✓
             </button>
           </div>
-          {myResponse && <small className="muted">{myResponse === 'accept' ? 'You accepted. Waiting for ' + from.name + '.' : myResponse === 'counter' ? 'Counter-offer sent.' : 'You declined.'}</small>}
+          {myResponse && (
+            <small className="muted">
+              {myResponse === 'accept'
+                ? `You accepted. Waiting for ${from.name}. You can still decline.`
+                : myResponse === 'counter'
+                  ? 'Counter-offer sent.'
+                  : 'You declined. You can still accept while the offer is open.'}
+            </small>
+          )}
           {!canGive && !myResponse && <small className="muted">You don't have the cards they want. Try a counter-offer.</small>}
         </div>
       )}
@@ -85,9 +124,14 @@ export function TradeOffer({ v, me, act }: { v: GameView; me: Player; act: Act }
           me={me}
           base={t}
           onCancel={() => setEditing(false)}
-          onSend={(give, get) => act({ type: 'counterTrade', give, get }, () => setEditing(false))}
+          onSend={(give, get) => act({ type: 'counterTrade', trade: t.id, give, get }, () => setEditing(false))}
         />
       )}
     </div>
   );
+}
+
+/** Someone the offer went to hasn't answered yet. */
+function targetsWaiting(t: Offer, v: GameView): boolean {
+  return v.players.some((p) => p.id !== t.from && (!t.to || t.to.includes(p.id)) && !t.responses[p.id]);
 }

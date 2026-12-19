@@ -38,10 +38,18 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
           {acting.includes(p.id) && <span className="tag act">{isCurrent ? 'playing' : 'deciding'}</span>}
         </div>
         <div className="stats">
-          <span className="stat" title="Resource cards" data-player-cards={p.id}>
-            <span className="mini-card res" />
-            {v.handCounts[p.id]}
-          </span>
+          {v.handCounts[p.id] > v.settings.discardLimit ? (
+            <span className="stat over" title={`More than ${v.settings.discardLimit} cards: at risk on a 7`} data-player-cards={p.id}>
+              <span className="mini-card res" />
+              {v.handCounts[p.id]}
+              <b className="over-mark">!</b>
+            </span>
+          ) : (
+            <span className="stat" title="Resource cards" data-player-cards={p.id}>
+              <span className="mini-card res" />
+              {v.handCounts[p.id]}
+            </span>
+          )}
           {v.frontier ? (
             <>
               <span className="stat" title="Active warden strength">
@@ -72,13 +80,16 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
 }
 
 /**
- * Every player in seat order. On desktop your own card is hidden here because it sits in the
- * bottom-right corner (see MeCard); on phones everyone is in this strip.
+ * Every player in turn order, starting with whoever plays after you, so the list reads top to bottom and
+ * ends with you. On desktop your own card is hidden here because it sits just below, in the bottom-right
+ * corner (see MeCard); on phones everyone is in this strip.
  */
 export function PlayersPanel({ v, acting, members }: { v: GameView; acting: string[]; members: Members }) {
+  const mine = Math.max(0, v.players.findIndex((p) => p.id === v.you));
+  const ordered = v.players.map((_, i) => v.players[(mine + 1 + i) % v.players.length]);
   return (
     <ul className="players">
-      {v.players.map((p) => (
+      {ordered.map((p) => (
         <PlayerCard key={p.id} v={v} p={p} acting={acting} members={members} />
       ))}
     </ul>

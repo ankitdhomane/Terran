@@ -16,11 +16,9 @@ export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act
     if (card === 'guard') return v.phase === 'roll' || v.phase === 'main';
     return v.phase === 'main';
   };
+  // Every card asks for confirmation first (see FortuneModal).
   const play = (card: FortuneType) => {
-    if (card === 'guard') p.act({ type: 'playGuard' });
-    if (card === 'roadBuilder') p.act({ type: 'playRoadBuilder' });
-    if (card === 'windfall') p.openModal('windfall');
-    if (card === 'monopoly') p.openModal('monopoly');
+    if (card !== 'victoryPoint') p.openModal(card);
   };
   return (
     <div className="fortunes">

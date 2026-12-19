@@ -76,7 +76,8 @@ describe('the engine refuses tampered actions', () => {
     const s = mainPhaseGame();
     const me = s.players[s.current];
     me.hand.ore = 1;
+    s.players.find((p) => p.id !== me.id)!.hand.wool = 1;
     const after = applyAction(s, me.id, cheat({ type: 'offerTrade', give: { ore: 1, junk: 'x' }, get: { wool: 1 }, to: null }));
-    expect(Object.keys(after.trade!.give).sort()).toEqual([...RESOURCES].sort());
+    expect(Object.keys(after.trades[0].give).sort()).toEqual([...RESOURCES].sort());
   });
 });
