@@ -4,6 +4,7 @@ import { GameError, actingPlayers, applyAction, autoAct, createGame, totalPoints
 import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
+import { MAPS } from '../shared/maps';
 
 const DISCONNECTED_GRACE_MS = 30_000;
 /** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
@@ -75,7 +76,7 @@ export function clampSettings(input: unknown): GameSettings {
   const clamp = (v: number, lo: number, hi: number, d: number) =>
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   return {
-    mapId: ['auto', 'random', 'smallIsle', 'twinCoast', 'greatArchipelago'].includes(s.mapId) ? s.mapId : 'auto',
+    mapId: s.mapId === 'random' || Object.hasOwn(MAPS, s.mapId) ? s.mapId : 'auto',
     maxPlayers: clamp(s.maxPlayers, 2, 8, 4),
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, 3, 20, 10),

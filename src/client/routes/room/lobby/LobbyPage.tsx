@@ -126,13 +126,14 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <b>Best fit</b>
               <small>{MAPS[bestFit].name} for {s.maxPlayers} players</small>
             </button>
-            {MAP_IDS.map((id) => (
+            {[...MAP_IDS.filter(fits), ...MAP_IDS.filter((id) => !fits(id))].map((id) => (
               <button
                 type="button"
                 key={id}
                 className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
                 disabled={locked}
                 onClick={() => set({ mapId: id })}
+                title={MAPS[id].blurb}
               >
                 <span className="choice-art">
                   <MapThumb mapId={id} />

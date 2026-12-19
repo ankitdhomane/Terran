@@ -1,10 +1,9 @@
 // Board geometry and random board generation.
 
-import { MAPS, type MapDef } from './maps';
+import { MAPS, tileCentres, type MapDef } from './maps';
 import { Rng } from './rng';
 import type { Board, Edge, Harbor, MapId, TerrainType, Tile, Vertex } from './types';
 
-const SQRT3 = Math.sqrt(3);
 const key = (x: number, y: number) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
 
 /** Builds the tile/vertex/edge graph for a map layout, with all tiles still blank. */
@@ -14,47 +13,42 @@ export function buildGeometry(def: MapDef): Board {
   const edges: Edge[] = [];
   const vertexByKey = new Map<string, number>();
   const edgeByKey = new Map<string, number>();
-  const midRow = (def.rows.length - 1) / 2;
 
-  def.rows.forEach((width, row) => {
-    for (let col = 0; col < width; col++) {
-      const x = (col - (width - 1) / 2) * SQRT3;
-      const y = (row - midRow) * 1.5;
-      const tile: Tile = { id: tiles.length, x, y, terrain: 'wasteland', number: null, vertices: [], edges: [] };
-      for (let i = 0; i < 6; i++) {
-        const angle = ((60 * i - 90) * Math.PI) / 180;
-        const vx = x + Math.cos(angle);
-        const vy = y + Math.sin(angle);
-        const k = key(vx, vy);
-        let vid = vertexByKey.get(k);
-        if (vid === undefined) {
-          vid = vertices.length;
-          vertexByKey.set(k, vid);
-          vertices.push({ id: vid, x: vx, y: vy, tiles: [], edges: [], neighbors: [], harbor: null });
-        }
-        vertices[vid].tiles.push(tile.id);
-        tile.vertices.push(vid);
+  for (const { x, y } of tileCentres(def)) {
+    const tile: Tile = { id: tiles.length, x, y, terrain: 'wasteland', number: null, vertices: [], edges: [] };
+    for (let i = 0; i < 6; i++) {
+      const angle = ((60 * i - 90) * Math.PI) / 180;
+      const vx = x + Math.cos(angle);
+      const vy = y + Math.sin(angle);
+      const k = key(vx, vy);
+      let vid = vertexByKey.get(k);
+      if (vid === undefined) {
+        vid = vertices.length;
+        vertexByKey.set(k, vid);
+        vertices.push({ id: vid, x: vx, y: vy, tiles: [], edges: [], neighbors: [], harbor: null });
       }
-      for (let i = 0; i < 6; i++) {
-        const a = tile.vertices[i];
-        const b = tile.vertices[(i + 1) % 6];
-        const k = a < b ? `${a}-${b}` : `${b}-${a}`;
-        let eid = edgeByKey.get(k);
-        if (eid === undefined) {
-          eid = edges.length;
-          edgeByKey.set(k, eid);
-          edges.push({ id: eid, a: Math.min(a, b), b: Math.max(a, b), tiles: [] });
-          vertices[a].edges.push(eid);
-          vertices[b].edges.push(eid);
-          vertices[a].neighbors.push(b);
-          vertices[b].neighbors.push(a);
-        }
-        edges[eid].tiles.push(tile.id);
-        tile.edges.push(eid);
-      }
-      tiles.push(tile);
+      vertices[vid].tiles.push(tile.id);
+      tile.vertices.push(vid);
     }
-  });
+    for (let i = 0; i < 6; i++) {
+      const a = tile.vertices[i];
+      const b = tile.vertices[(i + 1) % 6];
+      const k = a < b ? `${a}-${b}` : `${b}-${a}`;
+      let eid = edgeByKey.get(k);
+      if (eid === undefined) {
+        eid = edges.length;
+        edgeByKey.set(k, eid);
+        edges.push({ id: eid, a: Math.min(a, b), b: Math.max(a, b), tiles: [] });
+        vertices[a].edges.push(eid);
+        vertices[b].edges.push(eid);
+        vertices[a].neighbors.push(b);
+        vertices[b].neighbors.push(a);
+      }
+      edges[eid].tiles.push(tile.id);
+      tile.edges.push(eid);
+    }
+    tiles.push(tile);
+  }
 
   return { mapId: def.id, tiles, vertices, edges, harbors: [] };
 }

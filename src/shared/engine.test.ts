@@ -30,12 +30,24 @@ describe('maps', () => {
   for (const id of Object.keys(MAPS) as MapId[]) {
     const def = MAPS[id];
     it(`${def.name} has consistent counts`, () => {
-      const tiles = def.rows.reduce((a, b) => a + b, 0);
+      const tiles = def.layout.join('').split('o').length - 1;
       const terrain = Object.values(def.terrain).reduce((a, b) => a + (b ?? 0), 0);
       expect(terrain).toBe(tiles);
       expect(def.numbers.length).toBe(tiles - (def.terrain.wasteland ?? 0));
       expect(def.numbers).not.toContain(7);
       expect(buildGeometry(def).tiles.length).toBe(tiles);
+    });
+
+    it(`${def.name} is one connected island drawn on a true hex grid`, () => {
+      const cells = def.layout.flatMap((line, row) => [...line].flatMap((ch, col) => (ch === 'o' ? [[row, col]] : [])));
+      // Every land character sits on the same checkerboard, or the hexes would overlap.
+      expect(new Set(cells.map(([r, c]) => (r + c) % 2)).size).toBe(1);
+      // Roads can't cross the sea, so all land must join up.
+      const board = buildGeometry(def);
+      const seen = new Set([0]);
+      const todo = [0];
+      while (todo.length) for (const n of board.vertices[todo.pop()!].neighbors) if (!seen.has(n)) seen.add(n), todo.push(n);
+      expect(seen.size).toBe(board.vertices.length);
     });
 
     it(`${def.name} generates fair boards`, () => {
