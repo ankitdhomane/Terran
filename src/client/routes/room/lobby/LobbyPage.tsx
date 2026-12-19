@@ -158,7 +158,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
             <Toggle label="Hide bank cards" hint="Don't show what's left in the bank" icon={<Icon name="eyeOff" />} value={s.hideBankCards} disabled={locked} onChange={(v) => set({ hideBankCards: v })} />
             <Toggle label="Friendly Raider" hint="Can't target players with 2 or fewer points" icon={<Icon name="heart" />} value={s.friendlyRaider} disabled={locked} onChange={(v) => set({ friendlyRaider: v })} />
             <Toggle label="Balanced dice" hint="Rolls even out over the game" icon={<Icon name="dice" />} value={s.balancedDice} disabled={locked} onChange={(v) => set({ balancedDice: v })} />
-            <Toggle label="Extra build phase" hint="With 5+ players, all can build after each turn" icon={<Icon name="hammer" />} value={s.extraBuildPhase} disabled={locked} onChange={(v) => set({ extraBuildPhase: v })} />
+            <Toggle label="Special build phase" hint="5+ players: raise a flag to build after a turn" icon={<Icon name="flag" />} value={s.extraBuildPhase} disabled={locked} onChange={(v) => set({ extraBuildPhase: v })} />
           </div>
 
           <h3 className="set-title">Game settings</h3>

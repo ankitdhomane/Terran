@@ -100,6 +100,7 @@ export function createGame(
     stealCandidates: [],
     freeRoads: 0,
     extraBuilder: null,
+    buildRequests: [],
     roads: {},
     buildings: {},
     bank,
@@ -361,6 +362,22 @@ function setPhase(s: GameState, phase: GameState['phase'], now: number) {
   s.phaseStartedAt = now;
 }
 
+/** The special build phase is on with 5+ players when the host left the setting on. */
+export function specialBuildOn(s: Pick<GameState, 'settings' | 'players'>): boolean {
+  return s.settings.extraBuildPhase && s.players.length >= 5;
+}
+
+/** While another player's turn is running, you can raise your flag to build when it ends. */
+export const FLAG_PHASES: GameState['phase'][] = ['roll', 'discard', 'moveRaider', 'steal', 'roadBuilding', 'main'];
+
+/** The next player after seat `from` (in turn order, stopping before the current player) who raised their flag. */
+function nextRequester(s: GameState, from: number): number | null {
+  if (!specialBuildOn(s)) return null;
+  const n = s.players.length;
+  for (let i = (from + 1) % n; i !== s.current; i = (i + 1) % n) if ((s.buildRequests ?? []).includes(s.players[i].id)) return i;
+  return null;
+}
+
 function startTurn(s: GameState, index: number, now: number) {
   s.current = index;
   s.turnNumber += 1;
@@ -368,6 +385,7 @@ function startTurn(s: GameState, index: number, now: number) {
   s.hasRolled = false;
   s.fortunePlayedThisTurn = false;
   s.extraBuilder = null;
+  s.buildRequests = [];
   s.trade = null;
   // Cards bought since your last turn (on your own turn or in the extra build phase) become playable now.
   const p = s.players[index];
@@ -752,10 +770,12 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       requireTurn();
       s.trade = null;
       const n = s.players.length;
-      if (s.settings.extraBuildPhase && n >= 5) {
-        s.extraBuilder = (s.current + 1) % n;
+      const first = nextRequester(s, s.current);
+      if (first !== null) {
+        s.extraBuilder = first;
         setPhase(s, 'extraBuild', now);
-        log(s, now, 'Extra build phase.');
+        const names = s.players.filter((p) => (s.buildRequests ?? []).includes(p.id)).map((p) => p.name);
+        log(s, now, `Special build phase: ${names.join(', ')}.`);
       } else {
         startTurn(s, (s.current + 1) % n, now);
       }
@@ -764,13 +784,22 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'passExtraBuild': {
       requirePhase('extraBuild');
       if (s.extraBuilder === null || s.players[s.extraBuilder].id !== me.id) fail('It is not your build window');
-      const n = s.players.length;
-      const nextBuilder = (s.extraBuilder! + 1) % n;
-      if (nextBuilder === s.current) startTurn(s, (s.current + 1) % n, now);
+      const next = nextRequester(s, s.extraBuilder!);
+      if (next === null) startTurn(s, (s.current + 1) % s.players.length, now);
       else {
-        s.extraBuilder = nextBuilder;
+        s.extraBuilder = next;
         s.phaseStartedAt = now;
       }
+      break;
+    }
+    case 'requestExtraBuild': {
+      if (!specialBuildOn(s)) fail('This game has no special build phase');
+      if (isCurrent) fail('Raise the flag during another player\'s turn');
+      requirePhase(...FLAG_PHASES);
+      s.buildRequests ??= [];
+      const had = s.buildRequests.includes(me.id);
+      if (action.on && !had) s.buildRequests.push(me.id);
+      if (!action.on && had) s.buildRequests = s.buildRequests.filter((id) => id !== me.id);
       break;
     }
     default:

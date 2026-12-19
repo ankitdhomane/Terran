@@ -77,6 +77,9 @@ export function parseAction(input: unknown): Action {
       return { type: a.type, response: a.response };
     case 'confirmTrade':
       return { type: a.type, with: str(a.with, 'player') };
+    case 'requestExtraBuild':
+      if (typeof a.on !== 'boolean') return bad('on');
+      return { type: a.type, on: a.on };
     case 'rollDice':
     case 'buyFortune':
     case 'playGuard':

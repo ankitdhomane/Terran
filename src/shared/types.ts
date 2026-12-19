@@ -194,7 +194,9 @@ export interface GameState {
   afterRaider: 'roll' | 'main'; // where to go once the raider is resolved
   stealCandidates: string[];
   freeRoads: number;
-  extraBuilder: number | null; // index of player currently in the extra build phase
+  extraBuilder: number | null; // index of player currently in the special build phase
+  /** Players who raised their flag during this turn to build when it ends (5+ players, setting on). */
+  buildRequests: string[];
   roads: Record<number, string>; // edge -> player
   buildings: Record<number, { owner: string; kind: 'village' | 'town' }>; // vertex -> building
   bank: ResourceCounts;
@@ -233,7 +235,8 @@ export type Action =
   | { type: 'confirmTrade'; with: string }
   | { type: 'cancelTrade' }
   | { type: 'endTurn' }
-  | { type: 'passExtraBuild' };
+  | { type: 'passExtraBuild' }
+  | { type: 'requestExtraBuild'; on: boolean };
 
 export const emptyCounts = (): ResourceCounts => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
 

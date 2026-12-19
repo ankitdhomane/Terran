@@ -33,6 +33,8 @@ function candidates(s: GameState, id: string, rng: Rng): Action[] {
     { type: 'rollDice' },
     { type: 'endTurn' },
     { type: 'passExtraBuild' },
+    { type: 'requestExtraBuild', on: true },
+    { type: 'requestExtraBuild', on: rng.next() < 0.5 },
     { type: 'buyFortune' },
     { type: 'playGuard' },
     { type: 'playRoadBuilder' },
@@ -92,7 +94,13 @@ function checkInvariants(s: GameState, start: GameState) {
   // Phase bookkeeping.
   if (s.phase === 'discard') expect(Object.keys(s.pendingDiscards).length).toBeGreaterThan(0);
   if (s.phase === 'steal') expect(s.stealCandidates.length).toBeGreaterThan(1);
-  if (s.phase === 'extraBuild') expect(s.extraBuilder).not.toBeNull();
+  if (s.phase === 'extraBuild') {
+    expect(s.extraBuilder).not.toBeNull();
+    expect(s.extraBuilder).not.toBe(s.current);
+    expect(s.buildRequests).toContain(s.players[s.extraBuilder!].id); // only players who raised their flag build
+  }
+  expect(s.buildRequests).not.toContain(s.players[s.current].id);
+  expect(new Set(s.buildRequests).size).toBe(s.buildRequests.length);
   if (s.phase === 'roadBuilding') expect(s.freeRoads).toBeGreaterThan(0);
   if (s.phase === 'ended') expect(totalPoints(s, s.winner!)).toBeGreaterThanOrEqual(s.settings.pointsToWin);
   else expect(s.winner).toBeNull();

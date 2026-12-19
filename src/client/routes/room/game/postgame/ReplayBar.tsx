@@ -28,6 +28,7 @@ export function viewAtFrame(v: GameView, r: ReplayState): GameView {
     points: f.points,
     handCounts: f.hands,
     trade: null,
+    buildRequests: [],
     bank: null, // the bank's counts aren't recorded per move
     log: lines,
   };

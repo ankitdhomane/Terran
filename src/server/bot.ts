@@ -1,7 +1,7 @@
 // Computer players. They run on the server, so a host can fill empty seats from the lobby.
 // The strategy is simple on purpose: good enough to test and practise against.
 
-import { applyAction, bankRate, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots } from '../shared/engine';
+import { FLAG_PHASES, applyAction, bankRate, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
 import { COSTS, RESOURCES, countTotal, emptyCounts, type Action, type GameState, type Player, type ResourceCounts } from '../shared/types';
 
 const BOT_NAMES = ['Aria', 'Bram', 'Cleo', 'Dax', 'Esme', 'Finn', 'Greta', 'Hugo', 'Iris', 'Jules', 'Kira', 'Leo'];
@@ -93,6 +93,15 @@ export function botAction(s: GameState, id: string): Action | null {
     const t = s.trade;
     const fair = countTotal(t.give) >= countTotal(t.get);
     return { type: 'respondTrade', response: affords(me, t.get) && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
+  }
+
+  // Raise the flag for the special build phase when there is something worth building.
+  if (!mine && specialBuildOn(s) && FLAG_PHASES.includes(s.phase) && !(s.buildRequests ?? []).includes(id)) {
+    const worth =
+      (affords(me, COSTS.town) && legalTownSpots(s, id).length > 0) ||
+      (affords(me, COSTS.village) && legalVillageSpots(s, id).length > 0) ||
+      (affords(me, COSTS.fortune) && s.fortuneDeck.length > 0);
+    if (worth) return { type: 'requestExtraBuild', on: true };
   }
 
   const buildWindow = (s.phase === 'main' && mine) || (s.phase === 'extraBuild' && s.players[s.extraBuilder!].id === id);

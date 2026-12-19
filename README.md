@@ -12,7 +12,7 @@ No accounts, no paywalls: one person creates a room and shares the link or the 5
 - Fortune cards: Guard, Victory Point, Road Builder, Windfall, Monopoly
 - Trading with other players (with counter-offers) and with the bank (4:1, 3:1 and 2:1 harbors)
 - Grand Route (longest road) and Most Robbers awards
-- Host settings: map, max players, points to win (3–20), discard limit (5–20), turn timer, private game, extra build phase for 5+ players, hide bank cards, Friendly Raider, balanced dice
+- Host settings: map, max players, points to win (3–20), discard limit (5–20), turn timer, private game, special build phase for 5+ players (raise a flag to build after another player's turn), hide bank cards, Friendly Raider, balanced dice
 - The dice roll by themselves if you haven't rolled 5 seconds into your turn
 - Rejoin after a reload or dropped connection; offline players are auto-played after 30 seconds so the game never stalls
 - Computer players: add bots from the lobby, or tap **Practice against 3 bots** on the home screen
