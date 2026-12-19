@@ -195,7 +195,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {celebrate && v.winner && (
         <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
       )}
-      {ended && !resultsHidden && !replay && (
+      {ended && !resultsHidden && !replay && !celebrate && (
         <PostGame
           v={v}
           room={room}

@@ -660,7 +660,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 @media (prefers-reduced-motion: reduce) { .hand.over { animation: none; } }
 
 /* ---------- award popup ---------- */
-.award-pop { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; background: #fff; border-radius: 16px; border: 3px solid var(--pc); box-shadow: 0 14px 34px rgba(0,0,0,.35); z-index: 29; animation: award-pop 3.2s cubic-bezier(.3,1.4,.5,1) both; pointer-events: none; }
+.award-pop { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; background: #fff; border-radius: 16px; border: 3px solid var(--pc); box-shadow: 0 14px 34px rgba(0,0,0,.35); z-index: 29; animation: award-pop 3.2s cubic-bezier(.3,1.4,.5,1) both; pointer-events: none; }
 .award-pop b { display: block; font-family: var(--display); font-size: 1.05rem; }
 .award-pop small { color: var(--muted); }
 .award-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fef3c7; color: #b45309; }
@@ -696,3 +696,5 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .pg-log h4 { margin: 0 0 4px; font-size: .9rem; position: sticky; top: 0; background: var(--panel); padding: 2px 0; }
 .pg-log .log-line { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: .9rem; }
 .pg-log .log-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.award-pop b { white-space: nowrap; }
+@media (max-width: 820px) { .award-pop { top: 64px; } }
