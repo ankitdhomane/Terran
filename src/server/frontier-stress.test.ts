@@ -67,7 +67,7 @@ function check(s: GameState, goodsTotal: number) {
     for (const n of s.board.vertices[v].neighbors) expect(s.buildings[n], `distance rule at ${v}`).toBeUndefined();
   expect(f.fleet).toBeGreaterThanOrEqual(0);
   expect(f.fleet).toBeLessThan(f.fleetLength);
-  if (s.settings.robberLock && f.raids === 0) expect(s.raiderTile, 'robber moved before the first raid').toBe(s.board.tiles.find((t) => t.terrain === 'wasteland')!.id);
+  if (f.raids === 0) expect(s.raiderTile, 'robber moved before the first raid').toBe(s.board.tiles.find((t) => t.terrain === 'wasteland')!.id);
   if (s.phase === 'raidLoss') {
     expect(f.pendingLoss.length).toBeGreaterThan(0);
     for (const id of f.pendingLoss) expect(losableTowns(s, id).length).toBeGreaterThan(1);
@@ -88,7 +88,6 @@ function randomSettings(rng: Rng, n: number): GameSettings {
     mapId: rng.next() < 0.5 ? 'auto' : 'random',
     pointsToWin: Number(process.env.STRESS_POINTS) || [13, 13, 10, 8, 15, 20][rng.int(6)],
     discardLimit: 5 + rng.int(6),
-    robberLock: rng.next() < 0.7,
     extraBuildPhase: n >= 5 && rng.next() < 0.6,
     friendlyRaider: rng.next() < 0.4,
     balancedDice: rng.next() < 0.4,
@@ -167,7 +166,7 @@ function botGame(seed: number, n: number, settings: GameSettings): GameReport {
       const mine = Object.values(s.buildings).filter((b) => b.owner === p.id);
       console.log(p.id, 'pts', totalPoints(s, p.id), 'vil', mine.filter((b) => b.kind === 'village').length, 'town', mine.filter((b) => b.kind === 'town').length, 'ruined', mine.filter((b) => b.kind === 'ruined').length, 'roads', Object.values(s.roads).filter((o) => o === p.id).length, 'hand', JSON.stringify(p.hand), 'goods', JSON.stringify(p.frontier!.goods), 'guilds', JSON.stringify(p.frontier!.guilds), 'wardens', Object.values(s.frontier!.wardens).filter((w) => w.owner === p.id).length);
     }
-    console.log('bank', JSON.stringify(s.bank), 'goodsBank', JSON.stringify(s.frontier!.goodsBank), 'phase', s.phase, 'lock', s.settings.robberLock);
+    console.log('bank', JSON.stringify(s.bank), 'goodsBank', JSON.stringify(s.frontier!.goodsBank), 'phase', s.phase);
     console.log(s.log.slice(-25).map((l) => l.text).join('\n'));
   }
   if (rep.ended) {
@@ -266,7 +265,7 @@ describe.skipIf(!GAMES)('Frontier stress', () => {
         const rng = new Rng(seed);
         const settings = randomSettings(rng, n);
         const rep = botGame(seed, n, settings);
-        if (REPORT) appendFileSync(REPORT, JSON.stringify({ seed, settings: { p: settings.pointsToWin, lock: settings.robberLock }, ...rep }) + '\n');
+        if (REPORT) appendFileSync(REPORT, JSON.stringify({ seed, settings: { p: settings.pointsToWin }, ...rep }) + '\n');
         expect(rep.ended, `seed ${seed}: ${n}-player bot game did not finish`).toBe(true);
       }
     });
