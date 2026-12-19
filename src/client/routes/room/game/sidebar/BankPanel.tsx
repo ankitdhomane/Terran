@@ -4,9 +4,9 @@ import { ResCard } from '@client/components/ResCard';
 import { Icon } from '@client/components/Icon';
 import { FortuneIcon } from '@client/components/ArtIcon';
 
-export function BankPanel({ v, hidden }: { v: GameView; hidden: boolean }) {
+export function BankPanel({ v, className = '' }: { v: GameView; className?: string }) {
   return (
-    <div className={`bank-panel ${hidden ? 'tab-hidden' : ''}`} title="Cards left in the bank">
+    <div className={`bank-panel ${className}`} title="Cards left in the bank">
       <span className="bank-label">
         <Icon name="bank" small /> Bank
       </span>
