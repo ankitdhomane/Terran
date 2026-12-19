@@ -530,5 +530,10 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .pg-actions { padding: 10px 12px 14px; }
   .pg-actions button.big { flex: 1 1 140px; font-size: .95rem; }
   .replay-bar { left: 6px; right: 6px; width: auto; bottom: 6px; }
-  .replay-buttons button { min-width: 36px; padding: 4px 6px; }
+  .replay-bar { padding: 8px; gap: 4px; }
+  /* One row of buttons, so the bar stays no taller than the dock it covers and the dice stay visible. */
+  .replay-buttons { flex-wrap: nowrap; gap: 4px; }
+  .replay-buttons button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 4px 2px; font-size: .9rem; }
+  .replay-buttons button:last-child { flex: 2 1 0; }
+  .replay-caption { font-size: .8rem; }
 }

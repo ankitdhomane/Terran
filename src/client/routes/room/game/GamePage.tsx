@@ -112,7 +112,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   return (
     <div className="game">
       <Rail code={room.code} onLeave={() => setModal('leave')}>
-        <BankPanel v={v} className="rail-bank" />
+        <BankPanel v={shown} className="rail-bank" />
       </Rail>
 
       <main className="stage">
@@ -122,10 +122,13 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
           <Icon name="log" />
         </button>
-        <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
-          <Avatar name={current.name} color={current.color} size={26} />
-          {turnPrompt(v, me, mode)}
-        </div>
+        {/* The replay bar has its own caption; the live prompt would say who won while you watch turn 3. */}
+        {!replay && (
+          <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
+            <Avatar name={current.name} color={current.color} size={26} />
+            {turnPrompt(v, me, mode)}
+          </div>
+        )}
         {error && <div className="toast">{error}</div>}
         <div className="turn-box">
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
