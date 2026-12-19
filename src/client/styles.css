@@ -340,7 +340,11 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .chip.on { opacity: 1; border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc) inset; }
 .tp-actions { display: flex; gap: 8px; }
 .bank-btn { background: #e0f2fe; border-color: #7dd3fc; font-weight: 600; }
-.trade-offer { position: absolute; top: 60px; right: 14px; width: min(360px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 6px; z-index: 20; }
+.trade-offers { position: absolute; top: 60px; right: 14px; width: min(360px, calc(100% - 20px)); max-height: calc(100% - 170px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; z-index: 20; padding-bottom: 4px; }
+.trade-offer { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.answer-clock { height: 4px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; margin: 0 8px; }
+.answer-clock span { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: answer-clock linear forwards; }
+@keyframes answer-clock { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .offer-head { display: flex; align-items: center; gap: 10px; width: 100%; background: linear-gradient(#ffffff, var(--surface)); border: 0; border-radius: 12px; padding: 6px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); min-height: 44px; }
 .offer-head b { flex: 1; text-align: left; }
 .chev { font-size: 1.3rem; font-weight: 900; }
@@ -499,7 +503,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .tp-cards { gap: 4px; }
   .tp-cell .minus { width: 44px; }
   .tp-actions { flex-direction: column; }
-  .trade-offer { top: 40px; right: 6px; }
+  .trade-offers { top: 40px; right: 6px; }
   .offer-list, .offer-main { max-height: 46vh; overflow-y: auto; }
   .offer-box-body > div, .offer-main > div:first-child { display: flex; gap: 10px; flex-wrap: wrap; }
   .offer-row .avatar { width: 26px !important; height: 26px !important; font-size: 12px !important; }

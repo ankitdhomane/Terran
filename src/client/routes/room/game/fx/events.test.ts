@@ -69,9 +69,9 @@ describe('diffViews', () => {
     const before = viewFor(s, other.id);
     s = applyAction(s, me, { type: 'offerTrade', give: { ...emptyCounts(), [give]: 1 }, get: { ...emptyCounts(), [get]: 1 }, to: null }, 3000);
     const offered = viewFor(s, other.id);
-    s = applyAction(s, other.id, { type: 'respondTrade', response: 'accept' }, 3001);
+    s = applyAction(s, other.id, { type: 'respondTrade', trade: s.trades[0].id, response: 'accept' }, 3001);
     const v1 = viewFor(s, me);
-    s = applyAction(s, me, { type: 'confirmTrade', with: other.id }, 3002);
+    s = applyAction(s, me, { type: 'confirmTrade', trade: s.trades[0].id, with: other.id }, 3002);
     expect(diffViews(v1, viewFor(s, me))).toContainEqual(expect.objectContaining({ type: 'tradeDone', from: me, with: other.id }));
     expect(diffViews(before, offered)).toContainEqual({ type: 'offer' });
   });

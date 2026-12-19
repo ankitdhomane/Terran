@@ -1,6 +1,6 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
-import { GameError, actingPlayers, applyAction, autoAct, createGame, totalPoints, viewFor } from '../shared/engine';
+import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
 import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
@@ -9,6 +9,8 @@ import { MAPS } from '../shared/maps';
 const DISCONNECTED_GRACE_MS = 30_000;
 /** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
 export const AUTO_ROLL_MS = 5_000;
+/** Moving the Raider and picking whom to rob always has its own short timer, even with the turn timer off. */
+export const RAIDER_MS = 10_000;
 /** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
 export const LOBBY_GRACE_MS = 30_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -20,6 +22,8 @@ export interface Room {
   settings: GameSettings;
   game: GameState | null;
   timer: NodeJS.Timeout | null;
+  /** Fires when an open trade offer times out. */
+  tradeTimer?: NodeJS.Timeout | null;
   botTimer: NodeJS.Timeout | null;
   /** Lobby players whose connection dropped, and the timer that removes them if they don't come back. */
   dropTimers: Map<string, NodeJS.Timeout>;
@@ -353,7 +357,9 @@ export class RoomManager {
 
   private clearTimer(room: Room) {
     if (room.timer) clearTimeout(room.timer);
+    if (room.tradeTimer) clearTimeout(room.tradeTimer);
     room.timer = null;
+    room.tradeTimer = null;
     room.deadline = null;
   }
 
@@ -363,6 +369,8 @@ export class RoomManager {
     const g = room.game;
     // Nobody is watching: pause the game rather than letting timers and bots play it out alone.
     if (!g || g.phase === 'ended' || !humansOnline(room)) return;
+    const tradeDue = nextTradeDeadline(g);
+    if (tradeDue !== null) room.tradeTimer = setTimeout(() => this.tradeTimeout(room), Math.max(0, tradeDue - Date.now()));
     const acting = actingPlayers(g);
     const offline = acting.some((id) => !room.members.find((m) => m.id === id)?.connected);
     const limit = room.settings.turnTimerSeconds * 1000;
@@ -370,9 +378,20 @@ export class RoomManager {
     if (offline) deadline = Math.min(deadline ?? Infinity, Date.now() + DISCONNECTED_GRACE_MS);
     const autoRoll = g.phase === 'roll';
     if (autoRoll) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + AUTO_ROLL_MS);
+    const raider = g.phase === 'moveRaider' || g.phase === 'steal';
+    if (raider) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + RAIDER_MS);
     if (deadline === null) return;
-    room.deadline = limit || autoRoll ? deadline : null;
+    room.deadline = limit || autoRoll || raider ? deadline : null;
     room.timer = setTimeout(() => this.timeout(room), Math.max(0, deadline - Date.now()));
+  }
+
+  private tradeTimeout(room: Room) {
+    if (!room.game) return;
+    const next = tickTrades(room.game);
+    if (next !== room.game) {
+      room.game = next;
+      this.changed(room);
+    } else this.schedule(room);
   }
 
   private timeout(room: Room) {

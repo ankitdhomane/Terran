@@ -83,24 +83,24 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
   const turnPassed = prev.current !== next.current || prev.turnNumber !== next.turnNumber || (prev.phase === 'setup') !== (next.phase === 'setup');
   if (turnPassed && cur.id === next.you && next.phase !== 'ended') out.push({ type: 'yourTurn' });
 
-  // A new offer you can answer, or an answer to your own offer.
-  const t = next.trade;
-  if (t && t.from !== next.you && (!t.to || t.to.includes(next.you)) && prev.trade?.id !== t.id) out.push({ type: 'offer' });
-  if (t && t.from === next.you && prev.trade?.id === t.id) {
-    const answered = Object.entries(t.responses).some(([id, r]) => r !== 'reject' && prev.trade!.responses[id] !== r);
-    if (answered) out.push({ type: 'offerAnswer' });
+  // A new offer you can answer, or an answer to one of your own offers.
+  const prevTrades = new Map((prev.trades ?? []).map((t) => [t.id, t]));
+  const nextIds = new Set((next.trades ?? []).map((t) => t.id));
+  for (const t of next.trades ?? []) {
+    const before = prevTrades.get(t.id);
+    if (!before && t.from !== next.you && (!t.to || t.to.includes(next.you))) out.push({ type: 'offer' });
+    if (before && t.from === next.you && Object.entries(t.responses).some(([id, r]) => r !== 'reject' && before.responses[id] !== r)) out.push({ type: 'offerAnswer' });
   }
 
-  // A player-to-player trade went through: the offer vanished and the log says who traded.
-  if (prev.trade && !next.trade) {
-    const from = next.players.find((p) => p.id === prev.trade!.from);
-    const line = from && fresh.find((f) => f.startsWith(`${from.name} trades with `));
-    const partner = line && next.players.find((p) => line === `${from!.name} trades with ${p.name}.`);
-    if (from && partner) {
-      const pt = prev.trade;
-      const terms = pt.responses[partner.id] === 'counter' && pt.counters?.[partner.id] ? pt.counters[partner.id] : pt;
-      out.push({ type: 'tradeDone', from: from.id, with: partner.id, give: terms.give, get: terms.get });
-    }
+  // A player-to-player trade went through: an offer vanished and the log says who traded.
+  for (const line of fresh) {
+    const from = next.players.find((p) => line.startsWith(`${p.name} trades with `));
+    const partner = from && next.players.find((p) => line === `${from.name} trades with ${p.name}.`);
+    if (!from || !partner) continue;
+    const pt = [...prevTrades.values()].find((t) => !nextIds.has(t.id) && t.from === from.id && (t.responses[partner.id] === 'accept' || t.responses[partner.id] === 'counter'));
+    if (!pt) continue;
+    const terms = pt.responses[partner.id] === 'counter' && pt.counters?.[partner.id] ? pt.counters[partner.id] : pt;
+    out.push({ type: 'tradeDone', from: from.id, with: partner.id, give: terms.give, get: terms.get });
   }
 
   for (const holder of [next.grandRoute, next.strongestGuard].filter((h, i) => h && h !== [prev.grandRoute, prev.strongestGuard][i]))

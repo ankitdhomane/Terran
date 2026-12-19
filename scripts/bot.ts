@@ -38,8 +38,8 @@ function choose(v: GameView): Action | null {
     for (const r of RESOURCES) while (need > 0 && cards[r] < me.hand[r]) (cards[r]++, need--);
     return { type: 'discard', cards };
   }
-  if (v.trade && v.trade.from !== me.id && !v.trade.responses[me.id])
-    return { type: 'respondTrade', response: RESOURCES.every((r) => me.hand[r] >= v.trade!.get[r]) ? 'accept' : 'reject' };
+  const offer = v.phase === 'main' ? v.trades.find((t) => t.from !== me.id && !t.responses[me.id] && (!t.to || t.to.includes(me.id))) : undefined;
+  if (offer) return { type: 'respondTrade', trade: offer.id, response: RESOURCES.every((r) => me.hand[r] >= offer.get[r]) ? 'accept' : 'reject' };
   if (v.phase === 'extraBuild' && v.players[v.extraBuilder!].id === me.id) return { type: 'passExtraBuild' };
   if (!mine) return null;
   switch (v.phase) {

@@ -4,6 +4,9 @@ import {
   applyAction,
   autoAct,
   createGame,
+  nextTradeDeadline,
+  tickTrades,
+  TRADE_ANSWER_MS,
   legalRoadSpots,
   legalVillageSpots,
   longestRoadFor,
@@ -242,8 +245,8 @@ describe('building and awards', () => {
       get: { ...emptyCounts(), ore: 1 },
       to: null,
     });
-    s = applyAction(s, b.id, { type: 'respondTrade', response: 'accept' });
-    s = applyAction(s, a.id, { type: 'confirmTrade', with: b.id });
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: s.trades[0].id, response: 'accept' });
+    s = applyAction(s, a.id, { type: 'confirmTrade', trade: s.trades[0].id, with: b.id });
     expect(s.players[0].hand).toEqual({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 });
     expect(s.players[1].hand).toEqual({ timber: 2, clay: 0, wool: 0, grain: 0, ore: 0 });
   });
@@ -257,13 +260,14 @@ describe('building and awards', () => {
     b.hand = { timber: 0, clay: 0, wool: 0, grain: 1, ore: 1 };
     s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), timber: 1 }, get: { ...emptyCounts(), ore: 1 }, to: null });
     // b wants 2 timber for the ore instead
-    s = applyAction(s, b.id, { type: 'counterTrade', give: { ...emptyCounts(), ore: 1 }, get: { ...emptyCounts(), timber: 2 } });
-    expect(s.trade!.responses[b.id]).toBe('counter');
-    expect(() => applyAction(s, b.id, { type: 'counterTrade', give: { ...emptyCounts(), clay: 1 }, get: { ...emptyCounts(), timber: 1 } })).toThrow();
-    s = applyAction(s, a.id, { type: 'confirmTrade', with: b.id });
+    const id = s.trades[0].id;
+    s = applyAction(s, b.id, { type: 'counterTrade', trade: id, give: { ...emptyCounts(), ore: 1 }, get: { ...emptyCounts(), timber: 2 } });
+    expect(s.trades[0].responses[b.id]).toBe('counter');
+    expect(() => applyAction(s, b.id, { type: 'counterTrade', trade: id, give: { ...emptyCounts(), clay: 1 }, get: { ...emptyCounts(), timber: 1 } })).toThrow();
+    s = applyAction(s, a.id, { type: 'confirmTrade', trade: id, with: b.id });
     expect(s.players[0].hand).toEqual({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 });
     expect(s.players[1].hand).toEqual({ timber: 2, clay: 0, wool: 0, grain: 1, ore: 0 });
-    expect(s.trade).toBeNull();
+    expect(s.trades).toEqual([]);
   });
 
   it('ends the game when the current player reaches the target', () => {
@@ -363,10 +367,10 @@ describe('fixes from the 2026-12-19 audit', () => {
     const c = (x: Partial<typeof me.hand>) => ({ ...emptyCounts(), ...x });
     expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same resource/);
     expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [me.id] })).toThrow(/at least one/);
-    s = applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null });
     const other = s.players[1];
     other.hand = c({ ore: 1, wool: 1 });
-    expect(() => applyAction(s, other.id, { type: 'counterTrade', give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same resource/);
+    s = applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null });
+    expect(() => applyAction(s, other.id, { type: 'counterTrade', trade: s.trades[0].id, give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same resource/);
   });
 
   it('does not let a trade go through while the Raider is being moved', () => {
@@ -376,9 +380,103 @@ describe('fixes from the 2026-12-19 audit', () => {
     a.fortunes = ['guard'];
     b.hand = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 1 };
     s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), timber: 1 }, get: { ...emptyCounts(), ore: 1 }, to: null });
-    s = applyAction(s, b.id, { type: 'respondTrade', response: 'accept' });
+    const id = s.trades[0].id;
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: id, response: 'accept' });
     s = applyAction(s, a.id, { type: 'playGuard' });
     expect(s.phase).toBe('moveRaider');
-    expect(() => applyAction(s, a.id, { type: 'confirmTrade', with: b.id })).toThrow();
+    expect(() => applyAction(s, a.id, { type: 'confirmTrade', trade: id, with: b.id })).toThrow();
+  });
+});
+
+describe('playtest fixes 2026-12-20', () => {
+  const toMain = (s: GameState) => {
+    s = applyAction(s, s.players[s.current].id, { type: 'rollDice' }, 1000);
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    return s;
+  };
+  const c = (x: Partial<GameState['players'][0]['hand']>) => ({ ...emptyCounts(), ...x });
+
+  it('keeps several offers open at once, each answered on its own', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const [a, b, d] = s.players;
+    a.hand = c({ timber: 2, clay: 2 });
+    b.hand = c({ ore: 1 });
+    d.hand = c({ wool: 1 });
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ clay: 1 }), get: c({ wool: 1 }), to: null }, 2100);
+    expect(s.trades.map((t) => t.id)).toHaveLength(2);
+    const [first, second] = s.trades;
+    s = applyAction(s, d.id, { type: 'respondTrade', trade: second.id, response: 'accept' }, 2200);
+    s = applyAction(s, a.id, { type: 'confirmTrade', trade: second.id, with: d.id }, 2300);
+    expect(s.trades.map((t) => t.id)).toEqual([first.id]);
+    expect(s.players[2].hand).toEqual(c({ clay: 1 }));
+    s = applyAction(s, a.id, { type: 'cancelTrade', trade: first.id }, 2400);
+    expect(s.trades).toEqual([]);
+  });
+
+  it('lets answers change until the offerer confirms, and closes an offer everyone declined', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const [a, b, d] = s.players;
+    a.hand = c({ timber: 1 });
+    b.hand = c({ ore: 1 });
+    d.hand = c({ ore: 1 });
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
+    const id = s.trades[0].id;
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: id, response: 'reject' }, 2100);
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: id, response: 'accept' }, 2200); // changed their mind
+    expect(s.trades[0].responses[b.id]).toBe('accept');
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: id, response: 'reject' }, 2300);
+    s = applyAction(s, d.id, { type: 'respondTrade', trade: id, response: 'reject' }, 2400);
+    expect(s.trades).toEqual([]); // everyone declined
+  });
+
+  it('counts players who do not answer in time as declining', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const [a, b] = s.players;
+    a.hand = c({ timber: 1 });
+    b.hand = c({ ore: 1 });
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
+    expect(nextTradeDeadline(s)).toBe(2000 + TRADE_ANSWER_MS);
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: s.trades[0].id, response: 'accept' }, 2500);
+    expect(tickTrades(s, 2000 + TRADE_ANSWER_MS - 1)).toBe(s);
+    s = tickTrades(s, 2000 + TRADE_ANSWER_MS);
+    // The silent player now declines, but the offer stays because b accepted.
+    expect(s.trades[0].responses[s.players[2].id]).toBe('reject');
+    expect(nextTradeDeadline(s)).toBeNull();
+    // b can still change their mind after the clock ran out, which closes the offer.
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: s.trades[0].id, response: 'reject' }, 20_000);
+    expect(s.trades).toEqual([]);
+
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 30_000);
+    s = tickTrades(s, 30_000 + TRADE_ANSWER_MS);
+    expect(s.trades).toEqual([]); // nobody answered
+  });
+
+  it('refuses an offer nobody it goes to could accept', () => {
+    let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
+    const [a, b, d] = s.players;
+    a.hand = c({ timber: 1 });
+    b.hand = c({ ore: 1 });
+    d.hand = c({});
+    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ wool: 1 }), to: null }, 2000)).toThrow(/No one has/);
+    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [d.id] }, 2000)).toThrow(/None of them/);
+    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
+    expect(s.trades).toHaveLength(1);
+  });
+
+  it('moves the Raider towards the leader when time runs out, never onto your own buildings', () => {
+    let hits = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = toMain(finishSetup(createGame(people(4), settings(), seed)));
+      s.players[0].fortunes = ['guard'];
+      s = applyAction(s, s.players[0].id, { type: 'playGuard' }, 2000);
+      const leader = s.players[2];
+      for (const b of Object.values(s.buildings)) if (b.owner === leader.id) b.kind = 'town'; // 4 points: the clear leader
+      const t = autoAct(s, 3000 + seed).raiderTile;
+      const owners = s.board.tiles[t].vertices.map((v) => s.buildings[v]?.owner).filter(Boolean);
+      expect(owners).not.toContain(s.players[0].id);
+      if (owners.includes(leader.id)) hits++;
+    }
+    expect(hits).toBeGreaterThan(5);
   });
 });

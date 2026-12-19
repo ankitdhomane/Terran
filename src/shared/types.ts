@@ -116,6 +116,8 @@ export interface TradeOffer {
   get: ResourceCounts; // what the offerer wants
   to: string[] | null; // null = everyone
   responses: Record<string, 'accept' | 'reject' | 'counter'>;
+  /** When players who haven't answered are counted as declining (ms timestamp). */
+  expiresAt: number;
   /** Counter-offers, by player, in the offerer's terms: what the offerer would give and get. */
   counters?: Record<string, { give: ResourceCounts; get: ResourceCounts }>;
 }
@@ -213,7 +215,8 @@ export interface GameState {
   diceDeck: number[]; // remaining balanced-dice outcomes, encoded as d1*10+d2
   grandRoute: string | null;
   strongestGuard: string | null;
-  trade: TradeOffer | null;
+  /** Open player-to-player offers, oldest first. Several can be open at once. */
+  trades: TradeOffer[];
   nextTradeId: number;
   winner: string | null;
   log: LogEntry[];
@@ -239,10 +242,10 @@ export type Action =
   | { type: 'playMonopoly'; resource: Resource }
   | { type: 'bankTrade'; give: Resource; get: Resource }
   | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; to: string[] | null }
-  | { type: 'respondTrade'; response: 'accept' | 'reject' }
-  | { type: 'counterTrade'; give: ResourceCounts; get: ResourceCounts } // give/get from the countering player's side
-  | { type: 'confirmTrade'; with: string }
-  | { type: 'cancelTrade' }
+  | { type: 'respondTrade'; trade: number; response: 'accept' | 'reject' }
+  | { type: 'counterTrade'; trade: number; give: ResourceCounts; get: ResourceCounts } // give/get from the countering player's side
+  | { type: 'confirmTrade'; trade: number; with: string }
+  | { type: 'cancelTrade'; trade?: number } // no trade id: withdraw all your offers
   | { type: 'endTurn' }
   | { type: 'passExtraBuild' }
   | { type: 'requestExtraBuild'; on: boolean };

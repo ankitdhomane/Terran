@@ -24,7 +24,7 @@ import { PostGame } from './postgame/PostGame';
 import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
 import { SidePanel } from './sidebar/SidePanel';
 import { asState } from './state';
-import { TradeOffer } from './trade/TradeOffer';
+import { TradeOffers } from './trade/TradeOffer';
 import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
@@ -163,8 +163,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           </div>
         </div>
         {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
-        {/* Keyed by offer, so a new offer never inherits the last one's open or editing state. */}
-        {v.trade && <TradeOffer key={v.trade.id} v={v} me={me} act={act} />}
+        {!replay && <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />}
       </main>
 
       <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
