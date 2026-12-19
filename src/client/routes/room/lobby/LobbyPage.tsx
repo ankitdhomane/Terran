@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, suggestedMap } from '@shared/maps';
 import { PLAYER_COLORS, type GameSettings, type MapId } from '@shared/types';
@@ -41,6 +41,20 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const bestFit = suggestedMap(s.maxPlayers);
   const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
   const minPlayers = Math.max(2, room.members.length);
+
+  // Maps sit in one row that slides sideways with the ‹ › buttons, so the rules stay in view.
+  const mapRow = useRef<HTMLDivElement>(null);
+  const [ends, setEnds] = useState({ start: true, end: false });
+  const checkEnds = () => {
+    const el = mapRow.current;
+    if (el) setEnds({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+  };
+  const slide = (dir: number) => mapRow.current?.scrollBy({ left: dir * mapRow.current.clientWidth * 0.8, behavior: 'smooth' });
+  useEffect(() => {
+    // Keep the chosen map in view, e.g. when the host picks it or the player count changes.
+    mapRow.current?.querySelector('.choice.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    checkEnds();
+  }, [s.mapId, s.maxPlayers]);
 
   return (
     <div className="lobby">
@@ -116,8 +130,18 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         <div className="settings-scroll">
           {locked && <p className="host-note">The host chooses the settings. You'll see changes here as they make them.</p>}
 
-          <h3 className="set-title">Map</h3>
-          <div className="choice-grid">
+          <div className="set-title-row">
+            <h3 className="set-title">Map</h3>
+            <div className="stepper map-arrows">
+              <button type="button" aria-label="Earlier maps" disabled={ends.start} onClick={() => slide(-1)}>
+                ‹
+              </button>
+              <button type="button" aria-label="More maps" disabled={ends.end} onClick={() => slide(1)}>
+                ›
+              </button>
+            </div>
+          </div>
+          <div className="choice-grid map-row" ref={mapRow} onScroll={checkEnds}>
             <button type="button" className={`choice${s.mapId === 'auto' ? ' on' : ''}`} disabled={locked} onClick={() => set({ mapId: 'auto' })}>
               <span className="choice-art">
                 <MapThumb mapId={bestFit} />
@@ -126,13 +150,14 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <b>Best fit</b>
               <small>{MAPS[bestFit].name} for {s.maxPlayers} players</small>
             </button>
-            {MAP_IDS.map((id) => (
+            {[...MAP_IDS.filter(fits), ...MAP_IDS.filter((id) => !fits(id))].map((id) => (
               <button
                 type="button"
                 key={id}
                 className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
                 disabled={locked}
                 onClick={() => set({ mapId: id })}
+                title={MAPS[id].blurb}
               >
                 <span className="choice-art">
                   <MapThumb mapId={id} />

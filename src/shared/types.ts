@@ -17,7 +17,16 @@ export const TERRAIN_RESOURCE: Record<TerrainType, Resource | null> = {
 
 export type FortuneType = 'guard' | 'victoryPoint' | 'roadBuilder' | 'windfall' | 'monopoly';
 
-export type MapId = 'smallIsle' | 'twinCoast' | 'greatArchipelago';
+export type MapId =
+  | 'smallIsle'
+  | 'crescentBay'
+  | 'longReach'
+  | 'twinCoast'
+  | 'lagoon'
+  | 'hourglass'
+  | 'greatArchipelago'
+  | 'inlandSea'
+  | 'serpent';
 
 export interface GameSettings {
   mapId: MapId | 'auto' | 'random'; // auto = suggested from player count

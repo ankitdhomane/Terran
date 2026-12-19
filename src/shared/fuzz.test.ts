@@ -154,7 +154,7 @@ function playRandomGame(seed: number, n: number, settings: GameSettings, maxStep
 
 // FUZZ_GAMES=6 npm test runs a deeper pass (about 6 minutes); the default keeps the suite quick.
 const GAMES = Number(process.env.FUZZ_GAMES ?? 1);
-const maps: GameSettings['mapId'][] = ['auto', 'random', 'smallIsle', 'twinCoast', 'greatArchipelago'];
+const maps: GameSettings['mapId'][] = ['auto', 'random', ...(Object.keys(MAPS) as MapId[])];
 
 describe('random games never break the rules or get stuck', () => {
   for (let n = 2; n <= 8; n++) {

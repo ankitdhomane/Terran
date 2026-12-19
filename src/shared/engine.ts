@@ -2,7 +2,7 @@
 // calls applyAction for every player action, then sends each player a filtered view.
 
 import { generateBoard } from './board';
-import { MAPS, suggestedMap } from './maps';
+import { MAPS, mapsFor, suggestedMap } from './maps';
 import { GameError } from './errors';
 import { Rng } from './rng';
 import {
@@ -37,7 +37,9 @@ const fail = (msg: string): never => {
 export function chooseMap(settings: GameSettings, playerCount: number, rng: Rng): MapId {
   if (settings.mapId === 'auto') return suggestedMap(playerCount);
   if (settings.mapId === 'random') {
-    const fits = (Object.keys(MAPS) as MapId[]).filter((id) => MAPS[id].maxPlayers >= playerCount);
+    // Any map made for this many players; failing that, any map big enough.
+    const sized = mapsFor(playerCount);
+    const fits = sized.length ? sized : (Object.keys(MAPS) as MapId[]).filter((id) => MAPS[id].maxPlayers >= playerCount);
     return fits[rng.int(fits.length)];
   }
   return settings.mapId;
