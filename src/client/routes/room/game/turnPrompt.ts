@@ -12,7 +12,6 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
   const piece = v.frontier && v.setupStep?.round === 1 ? 'Town' : 'Village';
   if (v.phase === 'raidLoss')
     return v.frontier?.pendingLoss.includes(me.id) ? 'The raiders won: tap the Town you will lose' : 'Waiting for players to give up a Town';
-  if (v.phase === 'wellspring') return v.frontier?.pendingWellspring.includes(me.id) ? 'Wellspring: pick a free resource' : 'Waiting for Wellspring picks';
   if (v.phase === 'pushRelocate')
     return v.frontier?.displaced?.owner === me.id ? 'Your warden was pushed: tap where it goes' : `Waiting for ${nameOf(v.frontier!.displaced!.owner)} to move a warden`;
   if (v.phase === 'setup')

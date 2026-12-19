@@ -175,15 +175,37 @@ describe('guilds and capitals', () => {
     let seen = false;
     for (let i = 0; i < 200 && !seen; i++) {
       s = autoAct(s, 5000 + i);
-      if (s.phase === 'wellspring') {
+      if (s.frontier!.pendingWellspring.length) {
         seen = true;
-        const id = actingPlayers(s)[0];
+        // The turn carries on: Wellspring never pauses it.
+        expect(s.phase).not.toBe('raidLoss');
+        const id = s.frontier!.pendingWellspring[0];
         const before = countTotal(s.players.find((p) => p.id === id)!.hand);
         s = applyAction(s, id, { type: 'takeWellspring', resource: 'grain' });
         expect(countTotal(s.players.find((p) => p.id === id)!.hand)).toBe(before + 1);
+        expect(() => applyAction(s, id, { type: 'takeWellspring', resource: 'grain' })).toThrow();
       }
     }
     expect(seen).toBe(true);
+  });
+
+  it('gives unclaimed Wellspring resources out at the next roll', () => {
+    let s = toMain(ready(3));
+    const id = s.players[1].id;
+    s.players[1].frontier!.guilds.learning = 3;
+    s.frontier!.pendingWellspring = [id];
+    const before = countTotal(s.players[1].hand);
+    s.phase = 'roll';
+    s = applyAction(s, cur(s).id, { type: 'rollDice' });
+    expect(s.log.some((l) => l.player === id && l.text.includes('from Wellspring'))).toBe(true);
+    void before;
+  });
+
+  it('sails a longer fleet with more players unless the host picks a length', () => {
+    expect(ready(4).frontier!.fleetLength).toBe(7);
+    expect(ready(6).frontier!.fleetLength).toBe(9);
+    expect(ready(8).frontier!.fleetLength).toBe(11);
+    expect(ready(8, { fleetLength: 5 }).frontier!.fleetLength).toBe(5);
   });
 });
 
@@ -300,7 +322,7 @@ describe('wardens', () => {
 describe('raids', () => {
   function landNext(s: GameState): GameState {
     // Put the fleet one space out and find a seed whose omen is a ship.
-    s.frontier!.fleet = s.settings.fleetLength - 1;
+    s.frontier!.fleet = s.frontier!.fleetLength - 1;
     for (let seed = 0; seed < 500; seed++) {
       const t = structuredClone(s);
       t.rng = seed;

@@ -47,6 +47,7 @@ import {
   resolveRaid,
   robberLocked,
   rollOmen,
+  settleWellspring,
   wardenAt,
   wellspringFor,
 } from './frontier';
@@ -148,7 +149,7 @@ export function createGame(
       startedAt: now,
       endedAt: null,
     },
-    ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length) } : {}),
+    ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length, settings.fleetLength) } : {}),
   };
 }
 
@@ -501,7 +502,7 @@ function continueRoll(s: GameState, total: number, ctx: { now: number; rng: Rng;
       (id, n) => (statsOf(s, id).blocked += n),
     );
     s.frontier!.pendingWellspring = wellspringFor(s, emptyHanded);
-    setPhase(s, s.frontier!.pendingWellspring.length ? 'wellspring' : 'main', now);
+    setPhase(s, 'main', now); // Wellspring picks happen alongside the turn, never holding it up
   } else {
     produce(s, total, now);
     setPhase(s, 'main', now);
@@ -606,7 +607,8 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       s.stats.dice[total]++;
       statsOf(s, me.id).rolls++;
       log(s, now, `${me.name} rolls ${total}.`, me.id);
-      if (isFrontier(s) && rollOmen(s, fctx) ) {
+      if (isFrontier(s) && s.frontier!.pendingWellspring.length) settleWellspring(s, fctx);
+      if (isFrontier(s) && rollOmen(s, fctx)) {
         resolveRaid(s, fctx);
         if (s.frontier!.pendingLoss.length) {
           s.frontier!.pendingRoll = total;
@@ -952,7 +954,6 @@ export function autoAct(state: GameState, now = Date.now()): GameState {
       }
       return s;
     case 'raidLoss':
-    case 'wellspring':
     case 'pushRelocate':
       for (const id of actingPlayers(s)) {
         const a = defaultFrontierAction(s, id);

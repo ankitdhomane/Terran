@@ -88,7 +88,7 @@ export function clampSettings(input: unknown): GameSettings {
     balancedDice: !!s.balancedDice,
     mode: s.mode === 'frontier' ? 'frontier' : 'classic',
     robberLock: s.robberLock !== false,
-    fleetLength: [5, 7, 9].includes(s.fleetLength) ? s.fleetLength : 7,
+    fleetLength: [0, 5, 7, 9, 11].includes(s.fleetLength) ? s.fleetLength : 0,
   };
 }
 

@@ -10,7 +10,7 @@ export function FrontierBar({ v }: { v: GameView }) {
   const f = v.frontier;
   if (!f) return null;
   const s = asState(v);
-  const len = v.settings.fleetLength;
+  const len = f.fleetLength;
   const raiders = raidStrength(s);
   const island = islandDefence(s);
   const omen = f.omen;

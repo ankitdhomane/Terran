@@ -192,10 +192,11 @@ export function botAction(s: GameState, id: string): Action | null {
 function frontierTries(s: GameState, me: Player): Action[] {
   const f = s.frontier!;
   const out: Action[] = [];
-  const near = s.settings.fleetLength - f.fleet;
+  const near = f.fleetLength - f.fleet;
   const mine = wardensOf(s, me.id);
-  if (near <= 2) for (const [v, w] of mine) if (!w.active && affords(me, FRONTIER_COSTS.activate)) out.push({ type: 'activateWarden', vertex: v });
-  if (near <= 3 && mine.length < 2 && wardenCount(s, me.id, 1) < 2 && affords(me, FRONTIER_COSTS.warden)) {
+  // Stand the wardens up while the fleet is a few rolls away, and add one more if there is room.
+  if (near <= 3) for (const [v, w] of mine) if (!w.active && affords(me, FRONTIER_COSTS.activate)) out.push({ type: 'activateWarden', vertex: v });
+  if (near <= 4 && mine.length < 3 && wardenCount(s, me.id, 1) < 2 && affords(me, FRONTIER_COSTS.warden)) {
     const spots = wardenSpots(s, me.id);
     if (spots.length) out.push({ type: 'buildWarden', vertex: spots[0] });
   }

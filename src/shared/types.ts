@@ -53,6 +53,8 @@ export interface PlayerFrontier {
 export interface FrontierState {
   omen: OmenFace | null;
   fleet: number; // 0..fleetLength
+  /** Spaces the fleet sails before landing, fixed when the game starts. */
+  fleetLength: number;
   raids: number; // raids so far; the Robber unlocks after the first
   wardens: Record<number, Warden>; // vertex -> warden
   ramparts: Record<number, string>; // vertex (a town) -> owner
@@ -110,7 +112,7 @@ export interface GameSettings {
   /** Frontier: the Robber stays put until the first raid. */
   robberLock: boolean;
   /** Frontier: spaces the raiders' fleet sails before it lands. */
-  fleetLength: number; // 5, 7 or 9
+  fleetLength: number; // 0 = auto (by player count), or 5, 7, 9, 11
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -126,7 +128,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   balancedDice: false,
   mode: 'classic',
   robberLock: true,
-  fleetLength: 7,
+  fleetLength: 0,
 };
 
 /** Default points to win for each mode. */
@@ -210,7 +212,6 @@ export type Phase =
   | 'roadBuilding'
   | 'extraBuild'
   | 'raidLoss' // Frontier: players pick which town the raiders take
-  | 'wellspring' // Frontier: players pick a free resource
   | 'pushRelocate' // Frontier: a pushed warden's owner moves it
   | 'ended';
 

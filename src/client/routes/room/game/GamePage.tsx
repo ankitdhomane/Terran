@@ -243,7 +243,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
-      {v.phase === 'wellspring' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
+      {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
       {ended && !resultsHidden && !replay && (
         <PostGame

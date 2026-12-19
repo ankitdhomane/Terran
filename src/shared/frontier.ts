@@ -41,12 +41,16 @@ export const GOOD_NAMES: Record<Good, string> = { charts: 'Charts', cloth: 'Clot
 export const PERK_NAMES: Record<Guild, string> = { learning: 'Wellspring', commerce: 'Counting House', order: 'Citadel' };
 export const RANK_NAMES: Record<WardenRank, string> = { 1: 'Scout', 2: 'Guard', 3: 'Champion' };
 
-export function newFrontierState(playerCount: number): FrontierState {
+/** Auto fleet length: more players means more rolls per round, so the fleet sails further. */
+export const autoFleetLength = (players: number) => (players <= 4 ? 7 : players <= 6 ? 9 : 11);
+
+export function newFrontierState(playerCount: number, fleetSetting = 0): FrontierState {
   const goodsBank = emptyGoods();
   for (const g of GOODS) goodsBank[g] = GOODS_IN_BANK(playerCount);
   return {
     omen: null,
     fleet: 0,
+    fleetLength: fleetSetting || autoFleetLength(playerCount),
     raids: 0,
     wardens: {},
     ramparts: {},
@@ -133,6 +137,7 @@ export function wardenSpots(s: GameState, id: string): number[] {
  * the intersections where it runs into an opponent's warden (which it does not walk past).
  */
 function walkNetwork(s: GameState, id: string, from: number) {
+  if (!s.board.vertices[from]) return { empty: [], rivals: [] };
   const seen = new Set([from]);
   const empty: number[] = [];
   const rivals: number[] = [];
@@ -271,8 +276,8 @@ export function rollOmen(s: GameState, ctx: Ctx): boolean {
   const f = s.frontier!;
   f.omen = OMEN_FACES[ctx.rng.int(6)];
   if (f.omen !== 'ship') return false;
-  f.fleet = Math.min(s.settings.fleetLength, f.fleet + 1);
-  const left = s.settings.fleetLength - f.fleet;
+  f.fleet = Math.min(f.fleetLength, f.fleet + 1);
+  const left = f.fleetLength - f.fleet;
   ctx.log(left ? `The raiders' fleet sails closer (${left} to go).` : `The raiders' fleet lands!`);
   return left === 0;
 }
@@ -396,6 +401,20 @@ export function produceFrontier(
 export function wellspringFor(s: GameState, emptyHanded: string[]): string[] {
   if (!RESOURCES.some((r) => s.bank[r] > 0)) return [];
   return emptyHanded.filter((id) => (s.players.find((p) => p.id === id)!.frontier?.guilds.learning ?? 0) >= 3);
+}
+
+/** Anyone who hasn't picked their Wellspring resource by the next roll gets the one the bank holds most of. */
+export function settleWellspring(s: GameState, ctx: Ctx) {
+  const f = s.frontier!;
+  for (const id of f.pendingWellspring) {
+    const r = RESOURCES.reduce((a, b) => (s.bank[b] > s.bank[a] ? b : a));
+    if (s.bank[r] < 1) break;
+    const p = s.players.find((x) => x.id === id)!;
+    s.bank[r]--;
+    p.hand[r]++;
+    ctx.log(`${p.name} takes 1 ${r} from Wellspring.`, p.id);
+  }
+  f.pendingWellspring = [];
 }
 
 /** Card pool for stealing and random discards: resources and goods. */
@@ -581,17 +600,18 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       break;
     }
     case 'takeWellspring': {
-      c.requirePhase('wellspring');
+      // Wellspring never holds up the turn: you pick whenever you like until your next roll comes round.
       if (!f.pendingWellspring.includes(me.id)) fail('Wellspring has nothing for you this roll');
+      if (!RESOURCES.some((r) => s.bank[r] > 0)) {
+        f.pendingWellspring = f.pendingWellspring.filter((id) => id !== me.id);
+        c.log('The bank is empty, so Wellspring gives nothing.');
+        break;
+      }
       if (s.bank[action.resource] < 1) fail(`The bank has no ${action.resource} left`);
       s.bank[action.resource]--;
       me.hand[action.resource]++;
       f.pendingWellspring = f.pendingWellspring.filter((id) => id !== me.id);
       c.log(`${me.name} takes 1 ${action.resource} from Wellspring.`, me.id);
-      if (!f.pendingWellspring.length || !RESOURCES.some((r) => s.bank[r] > 0)) {
-        f.pendingWellspring = [];
-        c.setPhase('main');
-      }
       break;
     }
     default:
@@ -604,7 +624,6 @@ export function frontierActors(s: GameState): string[] | null {
   const f = s.frontier;
   if (!f) return null;
   if (s.phase === 'raidLoss') return [...f.pendingLoss];
-  if (s.phase === 'wellspring') return [...f.pendingWellspring];
   if (s.phase === 'pushRelocate') return f.displaced ? [f.displaced.owner] : [];
   return null;
 }
@@ -618,7 +637,7 @@ export function defaultFrontierAction(s: GameState, id: string): Action | null {
     const value = (v: number) => (f.ramparts[v] ? 100 : 0) + s.board.vertices[v].tiles.length;
     return { type: 'loseTown', vertex: towns.reduce((a, b) => (value(b) < value(a) ? b : a)) };
   }
-  if (s.phase === 'wellspring' && f.pendingWellspring.includes(id)) {
+  if (s.phase !== 'ended' && f.pendingWellspring.includes(id)) {
     const r = RESOURCES.reduce((a, b) => (s.bank[b] > s.bank[a] ? b : a));
     return { type: 'takeWellspring', resource: r };
   }

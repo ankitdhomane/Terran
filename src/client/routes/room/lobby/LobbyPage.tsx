@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, suggestedMap } from '@shared/maps';
+import { autoFleetLength } from '@shared/frontier';
 import { MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { playerId, socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
@@ -231,8 +232,8 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 label="Fleet track"
                 icon={<Icon name="route" small />}
                 value={s.fleetLength}
-                options={[5, 7, 9]}
-                format={(n) => `${n} spaces`}
+                options={[0, 5, 7, 9, 11]}
+                format={(n) => (n ? `${n} spaces` : `Auto (${autoFleetLength(s.maxPlayers)})`)}
                 disabled={locked}
                 onChange={(v) => set({ fleetLength: v })}
               />
