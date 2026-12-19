@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_ROLL_MS, LOBBY_GRACE_MS, RoomManager } from './rooms';
+import { applyAction } from '../shared/engine';
 
 const manager = () => new RoomManager({ onRoom: () => {}, onGame: () => {} });
 
@@ -127,5 +128,41 @@ describe('rooms nobody is watching', () => {
     expect(room.game!.phase).toBe('setup');
     expect(room.members.map((m) => m.id).sort()).toEqual(['p2', 'p3']);
     rooms.remove(room);
+  });
+});
+
+describe('replays', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('records a frame for every move and hands the replay out once the game ends', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.addBot(room, 'p1');
+    rooms.addBot(room, 'p1');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 30, pointsToWin: 4 });
+    rooms.start(room, 'p1');
+    expect(room.frames.length).toBe(1);
+    expect(() => rooms.replay(room)).toThrow(/ends/);
+    for (let i = 0; i < 20000 && room.game!.phase !== 'ended'; i++) vi.advanceTimersByTime(1000);
+    expect(room.game!.phase).toBe('ended');
+    const frames = rooms.replay(room).slice();
+    expect(frames.length).toBeGreaterThan(10);
+    // Frames follow the game: roads only ever get added, turns never go back.
+    for (let i = 1; i < frames.length; i++) {
+      expect(Object.keys(frames[i].roads).length).toBeGreaterThanOrEqual(Object.keys(frames[i - 1].roads).length);
+      expect(frames[i].turn).toBeGreaterThanOrEqual(frames[i - 1].turn);
+    }
+    const last = frames[frames.length - 1];
+    expect(last.points[room.game!.winner!]).toBeGreaterThanOrEqual(4);
+    expect(last.text.join(' ')).toMatch(/wins/);
+    // The log lines across all frames are each move's own lines, not repeats of the whole log.
+    expect(frames.flatMap((f) => f.text).filter((t) => t.startsWith('New game')).length).toBe(1);
+
+    // A rematch starts a fresh replay.
+    rooms.rematch(room, 'p1', false);
+    expect(room.frames.length).toBe(1);
+    rooms.remove(room);
+    void applyAction;
   });
 });

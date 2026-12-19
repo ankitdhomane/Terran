@@ -96,6 +96,17 @@ function checkInvariants(s: GameState, start: GameState) {
   if (s.phase === 'roadBuilding') expect(s.freeRoads).toBeGreaterThan(0);
   if (s.phase === 'ended') expect(totalPoints(s, s.winner!)).toBeGreaterThanOrEqual(s.settings.pointsToWin);
   else expect(s.winner).toBeNull();
+  // Stats add up.
+  const st = Object.values(s.stats.players);
+  expect(s.stats.dice.reduce((a, b) => a + b, 0)).toBe(st.reduce((n, p) => n + p.rolls, 0));
+  expect(st.reduce((n, p) => n + p.stole, 0)).toBe(st.reduce((n, p) => n + p.robbedOf, 0));
+  for (const p of s.players) {
+    const ps = s.stats.players[p.id];
+    const opening = 15 - p.roadsLeft - ps.roadsBuilt;
+    expect(opening).toBeGreaterThanOrEqual(0);
+    expect(opening).toBe(s.phase === 'setup' ? opening : 2);
+    expect(ps.townsBuilt).toBe(4 - p.townsLeft);
+  }
   if (s.trade) expect(s.phase === 'main' || s.phase === 'moveRaider' || s.phase === 'steal' || s.phase === 'roadBuilding').toBe(true);
   void start;
 }

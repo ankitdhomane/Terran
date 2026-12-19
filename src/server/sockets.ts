@@ -167,6 +167,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }, ack),
     );
 
+    socket.on('getReplay', (ack) =>
+      attempt(() => {
+        const [room] = seatedRoom();
+        return { frames: rooms.replay(room) };
+      }, ack),
+    );
+
     socket.on('action', (action, ack) =>
       attempt(() => {
         const [room, id] = seatedRoom();

@@ -128,6 +128,56 @@ export interface LogEntry {
   text: string;
 }
 
+/** Running totals for the end-of-game screen. Everything here is public information. */
+export interface PlayerStats {
+  produced: ResourceCounts; // cards gained from dice rolls
+  starting: number; // cards from the second opening village
+  blocked: number; // cards the Raider stopped this player from collecting
+  rolls: number;
+  stole: number;
+  robbedOf: number;
+  discarded: number;
+  playerTrades: number;
+  cardsTradedAway: number;
+  cardsTradedFor: number;
+  bankTrades: number;
+  cardsToBank: number;
+  fortunesBought: number;
+  fortunesPlayed: Record<FortuneType, number>;
+  monopolyTaken: number;
+  roadsBuilt: number;
+  villagesBuilt: number;
+  townsBuilt: number;
+}
+
+export interface GameStats {
+  dice: number[]; // index = dice total (2..12)
+  players: Record<string, PlayerStats>;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+export const emptyPlayerStats = (): PlayerStats => ({
+  produced: emptyCounts(),
+  starting: 0,
+  blocked: 0,
+  rolls: 0,
+  stole: 0,
+  robbedOf: 0,
+  discarded: 0,
+  playerTrades: 0,
+  cardsTradedAway: 0,
+  cardsTradedFor: 0,
+  bankTrades: 0,
+  cardsToBank: 0,
+  fortunesBought: 0,
+  fortunesPlayed: { guard: 0, victoryPoint: 0, roadBuilder: 0, windfall: 0, monopoly: 0 },
+  monopolyTaken: 0,
+  roadsBuilt: 0,
+  villagesBuilt: 0,
+  townsBuilt: 0,
+});
+
 export interface GameState {
   settings: GameSettings;
   board: Board;
@@ -158,6 +208,7 @@ export interface GameState {
   log: LogEntry[];
   rng: number; // seeded RNG state
   phaseStartedAt: number; // ms timestamp, for the turn timer
+  stats: GameStats;
 }
 
 export type Action =

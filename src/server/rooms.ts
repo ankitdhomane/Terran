@@ -1,9 +1,9 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
-import { GameError, actingPlayers, applyAction, autoAct, createGame, viewFor } from '../shared/engine';
-import type { GameUpdate, Member, PublicRoom, RoomInfo } from '../shared/protocol';
+import { GameError, actingPlayers, applyAction, autoAct, createGame, totalPoints, viewFor } from '../shared/engine';
+import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
-import { DEFAULT_SETTINGS, type Action, type GameSettings, type GameState } from '../shared/types';
+import { DEFAULT_SETTINGS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
 
 const DISCONNECTED_GRACE_MS = 30_000;
 /** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
@@ -24,6 +24,43 @@ export interface Room {
   dropTimers: Map<string, NodeJS.Timeout>;
   deadline: number | null;
   lastActive: number;
+  /** Every move of the current game, for the replay after it ends. */
+  frames: ReplayFrame[];
+}
+
+/** Longest replay kept per game; a very long game keeps its first and latest moves. */
+const MAX_FRAMES = 5000;
+
+export function frameOf(g: GameState, prev: GameState | null): ReplayFrame {
+  // Log lines this move added (the log is capped, so compare from the end).
+  const before = prev?.log ?? [];
+  const lastSeen = before[before.length - 1];
+  let from = 0;
+  if (lastSeen) {
+    // Entries are copied on every move, so match by content, scanning back from the end.
+    for (let i = g.log.length - 1; i >= 0; i--) {
+      const l = g.log[i];
+      if (l.t === lastSeen.t && l.text === lastSeen.text && l.player === lastSeen.player) {
+        from = i + 1;
+        break;
+      }
+    }
+  }
+  return {
+    t: g.log[g.log.length - 1]?.t ?? Date.now(),
+    turn: g.turnNumber,
+    current: g.current,
+    phase: g.phase,
+    dice: g.dice,
+    roads: { ...g.roads },
+    buildings: structuredClone(g.buildings),
+    raiderTile: g.raiderTile,
+    grandRoute: g.grandRoute,
+    strongestGuard: g.strongestGuard,
+    points: Object.fromEntries(g.players.map((p) => [p.id, totalPoints(g, p.id)])),
+    hands: Object.fromEntries(g.players.map((p) => [p.id, countTotal(p.hand)])),
+    text: g.log.slice(from).slice(-8).map((l) => l.text),
+  };
 }
 
 export interface RoomEvents {
@@ -79,6 +116,7 @@ export class RoomManager {
       dropTimers: new Map(),
       deadline: null,
       lastActive: Date.now(),
+      frames: [],
     };
     this.rooms.set(room.code, room);
     return room;
@@ -250,9 +288,29 @@ export class RoomManager {
   }
 
   private changed(room: Room) {
+    this.record(room);
     this.schedule(room);
     this.events.onGame(room);
     this.scheduleBots(room);
+  }
+
+  private lastRecorded = new WeakMap<Room, GameState>();
+
+  /** Adds a replay frame for the move that just happened. */
+  private record(room: Room) {
+    const g = room.game;
+    if (!g) return;
+    const prev = this.lastRecorded.get(room) ?? null;
+    if (prev === g) return;
+    if (!prev || prev.stats?.startedAt !== g.stats?.startedAt || g.turnNumber < prev.turnNumber) room.frames = []; // a new game
+    room.frames.push(frameOf(g, room.frames.length ? prev : null));
+    if (room.frames.length > MAX_FRAMES) room.frames.splice(1, 1);
+    this.lastRecorded.set(room, g);
+  }
+
+  replay(room: Room): ReplayFrame[] {
+    if (room.game?.phase !== 'ended') throw new GameError('The replay is ready when the game ends');
+    return room.frames;
   }
 
   /** Lets bots take their next step after a short, human-feeling pause. */
