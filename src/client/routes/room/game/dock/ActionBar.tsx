@@ -1,5 +1,6 @@
 import { legalRoadSpots, legalTownSpots, legalVillageSpots, type GameView } from '@shared/engine';
-import { COSTS, RESOURCES, type Player, type ResourceCounts } from '@shared/types';
+import { wardenCount, wardenSpots } from '@shared/frontier';
+import { COSTS, FRONTIER_COSTS, FRONTIER_LIMITS, RESOURCES, type Player, type ResourceCounts } from '@shared/types';
 import { Icon, ICONS } from '@client/components/Icon';
 import { RES_COLOR } from '@client/lib/resources';
 import { affords, asState } from '../state';
@@ -22,6 +23,7 @@ export function ActionBar(p: {
   setMode: (m: Mode) => void;
   act: Act;
   tradeOpen: boolean;
+  guildsOpen?: boolean;
   openModal: (m: ModalKind) => void;
 }) {
   const { v, me, myTurn, myBuildWindow, mode, setMode, act } = p;
@@ -46,7 +48,19 @@ export function ActionBar(p: {
   return (
     <div className="actions">
       {btn('trade', 'Trade', 'trade', !(v.phase === 'main' && myTurn), () => p.openModal(p.tradeOpen ? null : 'trade'), { on: p.tradeOpen })}
-      {btn('fortune', 'Fortune', 'fortune', off || !affords(me, COSTS.fortune) || !v.fortuneDeckCount, () => act({ type: 'buyFortune' }), { cost: COSTS.fortune, left: v.fortuneDeckCount })}
+      {v.frontier ? (
+        <>
+          {btn('guilds', 'Guilds', 'star', v.phase === 'ended', () => p.openModal(p.guildsOpen ? null : 'guilds'), { on: p.guildsOpen })}
+          {btn('warden', 'Warden', 'shield', off || !affords(me, FRONTIER_COSTS.warden) || !wardenSpots(s, me.id).length || wardenCount(s, me.id, 1) >= FRONTIER_LIMITS.wardensPerRank, () => toggle('warden'), {
+            on: mode === 'warden',
+            left: FRONTIER_LIMITS.wardensPerRank - wardenCount(s, me.id, 1),
+            cost: FRONTIER_COSTS.warden,
+            piece: true,
+          })}
+        </>
+      ) : (
+        btn('fortune', 'Fortune', 'fortune', off || !affords(me, COSTS.fortune) || !v.fortuneDeckCount, () => act({ type: 'buyFortune' }), { cost: COSTS.fortune, left: v.fortuneDeckCount })
+      )}
       {btn('road', 'Road', 'road', off || !affords(me, COSTS.road) || !legalRoadSpots(s, me.id).length, () => toggle('road'), { on: mode === 'road', left: me.roadsLeft, cost: COSTS.road, piece: true })}
       {btn('village', 'Village', 'village', off || !affords(me, COSTS.village) || !legalVillageSpots(s, me.id).length, () => toggle('village'), {
         on: mode === 'village',

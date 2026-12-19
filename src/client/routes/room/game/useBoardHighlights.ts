@@ -1,14 +1,22 @@
 import { useMemo } from 'react';
 import { legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, type GameView } from '@shared/engine';
+import { losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '@shared/frontier';
 import { COSTS, type Player } from '@shared/types';
 import type { Highlights } from './board/BoardView';
 import { affords, asState } from './state';
 import type { Mode } from './types';
 
 /** What the board should highlight, and so what a tap on it can do. */
-export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myBuildWindow: boolean, mode: Mode): Highlights {
+export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myBuildWindow: boolean, mode: Mode, selected: number | null = null): Highlights {
   return useMemo(() => {
     const s = asState(v);
+    // Frontier choices that come to you even off your turn.
+    if (v.phase === 'raidLoss') return v.frontier?.pendingLoss.includes(me.id) ? { vertices: losableTowns(s, me.id) } : {};
+    if (v.phase === 'pushRelocate') return v.frontier?.displaced?.owner === me.id ? { vertices: wardenSpots(s, me.id) } : {};
+    if (myBuildWindow && mode === 'warden') return { vertices: wardenSpots(s, me.id) };
+    if (myBuildWindow && mode === 'rampart') return { vertices: rampartSpots(s, me.id) };
+    if (myBuildWindow && mode === 'moveWarden' && selected !== null) return { vertices: moveSpots(s, me.id, selected) };
+    if (myBuildWindow && mode === 'pushWarden' && selected !== null) return { vertices: pushTargets(s, me.id, selected) };
     if (v.phase === 'setup' && myTurn)
       return v.setupStep?.expect === 'village' ? { vertices: legalVillageSpots(s, me.id) } : { edges: legalRoadSpots(s, me.id) };
     if (v.phase === 'roadBuilding' && myTurn) return { edges: legalRoadSpots(s, me.id) };
@@ -28,5 +36,5 @@ export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myB
     return {};
     // `me` and `s` are derived from `v`, so `v` covers them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, mode, myTurn, myBuildWindow]);
+  }, [v, mode, myTurn, myBuildWindow, selected]);
 }

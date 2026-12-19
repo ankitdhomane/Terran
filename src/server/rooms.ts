@@ -3,7 +3,7 @@
 import { GameError, actingPlayers, applyAction, autoAct, createGame, totalPoints, viewFor } from '../shared/engine';
 import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
-import { DEFAULT_SETTINGS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
+import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
 import { MAPS } from '../shared/maps';
 
 const DISCONNECTED_GRACE_MS = 30_000;
@@ -77,7 +77,7 @@ export function clampSettings(input: unknown): GameSettings {
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   return {
     mapId: s.mapId === 'random' || Object.hasOwn(MAPS, s.mapId) ? s.mapId : 'auto',
-    maxPlayers: clamp(s.maxPlayers, 2, 8, 4),
+    maxPlayers: clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[s.mode === 'frontier' ? 'frontier' : 'classic'], 4),
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, 3, 20, 10),
     discardLimit: clamp(s.discardLimit, 5, 20, 7),
@@ -86,6 +86,9 @@ export function clampSettings(input: unknown): GameSettings {
     hideBankCards: !!s.hideBankCards,
     friendlyRaider: !!s.friendlyRaider,
     balancedDice: !!s.balancedDice,
+    mode: s.mode === 'frontier' ? 'frontier' : 'classic',
+    robberLock: s.robberLock !== false,
+    fleetLength: [0, 5, 7, 9].includes(s.fleetLength) ? s.fleetLength : 0,
   };
 }
 
@@ -205,7 +208,12 @@ export class RoomManager {
     if (playerId !== room.hostId) throw new GameError('Only the host can change settings');
     if (room.game) throw new GameError('The game has started');
     const next = clampSettings(settings);
-    if (next.maxPlayers < room.members.length) throw new GameError('More players have already joined');
+    if (next.maxPlayers < room.members.length)
+      throw new GameError(
+        next.mode === 'frontier' && room.members.length > MODE_MAX_PLAYERS.frontier
+          ? `Frontier is for up to ${MODE_MAX_PLAYERS.frontier} players`
+          : 'More players have already joined',
+      );
     room.settings = next;
     this.events.onRoom(room);
   }

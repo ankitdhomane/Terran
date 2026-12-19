@@ -2,7 +2,31 @@
 // The strategy is simple on purpose: good enough to test and practise against.
 
 import { FLAG_PHASES, applyAction, bankRate, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
-import { COSTS, RESOURCES, countTotal, emptyCounts, type Action, type GameState, type Player, type ResourceCounts } from '../shared/types';
+import {
+  defaultFrontierAction,
+  guildBlocker,
+  isFrontier,
+  promoteBlocker,
+  rampartSpots,
+  wardenCount,
+  wardenSpots,
+  wardensOf,
+} from '../shared/frontier';
+import {
+  COSTS,
+  FRONTIER_COSTS,
+  GOODS,
+  GUILDS,
+  GUILD_GOOD,
+  RESOURCES,
+  countTotal,
+  emptyCounts,
+  emptyGoods,
+  type Action,
+  type GameState,
+  type Player,
+  type ResourceCounts,
+} from '../shared/types';
 
 const BOT_NAMES = ['Aria', 'Bram', 'Cleo', 'Dax', 'Esme', 'Finn', 'Greta', 'Hugo', 'Iris', 'Jules', 'Kira', 'Leo'];
 
@@ -81,13 +105,20 @@ export function botAction(s: GameState, id: string): Action | null {
   const mine = s.players[s.current].id === id;
 
   if (s.phase === 'discard' && s.pendingDiscards[id]) {
+    // Throw away whatever it holds most of, goods included.
     const cards = emptyCounts();
+    const goods = emptyGoods();
     for (let need = s.pendingDiscards[id]; need > 0; need--) {
       const r = RESOURCES.reduce((a, b) => (me.hand[b] - cards[b] > me.hand[a] - cards[a] ? b : a));
-      cards[r]++;
+      const g = GOODS.reduce((a, b) => ((me.frontier?.goods[b] ?? 0) - goods[b] > (me.frontier?.goods[a] ?? 0) - goods[a] ? b : a));
+      if ((me.frontier?.goods[g] ?? 0) - goods[g] > me.hand[r] - cards[r]) goods[g]++;
+      else cards[r]++;
     }
-    return { type: 'discard', cards };
+    return me.frontier ? { type: 'discard', cards, goods } : { type: 'discard', cards };
   }
+
+  const frontierChoice = defaultFrontierAction(s, id);
+  if (frontierChoice) return frontierChoice;
 
   if (s.trade && s.trade.from !== id && !s.trade.responses[id] && (!s.trade.to || s.trade.to.includes(id))) {
     const t = s.trade;
@@ -147,6 +178,7 @@ export function botAction(s: GameState, id: string): Action | null {
       // Only lay roads when there is nowhere to build a village yet.
       if (affords(me, COSTS.road) && !villages.length && me.roadsLeft > 0) tries.push(roadTowardsGoodSpot(s, id) === null ? null : { type: 'buildRoad', edge: roadTowardsGoodSpot(s, id)! });
       if (affords(me, COSTS.fortune) && !affords(me, COSTS.village) && Math.random() < 0.5) tries.push({ type: 'buyFortune' });
+      if (isFrontier(s)) tries.push(...frontierTries(s, me));
       for (const a of tries) if (a && legal(s, id, a)) return a;
       if (s.trade?.from === id) return { type: 'cancelTrade' };
       return s.phase === 'main' ? { type: 'endTurn' } : { type: 'passExtraBuild' };
@@ -154,4 +186,27 @@ export function botAction(s: GameState, id: string): Action | null {
     default:
       return null;
   }
+}
+
+/** Frontier moves, best first: guard the island when the fleet is close, then climb the guilds. */
+function frontierTries(s: GameState, me: Player): Action[] {
+  const f = s.frontier!;
+  const out: Action[] = [];
+  const near = f.fleetLength - f.fleet;
+  const mine = wardensOf(s, me.id);
+  // Stand the wardens up while the fleet is a few rolls away, and add one more if there is room.
+  if (near <= 3) for (const [v, w] of mine) if (!w.active && affords(me, FRONTIER_COSTS.activate)) out.push({ type: 'activateWarden', vertex: v });
+  if (near <= 4 && mine.length < 3 && wardenCount(s, me.id, 1) < 2 && affords(me, FRONTIER_COSTS.warden)) {
+    const spots = wardenSpots(s, me.id);
+    if (spots.length) out.push({ type: 'buildWarden', vertex: spots[0] });
+  }
+  // Spend goods on the guild it holds the most goods for.
+  const guilds = [...GUILDS].sort((a, b) => me.frontier!.goods[GUILD_GOOD[b]] - me.frontier!.goods[GUILD_GOOD[a]]);
+  for (const g of guilds) if (!guildBlocker(s, me.id, g)) out.push({ type: 'buyGuildLevel', guild: g });
+  if (countTotal(me.hand) > s.settings.discardLimit - 1 && affords(me, FRONTIER_COSTS.rampart)) {
+    const spots = rampartSpots(s, me.id);
+    if (spots.length) out.push({ type: 'buildRampart', vertex: spots[0] });
+  }
+  if (affords(me, { wool: 2, ore: 2 })) for (const [v] of mine) if (!promoteBlocker(s, me.id, v)) out.push({ type: 'promoteWarden', vertex: v });
+  return out;
 }

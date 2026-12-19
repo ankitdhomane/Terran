@@ -29,6 +29,10 @@ import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
 import { useBoardHighlights } from './useBoardHighlights';
+import { FrontierBar } from './frontier/FrontierBar';
+import { GuildPanel } from './frontier/GuildPanel';
+import { WardenPanel } from './frontier/WardenPanel';
+import { WellspringModal } from './frontier/WellspringModal';
 
 /** Room page once the game has started: board, hand, actions, trades and pop-ups. */
 export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate }) {
@@ -40,6 +44,8 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const myBuildWindow = (v.phase === 'main' && myTurn) || (v.phase === 'extraBuild' && v.extraBuilder !== null && v.players[v.extraBuilder].id === v.you);
 
   const [mode, setMode] = useState<Mode>(null);
+  /** Frontier: the warden you tapped, if any. */
+  const [selected, setSelected] = useState<number | null>(null);
   const [modal, setModal] = useState<ModalKind>(null);
   const [error, setError] = useState('');
   const [logOpen, setLogOpen] = useState(false);
@@ -66,8 +72,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const shown = replay ? viewAtFrame(v, replay) : v;
 
   useEffect(() => {
-    if (!myBuildWindow) setMode(null);
+    if (!myBuildWindow) {
+      setMode(null);
+      setSelected(null);
+    }
   }, [myBuildWindow]);
+  // Drop the picked warden if it is gone (pushed, or moved to another spot).
+  useEffect(() => {
+    if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
+  }, [v, selected, me.id]);
 
   useEffect(() => {
     if (!error) return;
@@ -84,10 +97,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       }
     });
 
-  const highlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode);
+  const highlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
 
   const onVertex = (vertex: number) => {
     if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
+    if (v.phase === 'raidLoss') return act({ type: 'loseTown', vertex });
+    if (v.phase === 'pushRelocate') return act({ type: 'relocateWarden', vertex });
+    if (mode === 'warden') return act({ type: 'buildWarden', vertex }, () => setMode(null));
+    if (mode === 'rampart') return act({ type: 'buildRampart', vertex }, () => setMode(null));
+    if (mode === 'moveWarden' && selected !== null) return act({ type: 'moveWarden', from: selected, to: vertex }, () => (setMode(null), setSelected(vertex)));
+    if (mode === 'pushWarden' && selected !== null) return act({ type: 'pushWarden', from: selected, target: vertex }, () => (setMode(null), setSelected(vertex)));
     if (mode === 'village') return act({ type: 'buildVillage', vertex }, () => setMode(null));
     if (mode === 'town') return act({ type: 'buildTown', vertex }, () => setMode(null));
     // Built straight from the board: your own village becomes a town, an empty spot gets a village.
@@ -99,6 +118,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     return act({ type: 'buildRoad', edge }, () => setMode(null));
   };
   const onTile = (tile: number) => act({ type: 'moveRaider', tile });
+  const onWarden = (vertex: number) => {
+    setMode(null);
+    setSelected(selected === vertex ? null : vertex);
+  };
+  const myWardens = v.frontier && myBuildWindow && !replay ? Object.entries(v.frontier.wardens).filter(([, w]) => w.owner === me.id).map(([k]) => Number(k)) : [];
 
   // Special build phase (5+ players): raise your flag during someone else's turn to build when it ends.
   // In the special build phase the prompt is about whoever is building, not whose turn it is.
@@ -123,7 +147,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <main className="stage">
         <PanZoom>
-          <BoardView view={shown} highlights={replay ? {} : highlights} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+          <BoardView
+            view={shown}
+            highlights={replay ? {} : highlights}
+            onVertex={onVertex}
+            onEdge={onEdge}
+            onTile={onTile}
+            onWarden={onWarden}
+            tappableWardens={myWardens}
+            selectedWarden={selected}
+          />
         </PanZoom>
         <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
           <Icon name="log" />
@@ -136,6 +169,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           </div>
         )}
         {error && <div className="toast">{error}</div>}
+        {shown.frontier && <FrontierBar v={shown} />}
         <div className="turn-box">
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
@@ -165,6 +199,20 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
         {/* Keyed by offer, so a new offer never inherits the last one's open or editing state. */}
         {v.trade && <TradeOffer key={v.trade.id} v={v} me={me} act={act} />}
+        {modal === 'guilds' && v.frontier && <GuildPanel v={v} me={me} canBuild={myBuildWindow} act={act} setMode={setMode} close={closeModal} />}
+        {selected !== null && myBuildWindow && !replay && (
+          <WardenPanel
+            v={v}
+            me={me}
+            vertex={selected}
+            mainPhase={v.phase === 'main' && myTurn}
+            canBuild={myBuildWindow}
+            mode={mode}
+            setMode={setMode}
+            act={act}
+            close={() => (setSelected(null), setMode(null))}
+          />
+        )}
       </main>
 
       <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
@@ -174,7 +222,18 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           <Hand me={me} />
           <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
         </div>
-        <ActionBar v={v} me={me} myTurn={myTurn} myBuildWindow={myBuildWindow} mode={mode} setMode={setMode} act={act} tradeOpen={modal === 'trade'} openModal={setModal} />
+        <ActionBar
+          v={v}
+          me={me}
+          myTurn={myTurn}
+          myBuildWindow={myBuildWindow}
+          mode={mode}
+          setMode={(m) => (setMode(m), m === 'warden' && setSelected(null))}
+          act={act}
+          tradeOpen={modal === 'trade'}
+          guildsOpen={modal === 'guilds'}
+          openModal={setModal}
+        />
       </footer>
       <MeCard v={shown} me={me} acting={replay ? [] : acting} members={room.members} />
 
@@ -184,6 +243,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {modal === 'monopoly' && <MonopolyModal act={act} close={closeModal} />}
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
+      {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
       {ended && !resultsHidden && !replay && (
         <PostGame

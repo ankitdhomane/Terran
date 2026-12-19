@@ -6,6 +6,8 @@ export function Slider(p: {
   min: number;
   max: number;
   disabled?: boolean;
+  /** A short warning shown under the slider. */
+  note?: string;
   onChange: (v: number) => void;
 }) {
   const pct = ((p.value - p.min) / (p.max - p.min)) * 100;
@@ -28,6 +30,7 @@ export function Slider(p: {
         </div>
         <span className="slider-end">{p.max}</span>
       </div>
+      {p.note && <small className="setting-note">{p.note}</small>}
     </div>
   );
 }
