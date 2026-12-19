@@ -1,5 +1,5 @@
 import type { GameView } from '@shared/engine';
-import { GOOD_NAMES, GUILD_NAMES, PERK_NAMES, guildBlocker, guildCost, rampartCount, rampartSpots } from '@shared/frontier';
+import { GOOD_NAMES, GUILD_NAMES, PERK_NAMES, guildBlocker, guildPrice, rampartCount, rampartSpots } from '@shared/frontier';
 import { FRONTIER_COSTS, FRONTIER_LIMITS, GUILDS, GUILD_GOOD, type Guild, type Player } from '@shared/types';
 import { ResCard } from '@client/components/ResCard';
 import { GUILD_COLOR } from '@client/lib/resources';
@@ -50,7 +50,7 @@ export function GuildPanel(p: { v: GameView; me: Player; canBuild: boolean; act:
             </div>
             <button className="primary guild-buy" disabled={!p.canBuild || !!why} title={why ?? undefined} onClick={() => act({ type: 'buyGuildLevel', guild: g })}>
               {level >= 5 ? 'Top' : `Level ${level + 1}`}
-              {level < 5 && <small>{guildCost(level)} {GOOD_NAMES[GUILD_GOOD[g]]}</small>}
+              {level < 5 && <small>{guildPrice(s, level)} {GOOD_NAMES[GUILD_GOOD[g]]}</small>}
             </button>
           </div>
         );

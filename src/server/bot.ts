@@ -11,7 +11,17 @@ import {
   wardenCount,
   wardenSpots,
   wardensOf,
+  publicPoints,
 } from '../shared/frontier';
+import {
+  cardBlocker,
+  cardsOf,
+  cheapestCard,
+  defaultPick,
+  defectorWarden,
+  schemeTargets,
+  traderTiles,
+} from '../shared/guildCards';
 import {
   COSTS,
   FRONTIER_COSTS,
@@ -119,6 +129,11 @@ export function botAction(s: GameState, id: string): Action | null {
 
   const frontierChoice = defaultFrontierAction(s, id);
   if (frontierChoice) return frontierChoice;
+  if (isFrontier(s)) {
+    const f = s.frontier!;
+    if (s.phase === 'cardPick' && f.cardPick?.by === id) return { type: 'pickCards', take: defaultPick(s) };
+    if (f.pendingCardDiscard?.includes(id)) return { type: 'discardGuildCard', card: cheapestCard(cardsOf(me)) };
+  }
 
   const unanswered = s.phase === 'main' ? s.trades.find((t) => t.from !== id && !t.responses[id] && (!t.to || t.to.includes(id))) : undefined;
   if (unanswered) {
@@ -144,8 +159,10 @@ export function botAction(s: GameState, id: string): Action | null {
     case 'setup':
       if (s.setupStep!.expect === 'village') return { type: 'placeVillage', vertex: best(s, legalVillageSpots(s, id)) };
       return { type: 'placeRoad', edge: roadTowardsGoodSpot(s, id) ?? pick(legalRoadSpots(s, id)) };
-    case 'roll':
-      return { type: 'rollDice' };
+    case 'roll': {
+      const foresight = isFrontier(s) && cardsOf(me).includes('foresight') ? foresightDice(s, id) : null;
+      return foresight ? { type: 'playGuildCard', card: 'foresight', dice: foresight } : { type: 'rollDice' };
+    }
     case 'moveRaider': {
       const tiles = legalRaiderTiles(s);
       const score = (t: number) => {
@@ -179,8 +196,9 @@ export function botAction(s: GameState, id: string): Action | null {
       // Only lay roads when there is nowhere to build a village yet.
       if (affords(me, COSTS.road) && !villages.length && me.roadsLeft > 0) tries.push(roadTowardsGoodSpot(s, id) === null ? null : { type: 'buildRoad', edge: roadTowardsGoodSpot(s, id)! });
       if (affords(me, COSTS.fortune) && !affords(me, COSTS.village) && Math.random() < 0.5) tries.push({ type: 'buyFortune' });
-      if (isFrontier(s)) tries.push(...frontierTries(s, me));
+      if (isFrontier(s)) tries.push(...(s.phase === 'main' ? cardTries(s, me) : []), ...frontierTries(s, me));
       for (const a of tries) if (a && legal(s, id, a)) return a;
+      if (s.phase === 'main' && cardsOf(me).length > 4) return { type: 'discardGuildCard', card: cheapestCard(cardsOf(me)) };
       if (s.trades.some((t) => t.from === id)) return { type: 'cancelTrade' };
       return s.phase === 'main' ? { type: 'endTurn' } : { type: 'passExtraBuild' };
     }
@@ -209,5 +227,81 @@ function frontierTries(s: GameState, me: Player): Action[] {
     if (spots.length) out.push({ type: 'buildRampart', vertex: spots[0] });
   }
   if (affords(me, { wool: 2, ore: 2 })) for (const [v] of mine) if (!promoteBlocker(s, me.id, v)) out.push({ type: 'promoteWarden', vertex: v });
+  return out;
+}
+
+/** Dice for Foresight: the total that pays this bot most, with the red die high for Guild cards. Null if no total is worth it. */
+function foresightDice(s: GameState, id: string): [number, number] | null {
+  const gain = (total: number) => {
+    let n = 0;
+    for (const t of s.board.tiles) {
+      if (t.number !== total || t.id === s.raiderTile) continue;
+      for (const v of t.vertices) if (s.buildings[v]?.owner === id) n += s.buildings[v].kind === 'town' ? 2 : 1;
+    }
+    return n;
+  };
+  let best = 0;
+  let bestGain = 1;
+  for (let t = 2; t <= 12; t++) if (t !== 7 && gain(t) > bestGain) (best = t), (bestGain = gain(t));
+  if (!best) return null;
+  const red = Math.min(6, best - 1);
+  return [best - red, red];
+}
+
+/** Guild cards worth playing now, best first. Anything not legal right now is skipped by the caller. */
+function cardTries(s: GameState, me: Player): Action[] {
+  const f = s.frontier!;
+  const id = me.id;
+  const out: Action[] = [];
+  const has = (c: Parameters<typeof cardBlocker>[2]) => cardsOf(me).includes(c) && !cardBlocker(s, id, c);
+  const others = s.players.filter((p) => p.id !== id);
+  const leader = others.reduce((a, b) => (publicPoints(s, b.id) > publicPoints(s, a.id) ? b : a));
+  const near = f.fleetLength - f.fleet;
+  if (has('muster') && near <= 2) out.push({ type: 'playGuildCard', card: 'muster' });
+  if (has('trader')) {
+    const tiles = traderTiles(s, id);
+    out.push({ type: 'playGuildCard', card: 'trader', tile: tiles.reduce((a, b) => (pips(s.board.tiles[b].number) > pips(s.board.tiles[a].number) ? b : a)) });
+  }
+  if (has('remedy')) for (const v of legalTownSpots(s, id)) out.push({ type: 'playGuildCard', card: 'remedy', vertex: v });
+  if (has('harvest')) out.push({ type: 'playGuildCard', card: 'harvest' });
+  if (has('deepShaft')) out.push({ type: 'playGuildCard', card: 'deepShaft' });
+  if (has('feast')) out.push({ type: 'playGuildCard', card: 'feast' });
+  if (has('demand')) {
+    const want = RESOURCES.reduce((a, b) => (me.hand[b] < me.hand[a] ? b : a));
+    out.push({ type: 'playGuildCard', card: 'demand', resource: want });
+  }
+  if (has('scarcity')) out.push({ type: 'playGuildCard', card: 'scarcity', good: GOODS.reduce((a, b) => (me.frontier!.goods[b] < me.frontier!.goods[a] ? b : a)) });
+  if (has('exchange')) out.push({ type: 'playGuildCard', card: 'exchange', resource: RESOURCES.reduce((a, b) => (me.hand[b] > me.hand[a] ? b : a)) });
+  if (has('broker')) {
+    const rich = others.filter((p) => publicPoints(s, p.id) > publicPoints(s, id));
+    if (rich.length) out.push({ type: 'playGuildCard', card: 'broker', victim: rich[0].id });
+  }
+  if (has('informant')) {
+    const holder = others.reduce((a, b) => (cardsOf(b).length > cardsOf(a).length ? b : a));
+    out.push({ type: 'playGuildCard', card: 'informant', victim: holder.id });
+  }
+  if (has('magistrate')) {
+    const tiles = legalRaiderTiles(s);
+    const score = (t: number) => s.board.tiles[t].vertices.reduce((n, v) => n + (s.buildings[v] ? (s.buildings[v].owner === id ? -5 : 1) : 0), 0);
+    out.push({ type: 'playGuildCard', card: 'magistrate', tile: tiles.reduce((a, b) => (score(b) > score(a) ? b : a)) });
+  }
+  if (has('unrest') && publicPoints(s, leader.id) >= publicPoints(s, id)) out.push({ type: 'playGuildCard', card: 'unrest' });
+  if (has('forge')) {
+    const ok = wardensOf(s, id).filter(([v]) => !promoteBlocker(s, id, v)).map(([v]) => v);
+    out.push({ type: 'playGuildCard', card: 'forge', vertices: ok.slice(0, 1) });
+  }
+  if (has('mason')) out.push({ type: 'playGuildCard', card: 'mason', vertex: rampartSpots(s, id)[0] });
+  if (has('pathfinders') && legalRoadSpots(s, id).length) out.push({ type: 'playGuildCard', card: 'pathfinders' });
+  if (has('defector')) {
+    const victim = others.find((p) => defectorWarden(s, p.id) !== null);
+    if (victim) {
+      const spot = wardenSpots(s, id)[0];
+      out.push({ type: 'playGuildCard', card: 'defector', victim: victim.id, vertex: spot ?? null });
+      out.push({ type: 'playGuildCard', card: 'defector', victim: victim.id, vertex: null });
+    }
+  }
+  if (has('scheme')) out.push({ type: 'playGuildCard', card: 'scheme', vertex: schemeTargets(s, id)[0] });
+  if (has('scaffolding') && GUILDS.some((g) => guildBlocker(s, id, g)?.startsWith('You need ') && me.frontier!.goods[GUILD_GOOD[g]] + 1 >= me.frontier!.guilds[g] + 1))
+    out.push({ type: 'playGuildCard', card: 'scaffolding' });
   return out;
 }

@@ -48,6 +48,28 @@ export interface PlayerFrontier {
   goods: GoodsCounts;
   guilds: Record<Guild, number>; // 0..5
   shields: number;
+  /** Guild cards in hand (hidden from others). Optional so games saved before Guild cards still load. */
+  cards?: GuildCardId[];
+  /** Point cards (Library, Charter) shown face up: +1 point each. */
+  pointCards?: GuildCardId[];
+}
+
+/** The 25 Guild cards. Learning, Commerce and Order each have a deck of 18. */
+export const GUILD_CARDS = {
+  learning: { foresight: 2, scaffolding: 2, mason: 1, surveyor: 2, harvest: 2, remedy: 2, deepShaft: 2, library: 1, pathfinders: 2, forge: 2 },
+  commerce: { exchange: 2, broker: 2, caravan: 2, trader: 6, demand: 4, scarcity: 2 },
+  order: { magistrate: 2, charter: 1, defector: 2, envoy: 2, scheme: 2, unrest: 2, informant: 3, muster: 2, feast: 2 },
+} as const;
+export type GuildCardId = { [G in Guild]: keyof (typeof GUILD_CARDS)[G] }[Guild];
+export const POINT_CARDS: readonly GuildCardId[] = ['library', 'charter'];
+/** Most Guild cards you may keep (point cards don't count). */
+export const GUILD_HAND_LIMIT = 4;
+
+/** A card being resolved that needs the player to pick from another player's hidden cards. */
+export interface CardPick {
+  card: 'broker' | 'informant';
+  by: string;
+  victim: string;
 }
 
 export interface FrontierState {
@@ -68,6 +90,16 @@ export interface FrontierState {
   displaced: { owner: string; rank: WardenRank; active: boolean; activatedTurn: number } | null;
   /** Dice total to carry on with once a raid is resolved. */
   pendingRoll: number | null;
+  /** Guild card decks; the top card is the last one. Hidden from players. */
+  decks?: Record<Guild, GuildCardId[]>;
+  /** The Trader piece: +1 point to its owner, and 2:1 bank trades for its tile's resource. */
+  trader?: { owner: string; tile: number } | null;
+  /** Players holding one Guild card too many after drawing on someone else's turn. */
+  pendingCardDiscard?: string[];
+  /** Effects of cards played this turn. */
+  turnEffects?: { scaffolding?: 'ready' | 'used'; caravan?: Card | null };
+  /** Broker or Informant waiting for its player to pick. */
+  cardPick?: CardPick | null;
 }
 
 export const emptyGoods = (): GoodsCounts => ({ charts: 0, cloth: 0, coin: 0 });
@@ -109,8 +141,6 @@ export interface GameSettings {
   balancedDice: boolean;
   /** Classic rules, or the Frontier expansion. */
   mode: GameMode;
-  /** Frontier: the Robber stays put until the first raid. */
-  /** Frontier: spaces the raiders' fleet sails before it lands. */
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -213,6 +243,7 @@ export type Phase =
   | 'extraBuild'
   | 'raidLoss' // Frontier: players pick which town the raiders take
   | 'pushRelocate' // Frontier: a pushed warden's owner moves it
+  | 'cardPick' // Frontier: Broker or Informant, picking from another player's cards
   | 'ended';
 
 export interface LogEntry {
@@ -345,7 +376,25 @@ export type Action =
   | { type: 'buildRampart'; vertex: number }
   | { type: 'buyGuildLevel'; guild: Guild }
   | { type: 'loseTown'; vertex: number }
-  | { type: 'takeWellspring'; resource: Resource };
+  | { type: 'takeWellspring'; resource: Resource }
+  | ({ type: 'playGuildCard'; card: GuildCardId } & CardParams)
+  | { type: 'discardGuildCard'; card: GuildCardId }
+  | { type: 'pickCards'; take: string[] };
+
+/** Choices a Guild card can need. Each card reads only the ones it uses. */
+export interface CardParams {
+  dice?: [number, number]; // Foresight: white and red
+  vertex?: number | null; // Mason, Remedy, Defector (where to put your warden, or none), Scheme (the rival warden)
+  vertices?: number[]; // Forge: up to 2 wardens
+  tiles?: [number, number]; // Surveyor
+  tile?: number; // Trader, Magistrate
+  resource?: Resource; // Demand, Exchange (what you give)
+  good?: Good; // Scarcity
+  pick?: Card; // Caravan
+  victim?: string; // Broker, Informant, Defector
+  edge?: number; // Envoy: the road to remove
+  rebuild?: number | null; // Envoy: where to put your own road back
+}
 
 export const emptyCounts = (): ResourceCounts => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
 

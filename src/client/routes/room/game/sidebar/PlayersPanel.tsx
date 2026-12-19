@@ -58,6 +58,13 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
               <span className={`stat ${p.frontier?.shields ? 'award' : ''}`} title="Shields of Terran (+1 point each)">
                 <Icon name="trophy" small /> {p.frontier?.shields ?? 0}
               </span>
+              <span className="stat" title={`Guild cards${p.frontier?.pointCards?.length ? `, plus ${p.frontier.pointCards.length} point card(s) shown` : ''}${v.frontier.trader?.owner === p.id ? ', and the Trader (+1)' : ''}`}>
+                <span className="mini-card guild" />
+                {v.guildCardCounts?.[p.id] ?? 0}
+                {(p.frontier?.pointCards?.length ?? 0) + (v.frontier.trader?.owner === p.id ? 1 : 0) > 0 && (
+                  <b className="pt-mark">+{(p.frontier?.pointCards?.length ?? 0) + (v.frontier.trader?.owner === p.id ? 1 : 0)}</b>
+                )}
+              </span>
             </>
           ) : (
             <>

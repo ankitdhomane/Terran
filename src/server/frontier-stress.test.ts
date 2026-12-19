@@ -9,6 +9,7 @@ import { MAPS } from '../shared/maps';
 import { Rng } from '../shared/rng';
 import { DEFAULT_SETTINGS, GOODS, GUILDS, RESOURCES, emptyCounts, emptyGoods, type Action, type GameSettings, type GameState } from '../shared/types';
 import { botAction } from './bot';
+import { CARD_GUILD } from '../shared/guildCards';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
 // Slow, so it only runs when asked: STRESS_GAMES=3 npx vitest run src/server/frontier-stress.test.ts
@@ -34,15 +35,18 @@ function check(s: GameState, goodsTotal: number) {
     for (const g of GUILDS) expect(p.frontier!.guilds[g]).toBeGreaterThanOrEqual(0), expect(p.frontier!.guilds[g]).toBeLessThanOrEqual(5);
     const wardens = Object.values(f.wardens).filter((w) => w.owner === p.id);
     for (const rank of [1, 2, 3]) expect(wardens.filter((w) => w.rank === rank).length, `${p.id} rank ${rank}`).toBeLessThanOrEqual(2);
-    if (wardens.some((w) => w.rank === 3)) {
-      // Champions need Citadel (Defector cards come later and are the only exception).
-      expect(p.frontier!.guilds.order, `${p.id} has a Champion without Citadel`).toBeGreaterThanOrEqual(3);
-    }
+    // Champions need Citadel, unless a Defector card handed one over (not tracked here).
     expect(Object.values(f.ramparts).filter((o) => o === p.id).length).toBeLessThanOrEqual(3);
+    // Off their own turn nobody keeps more than 4 Guild cards, unless they still owe a discard.
+    const held = p.frontier!.cards!.length;
+    if (s.players[s.current].id !== p.id && !(f.pendingCardDiscard ?? []).includes(p.id)) expect(held, `${p.id} holds ${held} Guild cards`).toBeLessThanOrEqual(4);
+    for (const c of p.frontier!.pointCards!) expect(['library', 'charter']).toContain(c);
+    for (const c of p.frontier!.cards!) expect(['library', 'charter']).not.toContain(c);
     // Points add up from what is on the board.
     const caps = GUILDS.filter((g) => f.capitals[g]?.owner === p.id).length;
     const built = mine.reduce((n, [, b]) => n + (b.kind === 'town' ? 2 : 1), 0);
-    expect(publicPoints(s, p.id)).toBe(built + (s.grandRoute === p.id ? 2 : 0) + caps * 2 + p.frontier!.shields);
+    const extra = p.frontier!.pointCards!.length + (f.trader?.owner === p.id ? 1 : 0);
+    expect(publicPoints(s, p.id)).toBe(built + (s.grandRoute === p.id ? 2 : 0) + caps * 2 + p.frontier!.shields + extra);
     expect(p.fortunes.length + p.newFortunes.length).toBe(0);
   }
   for (const [v, w] of Object.entries(f.wardens)) {
@@ -76,6 +80,13 @@ function check(s: GameState, goodsTotal: number) {
   for (const id of f.pendingWellspring) expect(s.players.find((p) => p.id === id)!.frontier!.guilds.learning).toBeGreaterThanOrEqual(3);
   if (s.phase === 'pushRelocate') expect(f.displaced).not.toBeNull();
   else expect(f.displaced).toBeNull();
+  // Every Guild card is in a deck or with a player: 18 per guild.
+  for (const g of GUILDS) {
+    const inHands = s.players.reduce((n, p) => n + [...p.frontier!.cards!, ...p.frontier!.pointCards!].filter((c) => CARD_GUILD[c] === g).length, 0);
+    expect(f.decks![g].length + inHands, `${g} cards`).toBe(18);
+  }
+  if (s.phase === 'cardPick') expect(f.cardPick).toBeTruthy();
+  else expect(f.cardPick ?? null).toBeNull();
   if (s.phase !== 'ended') expect(actingPlayers(s).length, `nobody can act in ${s.phase}`).toBeGreaterThan(0);
   if (s.phase === 'ended') expect(totalPoints(s, s.winner!)).toBeGreaterThanOrEqual(s.settings.pointsToWin);
 }
@@ -111,6 +122,7 @@ interface GameReport {
   chases: number;
   ramparts: number;
   wellsprings: number;
+  cardsPlayed: Record<string, number>;
   fallbacks: number;
   ended: boolean;
   steps: number;
@@ -120,7 +132,7 @@ interface GameReport {
 function botGame(seed: number, n: number, settings: GameSettings): GameReport {
   let s = createGame(people(n), settings, seed, 0);
   const goods = goodsTotalFor(s);
-  const rep: GameReport = { n, turns: 0, raids: 0, held: 0, fell: 0, townsLost: 0, winnerPoints: 0, capitals: 0, maxGuild: 0, wardensBuilt: 0, pushes: 0, chases: 0, ramparts: 0, wellsprings: 0, fallbacks: 0, ended: false, steps: 0, winnerFrom: {} };
+  const rep: GameReport = { n, turns: 0, raids: 0, held: 0, fell: 0, townsLost: 0, winnerPoints: 0, capitals: 0, maxGuild: 0, wardensBuilt: 0, pushes: 0, chases: 0, ramparts: 0, wellsprings: 0, cardsPlayed: {}, fallbacks: 0, ended: false, steps: 0, winnerFrom: {} };
   let now = 1;
   let steps = 0;
   for (; steps < 60000 && s.phase !== 'ended'; steps++) {
@@ -140,6 +152,7 @@ function botGame(seed: number, n: number, settings: GameSettings): GameReport {
       if (a.type === 'chaseRobber') rep.chases++;
       if (a.type === 'buildRampart') rep.ramparts++;
       if (a.type === 'takeWellspring') rep.wellsprings++;
+      if (a.type === 'playGuildCard') rep.cardsPlayed[a.card] = (rep.cardsPlayed[a.card] ?? 0) + 1;
     } else {
       s = autoAct(s, now);
       rep.fallbacks++;
@@ -200,6 +213,13 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       const p = s.players.find((x) => x.id === id)!;
       for (const r of RESOURCES) if (s.bank[r] > 0) s.bank[r]--, p.hand[r]++;
       for (const g of GOODS) if (s.frontier!.goodsBank[g] > 1) (s.frontier!.goodsBank[g] -= 2), (p.frontier!.goods[g] += 2);
+      // And a Guild card now and then, so every card gets played.
+      const deck = s.frontier!.decks![GUILDS[rng.int(3)]];
+      if (deck.length && p.frontier!.cards!.length < 4) {
+        const c = deck.pop()!;
+        if (c === 'library' || c === 'charter') p.frontier!.pointCards!.push(c);
+        else p.frontier!.cards!.push(c);
+      }
     }
     const pick = <T,>(a: T[]) => a[rng.int(a.length)];
     const anyV = () => rng.int(s.board.vertices.length + 4) - 2;
@@ -221,6 +241,26 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       { type: 'buyGuildLevel', guild: pick([...GUILDS]) },
       { type: 'loseTown', vertex: losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() },
       { type: 'takeWellspring', resource: pick([...RESOURCES]) },
+      ...me.frontier!.cards!.map(
+        (card): Action => ({
+          type: 'playGuildCard',
+          card,
+          dice: [1 + rng.int(6), 1 + rng.int(6)],
+          vertex: rng.next() < 0.2 ? null : rng.next() < 0.5 && wardenSpots(s, id).length ? pick(wardenSpots(s, id)) : anyV(),
+          vertices: rng.next() < 0.5 ? [w] : [w, anyV()],
+          tiles: [rng.int(s.board.tiles.length), rng.int(s.board.tiles.length)],
+          tile: rng.int(s.board.tiles.length + 2) - 1,
+          resource: pick([...RESOURCES]),
+          good: pick([...GOODS]),
+          pick: pick([...RESOURCES, ...GOODS]),
+          victim: pick(s.players).id,
+          edge: rng.int(s.board.edges.length),
+          rebuild: rng.next() < 0.5 ? null : rng.int(s.board.edges.length),
+        }),
+      ),
+      ...me.frontier!.cards!.map((card): Action => ({ type: 'discardGuildCard', card })),
+      { type: 'pickCards', take: [pick([...RESOURCES, ...GOODS]), pick([...RESOURCES, ...GOODS])] },
+      { type: 'pickCards', take: [pick(s.players.flatMap((p) => p.frontier!.cards!).concat(['muster']))] },
       { type: 'bankTrade', give: pick([...RESOURCES, ...GOODS]), get: pick([...RESOURCES, ...GOODS]) },
       { type: 'discard', cards: emptyCounts(), goods: emptyGoods() },
       { type: 'moveRaider', tile: rng.int(s.board.tiles.length) },

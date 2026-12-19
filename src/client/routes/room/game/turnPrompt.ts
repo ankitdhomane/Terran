@@ -14,6 +14,8 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
     return v.frontier?.pendingLoss.includes(me.id) ? 'The raiders won: tap the Town you will lose' : 'Waiting for players to give up a Town';
   if (v.phase === 'pushRelocate')
     return v.frontier?.displaced?.owner === me.id ? 'Your warden was pushed: tap where it goes' : `Waiting for ${nameOf(v.frontier!.displaced!.owner)} to move a warden`;
+  if (v.phase === 'cardPick')
+    return v.frontier?.cardPick?.by === me.id ? 'Pick the cards to take' : `${nameOf(v.frontier!.cardPick!.by)} is looking at ${nameOf(v.frontier!.cardPick!.victim)}'s cards`;
   if (v.phase === 'setup')
     return myTurn
       ? `Tap a bubble to place your ${v.setupStep?.round === 1 ? 'second' : 'first'} ${v.setupStep?.expect === 'village' ? piece : 'Road'}`
