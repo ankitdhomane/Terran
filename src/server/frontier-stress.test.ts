@@ -88,7 +88,6 @@ function randomSettings(rng: Rng, n: number): GameSettings {
     mapId: rng.next() < 0.5 ? 'auto' : 'random',
     pointsToWin: Number(process.env.STRESS_POINTS) || [13, 13, 10, 8, 15, 20][rng.int(6)],
     discardLimit: 5 + rng.int(6),
-    fleetLength: process.env.STRESS_FLEET ? Number(process.env.STRESS_FLEET) : [0, 0, 5, 7, 9][rng.int(5)],
     robberLock: rng.next() < 0.7,
     extraBuildPhase: n >= 5 && rng.next() < 0.6,
     friendlyRaider: rng.next() < 0.4,
@@ -267,7 +266,7 @@ describe.skipIf(!GAMES)('Frontier stress', () => {
         const rng = new Rng(seed);
         const settings = randomSettings(rng, n);
         const rep = botGame(seed, n, settings);
-        if (REPORT) appendFileSync(REPORT, JSON.stringify({ seed, settings: { p: settings.pointsToWin, fleet: settings.fleetLength, lock: settings.robberLock }, ...rep }) + '\n');
+        if (REPORT) appendFileSync(REPORT, JSON.stringify({ seed, settings: { p: settings.pointsToWin, lock: settings.robberLock }, ...rep }) + '\n');
         expect(rep.ended, `seed ${seed}: ${n}-player bot game did not finish`).toBe(true);
       }
     });

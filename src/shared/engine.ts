@@ -152,7 +152,7 @@ export function createGame(
       startedAt: now,
       endedAt: null,
     },
-    ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length, settings.fleetLength) } : {}),
+    ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length) } : {}),
   };
 }
 
