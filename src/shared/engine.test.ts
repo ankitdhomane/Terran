@@ -115,24 +115,66 @@ describe('turns', () => {
     expect(s.phase).toBe('moveRaider');
   });
 
-  it('runs an extra build phase at 5+ players when enabled', () => {
-    let s = finishSetup(createGame(people(5), settings({ extraBuildPhase: true }), 9));
-    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
-    while (s.phase !== 'main') s = autoAct(s, 1000);
+  it('runs a special build phase at 5+ players only for players who raised their flag', () => {
+    const fresh = () => {
+      let s = finishSetup(createGame(people(5), settings({ extraBuildPhase: true }), 9));
+      s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+      while (s.phase !== 'main') s = autoAct(s, 1000);
+      return s;
+    };
+    // Nobody asked: the next turn starts straight away.
+    let s = fresh();
     s = applyAction(s, s.players[0].id, { type: 'endTurn' });
-    expect(s.phase).toBe('extraBuild');
-    for (let i = 1; i < 5; i++) {
-      expect(s.extraBuilder).toBe(i);
-      s = applyAction(s, s.players[i].id, { type: 'passExtraBuild' });
-    }
     expect(s.phase).toBe('roll');
     expect(s.current).toBe(1);
 
+    s = fresh();
+    const [p0, p1, p2, p3, p4] = s.players;
+    expect(() => applyAction(s, p0.id, { type: 'requestExtraBuild', on: true })).toThrow(/another player/);
+    s = applyAction(s, p4.id, { type: 'requestExtraBuild', on: true });
+    s = applyAction(s, p2.id, { type: 'requestExtraBuild', on: true });
+    s = applyAction(s, p3.id, { type: 'requestExtraBuild', on: true });
+    s = applyAction(s, p3.id, { type: 'requestExtraBuild', on: false }); // changed their mind
+    expect(s.buildRequests.sort()).toEqual([p2.id, p4.id].sort());
+    s = applyAction(s, p0.id, { type: 'endTurn' });
+    expect(s.phase).toBe('extraBuild');
+    expect(s.extraBuilder).toBe(2); // in turn order, not in the order they asked
+    expect(() => applyAction(s, p1.id, { type: 'passExtraBuild' })).toThrow();
+    s = applyAction(s, p2.id, { type: 'passExtraBuild' });
+    expect(s.extraBuilder).toBe(4);
+    s = applyAction(s, p4.id, { type: 'passExtraBuild' });
+    expect(s.phase).toBe('roll');
+    expect(s.current).toBe(1);
+    expect(s.buildRequests).toEqual([]); // flags are lowered for the new turn
+
     let t = finishSetup(createGame(people(5), settings({ extraBuildPhase: false }), 9));
+    expect(() => applyAction(t, t.players[1].id, { type: 'requestExtraBuild', on: true })).toThrow(/no special build/);
     t = applyAction(t, t.players[0].id, { type: 'rollDice' });
     while (t.phase !== 'main') t = autoAct(t, 1000);
     t = applyAction(t, t.players[0].id, { type: 'endTurn' });
     expect(t.phase).toBe('roll');
+    const four = finishSetup(createGame(people(4), settings({ extraBuildPhase: true }), 9));
+    expect(() => applyAction(four, four.players[1].id, { type: 'requestExtraBuild', on: true })).toThrow(/no special build/);
+  });
+
+  it('allows building but no trades, Fortune plays or wins in the special build phase', () => {
+    let s = finishSetup(createGame(people(5), settings({ extraBuildPhase: true, pointsToWin: 3 }), 9));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const p1 = s.players[1];
+    s = applyAction(s, p1.id, { type: 'requestExtraBuild', on: true });
+    s = applyAction(s, s.players[0].id, { type: 'endTurn' });
+    expect(s.extraBuilder).toBe(1);
+    s.players[1].hand = { timber: 1, clay: 1, wool: 1, grain: 3, ore: 3 };
+    s.players[1].fortunes = ['guard'];
+    expect(() => applyAction(s, p1.id, { type: 'playGuard' })).toThrow();
+    expect(() => applyAction(s, p1.id, { type: 'bankTrade', give: 'grain', get: 'timber' })).toThrow();
+    expect(() => applyAction(s, p1.id, { type: 'offerTrade', give: { ...emptyCounts(), grain: 1 }, get: { ...emptyCounts(), clay: 1 }, to: null })).toThrow();
+    // A town takes them to 3 points, the target, but the game only ends when their own turn starts.
+    const town = Object.entries(s.buildings).find(([, b]) => b.owner === p1.id)![0];
+    s = applyAction(s, p1.id, { type: 'buildTown', vertex: Number(town) });
+    expect(s.phase).toBe('extraBuild');
+    expect(s.winner).toBeNull();
   });
 });
 
@@ -276,6 +318,7 @@ describe('fixes from the 2026-12-19 audit', () => {
 
   it('lets you play a Fortune card bought in the extra build phase on your next turn', () => {
     let s = toMain(finishSetup(createGame(people(5), settings({ extraBuildPhase: true }), 9)));
+    s = applyAction(s, s.players[1].id, { type: 'requestExtraBuild', on: true });
     s = applyAction(s, s.players[0].id, { type: 'endTurn' });
     expect(s.extraBuilder).toBe(1);
     const p1 = s.players[1];
@@ -283,7 +326,7 @@ describe('fixes from the 2026-12-19 audit', () => {
     s.fortuneDeck.push('roadBuilder');
     s = applyAction(s, p1.id, { type: 'buyFortune' });
     expect(s.players[1].newFortunes).toEqual(['roadBuilder']);
-    for (let i = 1; i < 5; i++) s = applyAction(s, s.players[i].id, { type: 'passExtraBuild' });
+    s = applyAction(s, p1.id, { type: 'passExtraBuild' });
     expect(s.current).toBe(1);
     expect(s.players[1].fortunes).toContain('roadBuilder');
     expect(s.players[1].newFortunes).toEqual([]);

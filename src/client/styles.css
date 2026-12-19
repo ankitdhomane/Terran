@@ -140,6 +140,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .timer.low { background: #ffe1dc; color: #b3261e; animation: tick 1s steps(2) infinite; }
 .timer.low .bar { stroke: #c8372d; }
 @keyframes tick { 50% { transform: scale(1.05); } }
+.flag-btn { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; padding: 8px 14px; border-radius: 14px; background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.flag-btn svg { color: #dc2626; }
+.flag-btn.on { background: #dc2626; color: #fff; border-color: #b91c1c; }
+.flag-btn.on svg { color: #fff; }
+.tag.flag { background: #fee2e2; color: #dc2626; display: inline-flex; align-items: center; padding: 0 4px; }
 .turn-btn { font-size: 1.05rem; padding: 10px 18px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 
 /* right side */
@@ -385,6 +390,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .timer { font-size: 1rem; padding: 3px 8px 3px 3px; gap: 5px; border-radius: 10px; }
   .timer.off { padding: 4px 8px; font-size: .7rem; }
   .timer-ring { width: 24px; height: 24px; }
+  .flag-btn { font-size: .8rem; padding: 4px 9px; border-radius: 10px; min-height: 0; gap: 4px; }
   .turn-btn { font-size: .85rem; padding: 5px 10px; border-radius: 10px; min-height: 0; }
 
   .dock { flex-direction: column-reverse; align-items: stretch; padding: 6px 6px 8px; gap: 6px; }

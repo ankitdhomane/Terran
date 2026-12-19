@@ -10,6 +10,7 @@ export const ICONS: Record<string, React.ReactNode> = {
   log: <path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0" />,
   recenter: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z" />,
   trade: <path d="M4 8h13l-3-3M20 16H7l3 3" />,
+  flag: <path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5" />,
   shield: <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" />,
   route: <path d="M6 21c0-6 12-4 12-10S12 4 12 3M8 21h0M16 11h0" />,
   bot: <path d="M6 9h12v10H6zM12 5v4M9.5 13h0M14.5 13h0M9 16.5h6M3 13v2M21 13v2" />,

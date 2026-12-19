@@ -51,8 +51,8 @@ export const MAPS: Record<MapId, MapDef> = {
     terrain: { forest: 7, pasture: 7, field: 7, hills: 6, mountain: 7, wasteland: 3 },
     numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9, 10], 4)],
     harbors: [null, null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore', 'wool', 'grain'],
-    resourceCardsEach: 30,
-    fortunes: { guard: 26, victoryPoint: 6, roadBuilder: 4, windfall: 4, monopoly: 4 },
+    resourceCardsEach: 29,
+    fortunes: { guard: 26, victoryPoint: 5, roadBuilder: 4, windfall: 4, monopoly: 4 },
   },
 };
 

@@ -96,8 +96,8 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
           </label>
           <Toggle label="Private game" hint="Only people with the code can join" value={s.privateGame} onChange={(v) => set({ privateGame: v })} />
           <Toggle
-            label="Extra build phase"
-            hint="With 5+ players, everyone can build after each turn"
+            label="Special build phase"
+            hint="With 5+ players, raise a flag during someone's turn to build (no trading or Fortune cards) when it ends"
             value={s.extraBuildPhase}
             onChange={(v) => set({ extraBuildPhase: v })}
           />

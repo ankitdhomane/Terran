@@ -28,6 +28,11 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
           {p.name}
           {p.id === v.you && <span className="tag">you</span>}
           {!online && <span className="tag off">offline</span>}
+          {v.buildRequests?.includes(p.id) && (
+            <span className="tag flag" title="Builds when this turn ends">
+              <Icon name="flag" small />
+            </span>
+          )}
           {acting.includes(p.id) && <span className="tag act">{isCurrent ? 'playing' : 'deciding'}</span>}
         </div>
         <div className="stats">

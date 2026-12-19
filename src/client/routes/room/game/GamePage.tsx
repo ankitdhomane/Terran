@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { actingPlayers } from '@shared/engine';
+import { FLAG_PHASES, actingPlayers, specialBuildOn } from '@shared/engine';
 import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
 import { socket } from '@client/lib/socket';
@@ -100,6 +100,12 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   };
   const onTile = (tile: number) => act({ type: 'moveRaider', tile });
 
+  // Special build phase (5+ players): raise your flag during someone else's turn to build when it ends.
+  // In the special build phase the prompt is about whoever is building, not whose turn it is.
+  const promptPlayer = v.phase === 'extraBuild' && v.extraBuilder !== null ? v.players[v.extraBuilder] : current;
+  const canFlag = !replay && specialBuildOn(v) && !myTurn && FLAG_PHASES.includes(v.phase);
+  const flagged = v.buildRequests?.includes(me.id) ?? false;
+
   const isMyRoll = v.phase === 'roll' && myTurn;
   const primary: { label: string; action: () => void } | null = isMyRoll
     ? { label: 'Roll dice', action: () => act({ type: 'rollDice' }) }
@@ -124,8 +130,8 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         </button>
         {/* The replay bar has its own caption; the live prompt would say who won while you watch turn 3. */}
         {!replay && (
-          <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': current.color } as React.CSSProperties}>
-            <Avatar name={current.name} color={current.color} size={26} />
+          <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': promptPlayer.color } as React.CSSProperties}>
+            <Avatar name={promptPlayer.name} color={promptPlayer.color} size={26} />
             {turnPrompt(v, me, mode)}
           </div>
         )}
@@ -134,6 +140,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
             <Countdown deadline={update.deadline} serverNow={update.serverNow} />
+            {canFlag && (
+              <button
+                className={`flag-btn ${flagged ? 'on' : ''}`}
+                aria-pressed={flagged}
+                title={flagged ? 'You will get a build window when this turn ends. Tap to cancel.' : 'Build when this turn ends (special build phase)'}
+                onClick={() => act({ type: 'requestExtraBuild', on: !flagged })}
+              >
+                <Icon name="flag" /> {flagged ? 'Building next' : 'Build next'}
+              </button>
+            )}
             {primary && (
               <button className="primary turn-btn" onClick={primary.action}>
                 {primary.label}

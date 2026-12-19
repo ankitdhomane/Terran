@@ -20,7 +20,7 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
   if (v.phase === 'roadBuilding') return myTurn ? `Place ${v.freeRoads} free Road${v.freeRoads > 1 ? 's' : ''}` : `${current.name} is building roads`;
   if (v.phase === 'extraBuild') {
     const who = v.players[v.extraBuilder!];
-    return who.id === me.id ? 'Extra build phase: build now, or tap Done' : `${who.name} is in the extra build phase`;
+    return who.id === me.id ? 'Special build phase: build or buy a Fortune card, then tap Done' : `${who.name} is in the special build phase`;
   }
   if (mode) return `Tap a bubble to build a ${mode === 'road' ? 'Road' : mode === 'village' ? 'Village' : 'Town'}`;
   return myTurn ? 'Trade, build, or end your turn' : `${current.name}'s turn`;
