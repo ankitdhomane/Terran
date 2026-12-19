@@ -1,4 +1,4 @@
-import { RESOURCES, type ResourceCounts } from '@shared/types';
+import { countTotal, RESOURCES, type ResourceCounts } from '@shared/types';
 import { RES_NAME } from '@client/lib/resources';
 import { ResIcon } from './ResIcon';
 
@@ -7,14 +7,17 @@ export function CountsPicker(p: {
   value: ResourceCounts;
   onChange: (v: ResourceCounts) => void;
   max?: Partial<ResourceCounts>;
+  /** Most cards that can be picked in all, e.g. how many you have to discard. */
+  total?: number;
 }) {
+  const full = p.total !== undefined && countTotal(p.value) >= p.total;
   return (
     <div className="counts-picker">
       {RESOURCES.map((r) => {
         const max = p.max?.[r] ?? 99;
         return (
           <div key={r} className="count-cell">
-            <button type="button" className="res-btn" title={RES_NAME[r]} onClick={() => p.value[r] < max && p.onChange({ ...p.value, [r]: p.value[r] + 1 })} disabled={p.value[r] >= max}>
+            <button type="button" className="res-btn" title={RES_NAME[r]} onClick={() => !full && p.value[r] < max && p.onChange({ ...p.value, [r]: p.value[r] + 1 })} disabled={full || p.value[r] >= max}>
               <span className="res-icon">
                 <ResIcon r={r} />
               </span>
