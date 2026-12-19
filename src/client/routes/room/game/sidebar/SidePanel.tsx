@@ -1,26 +1,27 @@
-import { useState } from 'react';
 import type { GameView } from '@shared/engine';
 import type { RoomInfo } from '@shared/protocol';
 import { BankPanel } from './BankPanel';
 import { LogPanel } from './LogPanel';
 import { PlayersPanel } from './PlayersPanel';
 
-/** The right-hand column, with a Players tab and a Log tab (log plus bank). */
-export function SidePanel({ v, acting, members }: { v: GameView; acting: string[]; members: RoomInfo['members'] }) {
-  const [tab, setTab] = useState<'players' | 'log'>('players');
+/**
+ * The right-hand column: log, bank and the other players. On phones this becomes a strip of
+ * small player cards above the board, and the log opens as a sheet from the log button.
+ */
+export function SidePanel(p: { v: GameView; acting: string[]; members: RoomInfo['members']; logOpen: boolean; closeLog: () => void }) {
   return (
-    <aside className="side">
-      <div className="tabs">
-        <button className={tab === 'players' ? 'on' : ''} onClick={() => setTab('players')}>
-          Players
-        </button>
-        <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
-          Log
-        </button>
+    <aside className={`side ${p.logOpen ? 'log-open' : ''}`}>
+      <div className="log-sheet">
+        <div className="log-sheet-head">
+          <b>Game log</b>
+          <button className="x" onClick={p.closeLog} aria-label="Close log">
+            ✕
+          </button>
+        </div>
+        <LogPanel v={p.v} open={p.logOpen} />
       </div>
-      <LogPanel v={v} hidden={tab !== 'log'} />
-      <BankPanel v={v} hidden={tab !== 'log'} />
-      <PlayersPanel v={v} acting={acting} members={members} hidden={tab !== 'players'} />
+      <BankPanel v={p.v} className="side-bank" />
+      <PlayersPanel v={p.v} acting={p.acting} members={p.members} />
     </aside>
   );
 }

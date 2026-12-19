@@ -51,15 +51,16 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
   );
 }
 
-/** Everyone except you; your own card sits in the bottom-right corner (see MeCard). */
-export function PlayersPanel({ v, acting, members, hidden }: { v: GameView; acting: string[]; members: Members; hidden: boolean }) {
+/**
+ * Every player in seat order. On desktop your own card is hidden here because it sits in the
+ * bottom-right corner (see MeCard); on phones everyone is in this strip.
+ */
+export function PlayersPanel({ v, acting, members }: { v: GameView; acting: string[]; members: Members }) {
   return (
-    <ul className={`players ${hidden ? 'tab-hidden' : ''}`}>
-      {v.players
-        .filter((p) => p.id !== v.you)
-        .map((p) => (
-          <PlayerCard key={p.id} v={v} p={p} acting={acting} members={members} />
-        ))}
+    <ul className="players">
+      {v.players.map((p) => (
+        <PlayerCard key={p.id} v={v} p={p} acting={acting} members={members} />
+      ))}
     </ul>
   );
 }
