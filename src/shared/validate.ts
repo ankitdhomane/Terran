@@ -2,7 +2,7 @@
 // Returns a fresh, normalised copy, so stray fields from a client never reach the game state.
 
 import { GameError } from './errors';
-import { RESOURCES, type Action, type Resource, type ResourceCounts } from './types';
+import { GOODS, GUILDS, RESOURCES, type Action, type Card, type Guild, type GoodsCounts, type Resource, type ResourceCounts } from './types';
 
 const bad = (what: string): never => {
   throw new GameError(`Bad action: ${what}`);
@@ -22,6 +22,28 @@ function str(x: unknown, what: string): string {
 
 function resource(x: unknown, what: string): Resource {
   return isResource(x) ? x : bad(what);
+}
+
+export const isCard = (x: unknown): x is Card => isResource(x) || (typeof x === 'string' && (GOODS as readonly string[]).includes(x));
+
+function card(x: unknown, what: string): Card {
+  return isCard(x) ? x : bad(what);
+}
+
+function guild(x: unknown): Guild {
+  return typeof x === 'string' && (GUILDS as readonly string[]).includes(x) ? (x as Guild) : bad('guild');
+}
+
+/** Goods counts; missing means none. */
+function goodsCounts(x: unknown): GoodsCounts {
+  const src = x == null ? {} : isObject(x) ? x : bad('goods');
+  const out = {} as GoodsCounts;
+  for (const g of GOODS) {
+    const n = (src as Record<string, unknown>)[g] ?? 0;
+    if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > 999) bad('goods');
+    out[g] = n as number;
+  }
+  return out;
 }
 
 /** A full set of non-negative whole card counts, one per resource. */
@@ -53,7 +75,7 @@ export function parseAction(input: unknown): Action {
     case 'steal':
       return { type: a.type, victim: str(a.victim, 'victim') };
     case 'discard':
-      return { type: a.type, cards: counts(a.cards) };
+      return a.goods == null ? { type: a.type, cards: counts(a.cards) } : { type: a.type, cards: counts(a.cards), goods: goodsCounts(a.goods) };
     case 'playWindfall': {
       if (!Array.isArray(a.resources) || a.resources.length !== 2) return bad('2 cards of choice takes exactly 2 resources');
       return { type: a.type, resources: [resource(a.resources[0], 'resource'), resource(a.resources[1], 'resource')] };
@@ -61,7 +83,7 @@ export function parseAction(input: unknown): Action {
     case 'playMonopoly':
       return { type: a.type, resource: resource(a.resource, 'resource') };
     case 'bankTrade':
-      return { type: a.type, give: resource(a.give, 'resource'), get: resource(a.get, 'resource') };
+      return { type: a.type, give: card(a.give, 'card'), get: card(a.get, 'card') };
     case 'offerTrade': {
       let to: string[] | null = null;
       if (a.to != null) {
@@ -80,6 +102,23 @@ export function parseAction(input: unknown): Action {
     case 'requestExtraBuild':
       if (typeof a.on !== 'boolean') return bad('on');
       return { type: a.type, on: a.on };
+    case 'buildWarden':
+    case 'activateWarden':
+    case 'promoteWarden':
+    case 'chaseRobber':
+    case 'buildRampart':
+    case 'loseTown':
+      return { type: a.type, vertex: int(a.vertex, 'vertex') };
+    case 'moveWarden':
+      return { type: a.type, from: int(a.from, 'vertex'), to: int(a.to, 'vertex') };
+    case 'pushWarden':
+      return { type: a.type, from: int(a.from, 'vertex'), target: int(a.target, 'vertex') };
+    case 'relocateWarden':
+      return { type: a.type, vertex: a.vertex === null ? null : int(a.vertex, 'vertex') };
+    case 'buyGuildLevel':
+      return { type: a.type, guild: guild(a.guild) };
+    case 'takeWellspring':
+      return { type: a.type, resource: resource(a.resource, 'resource') };
     case 'rollDice':
     case 'buyFortune':
     case 'playGuard':

@@ -27,6 +27,26 @@ describe('bots', () => {
     });
   }
 
+  for (const [players, seed] of [
+    [3, 5],
+    [4, 6],
+    [8, 7],
+  ] as const) {
+    it(`finish a ${players}-player Frontier game on their own`, () => {
+      let s = createGame(people(players), { ...DEFAULT_SETTINGS, mode: 'frontier', pointsToWin: 13, maxPlayers: players }, seed);
+      let fallbacks = 0;
+      for (let step = 0; step < 40000 && s.phase !== 'ended'; step++) {
+        const actor = [...actingPlayers(s), ...s.players.map((p) => p.id)].find((id) => botAction(s, id));
+        const action = actor ? botAction(s, actor) : null;
+        if (actor && action) s = applyAction(s, actor, action);
+        else (s = autoAct(s)), fallbacks++;
+      }
+      expect(s.phase).toBe('ended');
+      expect(s.frontier!.raids).toBeGreaterThan(0);
+      expect(fallbacks).toBeLessThan(5);
+    });
+  }
+
   it('can be added and removed by the host, and play when the game starts', () => {
     vi.useFakeTimers();
     const rooms = new RoomManager({ onRoom() {}, onGame() {} });

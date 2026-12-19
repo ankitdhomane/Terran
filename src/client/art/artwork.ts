@@ -1,4 +1,4 @@
-import type { FortuneType, Resource, TerrainType } from '@shared/types';
+import type { Card, FortuneType, Good, Resource, TerrainType } from '@shared/types';
 
 /*
  * Terran's illustrated artwork (the "Daylight" look). Every piece is plain, static SVG markup centred on (0,0)
@@ -46,3 +46,16 @@ export const FORTUNE_ART: Record<FortuneType, string> = {
 /** Terran's mark: a small hex island with forest, fields and sea. */
 export const LOGO_MARK =
   "<path d=\"M0,-22 L19,-11 V11 L0,22 L-19,11 V-11 Z\" fill=\"#F3E6C8\" stroke=\"#FFFFFF\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M0,-17 L14.7,-8.5 V0 L0,0 Z\" fill=\"#1F9D55\"/><path d=\"M14.7,0 V8.5 L0,17 L0,0 Z\" fill=\"#F2B731\"/><path d=\"M0,17 L-14.7,8.5 V0 L0,0 Z\" fill=\"#E2683C\"/><path d=\"M-14.7,0 V-8.5 L0,-17 L0,0 Z\" fill=\"#7A8699\"/><circle r=\"5.5\" fill=\"#FFFFFF\"/><circle r=\"3\" fill=\"#F97316\"/>";
+
+/** Frontier goods, in the same illustrated style: a rolled chart, a bolt of cloth, a stack of coins. */
+export const GOOD_ART: Record<Good, string> = {
+  charts:
+    '<ellipse cx="0" cy="17" rx="19" ry="3.2" fill="#0F172A" opacity=".22"/><path d="M-16,-10 L12,-14 L16,10 L-12,14 Z" fill="#F4E7C6" stroke="#B9935A" stroke-width="1.2" stroke-linejoin="round"/><path d="M-9,-4 Q-2,-9 4,-3 T12,-2" fill="none" stroke="#0F9B8E" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3 2.4"/><path d="M-8,6 L-4,3 L0,7 L5,2" fill="none" stroke="#7A5A2E" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="6" r="2.6" fill="none" stroke="#D2452B" stroke-width="1.4"/><path d="M4.2,4.2 L7.8,7.8 M7.8,4.2 L4.2,7.8" stroke="#D2452B" stroke-width="1.2"/><rect x="-19" y="-13" width="6" height="28" rx="3" fill="#C9A66B" stroke="#8F6B34" stroke-width="1" transform="rotate(-8 -16 1)"/>',
+  cloth:
+    '<ellipse cx="0" cy="17" rx="20" ry="3.2" fill="#0F172A" opacity=".22"/><path d="M-18,-6 L10,-12 L18,-6 L18,10 L-10,16 L-18,10 Z" fill="#E0A82E"/><path d="M-18,-6 L10,-12 L18,-6 L-10,0 Z" fill="#F6CD62"/><path d="M-10,0 L18,-6 L18,10 L-10,16 Z" fill="#C98A14"/><path d="M-14,-5 L13,-10.6 M-10,4 L18,-2 M-10,9 L18,3" stroke="#fff" stroke-opacity=".45" stroke-width="1.1"/><path d="M-6,-1.5 L-6,15 M2,-3.2 L2,13.4" stroke="#7C3AED" stroke-width="2.2" opacity=".7"/>',
+  coin:
+    '<ellipse cx="0" cy="17" rx="18" ry="3.2" fill="#0F172A" opacity=".22"/><ellipse cx="-6" cy="11" rx="11" ry="4" fill="#9AA6B8"/><rect x="-17" y="5" width="22" height="6" fill="#9AA6B8"/><ellipse cx="-6" cy="5" rx="11" ry="4" fill="#D6DEE9"/><ellipse cx="-6" cy="5" rx="7" ry="2.4" fill="none" stroke="#8792A5" stroke-width="1"/><ellipse cx="6" cy="2" rx="11" ry="4" fill="#3B6FD8"/><rect x="-5" y="-6" width="22" height="8" fill="#3B6FD8"/><ellipse cx="6" cy="-6" rx="11" ry="4" fill="#7FA6F0"/><ellipse cx="6" cy="-6" rx="7" ry="2.4" fill="none" stroke="#2D58B0" stroke-width="1.1"/><path d="M6,-8.5 L6,-3.5" stroke="#2D58B0" stroke-width="1.4" stroke-linecap="round"/>',
+};
+
+/** Any card in a hand. */
+export const CARD_ART: Record<Card, string> = { ...RES_ART, ...GOOD_ART };

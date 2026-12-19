@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { GameView } from '@shared/engine';
-import type { TerrainType } from '@shared/types';
+import { GUILDS, type TerrainType } from '@shared/types';
+import { GUILD_COLOR } from '@client/lib/resources';
 import { HarborBadge } from './HarborBadge';
 import { TERRAIN_GRAD, TerrainArt } from './TerrainArt';
 
@@ -20,6 +21,10 @@ export function BoardView(props: {
   onVertex?: (v: number) => void;
   onEdge?: (e: number) => void;
   onTile?: (t: number) => void;
+  /** Frontier: tap one of your wardens to pick it. */
+  onWarden?: (v: number) => void;
+  tappableWardens?: number[];
+  selectedWarden?: number | null;
 }) {
   const { view, highlights } = props;
   const { board } = view;
@@ -41,6 +46,9 @@ export function BoardView(props: {
   const hv = new Set(highlights.vertices ?? []);
   const he = new Set(highlights.edges ?? []);
   const ht = new Set(highlights.tiles ?? []);
+  const tw = new Set(props.tappableWardens ?? []);
+  const f = view.frontier;
+  const capitalAt = (v: number) => GUILDS.find((g) => f?.capitals[g]?.vertex === v);
 
   return (
     <svg className="board" viewBox={box} preserveAspectRatio="xMidYMid meet">
@@ -185,13 +193,23 @@ export function BoardView(props: {
         if (b) {
           const fill = colorOf[b.owner];
           const isTarget = hv.has(v.id);
+          const village = (
+            <g filter="url(#shadow)">
+              <path d="M-11,10 L-11,-2 L0,-13 L11,-2 L11,10 Z" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
+              <path d="M0,-13 L11,-2 L11,10 L3,10 L3,-5 Z" fill="#000" opacity={0.18} />
+              <rect x={-3} y={2} width={6} height={8} fill="#1d1a14" opacity={0.55} />
+            </g>
+          );
+          const capital = capitalAt(v.id);
           const shape =
-            b.kind === 'village' ? (
-              <g filter="url(#shadow)">
-                <path d="M-11,10 L-11,-2 L0,-13 L11,-2 L11,10 Z" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
-                <path d="M0,-13 L11,-2 L11,10 L3,10 L3,-5 Z" fill="#000" opacity={0.18} />
-                <rect x={-3} y={2} width={6} height={8} fill="#1d1a14" opacity={0.55} />
+            b.kind === 'ruined' ? (
+              // A town the raiders burned: a village with a broken roof, until it is rebuilt.
+              <g opacity={0.8}>
+                {village}
+                <path d="M-6,-8 L-1,-3 L-4,1 L2,6" fill="none" stroke="#1d1a14" strokeWidth={2} strokeLinecap="round" />
               </g>
+            ) : b.kind === 'village' ? (
+              village
             ) : (
               <g filter="url(#shadow)">
                 <path d="M-16,12 L-16,-3 L-8,-13 L0,-3 L0,-7 L16,-7 L16,12 Z" fill={fill} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" />
@@ -204,7 +222,19 @@ export function BoardView(props: {
           return (
             <g key={v.id} data-vertex={v.id} className={isTarget ? 'spot' : undefined} onClick={isTarget ? () => props.onVertex?.(v.id) : undefined}>
               <g transform={`translate(${x},${y})`}>
+                {f?.ramparts[v.id] && (
+                  <g className="rampart" filter="url(#shadow)">
+                    <rect x={-21} y={6} width={42} height={10} rx={2.5} fill="#b8bfca" stroke="#1d1a14" strokeWidth={2} />
+                    <path d="M-14,6 V11 M-5,11 V16 M4,6 V11 M13,11 V16 M-21,11 H21" stroke="#6b7280" strokeWidth={1.2} />
+                  </g>
+                )}
                 <g className="piece">{shape}</g>
+                {capital && (
+                  <g className="capital" transform="translate(0,-24)" filter="url(#shadow)">
+                    <path d="M-10,4 L-10,-5 L-5,-1 L0,-8 L5,-1 L10,-5 L10,4 Z" fill="#fbbf24" stroke="#1d1a14" strokeWidth={1.8} strokeLinejoin="round" />
+                    <circle cx={0} cy={0} r={2.6} fill={GUILD_COLOR[capital]} stroke="#fff" strokeWidth={1} />
+                  </g>
+                )}
               </g>
               {isTarget && <circle cx={x} cy={y} r={20} className="bubble ring" />}
             </g>
@@ -218,6 +248,39 @@ export function BoardView(props: {
           );
         return null;
       })}
+
+      {/* Frontier wardens: a shield in the owner's colour with one bar per rank; active ones glow gold. */}
+      {f &&
+        Object.entries(f.wardens).map(([key, w]) => {
+          const id = Number(key);
+          const vx = board.vertices[id];
+          const target = hv.has(id);
+          const tappable = tw.has(id);
+          const onClick = target ? () => props.onVertex?.(id) : tappable ? () => props.onWarden?.(id) : undefined;
+          return (
+            <g
+              key={`w${id}`}
+              data-warden={id}
+              className={`warden ${w.active ? 'active' : 'idle'} ${onClick ? 'spot' : ''} ${props.selectedWarden === id ? 'sel' : ''}`}
+              transform={`translate(${vx.x * S},${vx.y * S})`}
+              onClick={onClick}
+            >
+              {w.active && <circle r={17} className="warden-glow" />}
+              <path
+                d="M0,-14 L12,-9 L12,1 C12,9 6,13 0,16 C-6,13 -12,9 -12,1 L-12,-9 Z"
+                fill={colorOf[w.owner]}
+                stroke={w.active ? '#f59e0b' : '#1d1a14'}
+                strokeWidth={w.active ? 3 : 2.2}
+                strokeLinejoin="round"
+                filter="url(#shadow)"
+              />
+              {Array.from({ length: w.rank }, (_, i) => (
+                <path key={i} d={`M-6,${-6 + i * 6} L0,${-2 + i * 6} L6,${-6 + i * 6}`} fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" className="rank" />
+              ))}
+              {(target || props.selectedWarden === id) && <circle r={20} className="bubble ring" />}
+            </g>
+          );
+        })}
     </svg>
   );
 }

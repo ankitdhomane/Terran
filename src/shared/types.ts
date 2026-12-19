@@ -15,6 +15,72 @@ export const TERRAIN_RESOURCE: Record<TerrainType, Resource | null> = {
   wasteland: null,
 };
 
+// ----- Frontier mode (optional expansion): goods, guilds, wardens and raids.
+
+export const GOODS = ['charts', 'cloth', 'coin'] as const;
+export type Good = (typeof GOODS)[number];
+export type GoodsCounts = Record<Good, number>;
+
+/** Anything that can sit in a hand: a resource or a good. */
+export type Card = Resource | Good;
+
+export const GUILDS = ['learning', 'commerce', 'order'] as const;
+export type Guild = (typeof GUILDS)[number];
+export const GUILD_GOOD: Record<Guild, Good> = { learning: 'charts', commerce: 'cloth', order: 'coin' };
+/** Towns on these tiles make one good plus one resource instead of two resources. */
+export const TERRAIN_GOOD: Partial<Record<TerrainType, Good>> = { forest: 'charts', pasture: 'cloth', mountain: 'coin' };
+
+export type OmenFace = 'ship' | Guild;
+export type GameMode = 'classic' | 'frontier';
+export type WardenRank = 1 | 2 | 3;
+
+export interface Warden {
+  owner: string;
+  rank: WardenRank;
+  active: boolean;
+  /** Turn number when it was last activated: a warden can act only if it was active before this turn began. */
+  activatedTurn: number;
+  /** Turn number when it was last promoted: one promotion per warden per turn. */
+  promotedTurn: number;
+}
+
+export interface PlayerFrontier {
+  goods: GoodsCounts;
+  guilds: Record<Guild, number>; // 0..5
+  shields: number;
+}
+
+export interface FrontierState {
+  omen: OmenFace | null;
+  fleet: number; // 0..fleetLength
+  raids: number; // raids so far; the Robber unlocks after the first
+  wardens: Record<number, Warden>; // vertex -> warden
+  ramparts: Record<number, string>; // vertex (a town) -> owner
+  capitals: Record<Guild, { owner: string; vertex: number } | null>;
+  goodsBank: GoodsCounts;
+  /** Players who must pick a town to lose after a failed defence. */
+  pendingLoss: string[];
+  /** Players who may take a free resource from Wellspring this roll. */
+  pendingWellspring: string[];
+  /** A warden pushed off its spot, waiting for its owner to move it. */
+  displaced: { owner: string; rank: WardenRank; active: boolean; activatedTurn: number } | null;
+  /** Dice total to carry on with once a raid is resolved. */
+  pendingRoll: number | null;
+}
+
+export const emptyGoods = (): GoodsCounts => ({ charts: 0, cloth: 0, coin: 0 });
+export const countGoods = (g: GoodsCounts) => GOODS.reduce((s, k) => s + g[k], 0);
+export const isGood = (c: string): c is Good => (GOODS as readonly string[]).includes(c);
+
+export const FRONTIER_COSTS = {
+  warden: { wool: 1, ore: 1 },
+  promote: { wool: 1, ore: 1 },
+  activate: { grain: 1 },
+  rampart: { clay: 2 },
+} satisfies Record<string, Partial<ResourceCounts>>;
+
+export const FRONTIER_LIMITS = { wardensPerRank: 2, ramparts: 3 } as const;
+
 export type FortuneType = 'guard' | 'victoryPoint' | 'roadBuilder' | 'windfall' | 'monopoly';
 
 export type MapId =
@@ -39,6 +105,12 @@ export interface GameSettings {
   hideBankCards: boolean;
   friendlyRaider: boolean;
   balancedDice: boolean;
+  /** Classic rules, or the Frontier expansion. */
+  mode: GameMode;
+  /** Frontier: the Robber stays put until the first raid. */
+  robberLock: boolean;
+  /** Frontier: spaces the raiders' fleet sails before it lands. */
+  fleetLength: number; // 5, 7 or 9
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -52,7 +124,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hideBankCards: false,
   friendlyRaider: false,
   balancedDice: false,
+  mode: 'classic',
+  robberLock: true,
+  fleetLength: 7,
 };
+
+/** Default points to win for each mode. */
+export const MODE_POINTS: Record<GameMode, number> = { classic: 10, frontier: 13 };
 
 export interface Tile {
   id: number;
@@ -107,6 +185,8 @@ export interface Player {
   townsLeft: number;
   roadsLeft: number;
   longestRoad: number;
+  /** Frontier mode only. */
+  frontier?: PlayerFrontier;
 }
 
 export interface TradeOffer {
@@ -129,6 +209,9 @@ export type Phase =
   | 'main'
   | 'roadBuilding'
   | 'extraBuild'
+  | 'raidLoss' // Frontier: players pick which town the raiders take
+  | 'wellspring' // Frontier: players pick a free resource
+  | 'pushRelocate' // Frontier: a pushed warden's owner moves it
   | 'ended';
 
 export interface LogEntry {
@@ -207,7 +290,8 @@ export interface GameState {
   /** Players who raised their flag during this turn to build when it ends (5+ players, setting on). */
   buildRequests: string[];
   roads: Record<number, string>; // edge -> player
-  buildings: Record<number, { owner: string; kind: 'village' | 'town' }>; // vertex -> building
+  /** 'ruined' (Frontier only) is a town the raiders took when no village piece was left: it counts as a village. */
+  buildings: Record<number, { owner: string; kind: 'village' | 'town' | 'ruined' }>; // vertex -> building
   bank: ResourceCounts;
   fortuneDeck: FortuneType[];
   diceDeck: number[]; // remaining balanced-dice outcomes, encoded as d1*10+d2
@@ -220,13 +304,15 @@ export interface GameState {
   rng: number; // seeded RNG state
   phaseStartedAt: number; // ms timestamp, for the turn timer
   stats: GameStats;
+  /** Frontier mode only. */
+  frontier?: FrontierState;
 }
 
 export type Action =
   | { type: 'placeVillage'; vertex: number }
   | { type: 'placeRoad'; edge: number }
   | { type: 'rollDice' }
-  | { type: 'discard'; cards: ResourceCounts }
+  | { type: 'discard'; cards: ResourceCounts; goods?: GoodsCounts }
   | { type: 'moveRaider'; tile: number }
   | { type: 'steal'; victim: string }
   | { type: 'buildRoad'; edge: number }
@@ -237,7 +323,7 @@ export type Action =
   | { type: 'playRoadBuilder' }
   | { type: 'playWindfall'; resources: [Resource, Resource] }
   | { type: 'playMonopoly'; resource: Resource }
-  | { type: 'bankTrade'; give: Resource; get: Resource }
+  | { type: 'bankTrade'; give: Card; get: Card }
   | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; to: string[] | null }
   | { type: 'respondTrade'; response: 'accept' | 'reject' }
   | { type: 'counterTrade'; give: ResourceCounts; get: ResourceCounts } // give/get from the countering player's side
@@ -245,7 +331,19 @@ export type Action =
   | { type: 'cancelTrade' }
   | { type: 'endTurn' }
   | { type: 'passExtraBuild' }
-  | { type: 'requestExtraBuild'; on: boolean };
+  | { type: 'requestExtraBuild'; on: boolean }
+  // Frontier
+  | { type: 'buildWarden'; vertex: number }
+  | { type: 'activateWarden'; vertex: number }
+  | { type: 'promoteWarden'; vertex: number }
+  | { type: 'moveWarden'; from: number; to: number }
+  | { type: 'pushWarden'; from: number; target: number }
+  | { type: 'chaseRobber'; vertex: number }
+  | { type: 'relocateWarden'; vertex: number | null }
+  | { type: 'buildRampart'; vertex: number }
+  | { type: 'buyGuildLevel'; guild: Guild }
+  | { type: 'loseTown'; vertex: number }
+  | { type: 'takeWellspring'; resource: Resource };
 
 export const emptyCounts = (): ResourceCounts => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
 

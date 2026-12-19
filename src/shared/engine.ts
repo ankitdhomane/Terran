@@ -23,8 +23,33 @@ import {
   type ResourceCounts,
   type PlayerStats,
   emptyPlayerStats,
+  GOODS,
+  emptyGoods,
+  isGood,
 } from './types';
 import { parseAction } from './validate';
+import {
+  applyFrontierAction,
+  blockedFor,
+  cardPool,
+  defaultFrontierAction,
+  discardLimitFor,
+  frontierActors,
+  frontierPoints,
+  goodRate,
+  handSize,
+  hasRuined,
+  isFrontier,
+  isFrontierAction,
+  newFrontierState,
+  newPlayerFrontier,
+  produceFrontier,
+  resolveRaid,
+  robberLocked,
+  rollOmen,
+  wardenAt,
+  wellspringFor,
+} from './frontier';
 
 export { GameError };
 const fail = (msg: string): never => {
@@ -74,6 +99,7 @@ export function createGame(
     townsLeft: 4,
     roadsLeft: 15,
     longestRoad: 0,
+    ...(settings.mode === 'frontier' ? { frontier: newPlayerFrontier() } : {}),
   }));
 
   const fortuneDeck: FortuneType[] = [];
@@ -122,6 +148,7 @@ export function createGame(
       startedAt: now,
       endedAt: null,
     },
+    ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length) } : {}),
   };
 }
 
@@ -142,7 +169,7 @@ export function publicPoints(s: GameState, id: string): number {
   for (const b of Object.values(s.buildings)) if (b.owner === id) vp += b.kind === 'town' ? 2 : 1;
   if (s.grandRoute === id) vp += 2;
   if (s.strongestGuard === id) vp += 2;
-  return vp;
+  return vp + frontierPoints(s, id);
 }
 
 export function totalPoints(s: GameState, id: string): number {
@@ -152,7 +179,7 @@ export function totalPoints(s: GameState, id: string): number {
 }
 
 function isFree(s: GameState, vertex: number) {
-  return !s.buildings[vertex] && s.board.vertices[vertex].neighbors.every((n) => !s.buildings[n]);
+  return !s.buildings[vertex] && !wardenAt(s, vertex) && s.board.vertices[vertex].neighbors.every((n) => !s.buildings[n]);
 }
 
 export function legalVillageSpots(s: GameState, id: string): number[] {
@@ -168,8 +195,10 @@ export function legalVillageSpots(s: GameState, id: string): number[] {
 export function legalTownSpots(s: GameState, id: string): number[] {
   const p = playerById(s, id);
   if (!p || p.townsLeft <= 0) return [];
+  // Frontier: a ruined town has to be rebuilt before any other town.
+  const kind = hasRuined(s, id) ? 'ruined' : 'village';
   return Object.entries(s.buildings)
-    .filter(([, b]) => b.owner === id && b.kind === 'village')
+    .filter(([, b]) => b.owner === id && b.kind === kind)
     .map(([v]) => Number(v));
 }
 
@@ -184,6 +213,7 @@ export function legalRoadSpots(s: GameState, id: string): number[] {
   const touches = (vertex: number, viaEdge: number) => {
     const b = s.buildings[vertex];
     if (b) return b.owner === id;
+    if (blockedFor(s, vertex, id)) return false; // a rival warden stops roads too
     return s.board.vertices[vertex].edges.some((e) => e !== viaEdge && s.roads[e] === id);
   };
   return s.board.edges
@@ -220,7 +250,7 @@ export function actingPlayers(s: GameState): string[] {
   if (s.phase === 'ended') return [];
   if (s.phase === 'discard') return Object.keys(s.pendingDiscards);
   if (s.phase === 'extraBuild' && s.extraBuilder !== null) return [s.players[s.extraBuilder].id];
-  return [currentPlayer(s).id];
+  return frontierActors(s) ?? [currentPlayer(s).id];
 }
 
 /** Longest continuous road for a player; opponents' buildings break a road. */
@@ -230,7 +260,7 @@ export function longestRoadFor(s: GameState, id: string): number {
     .map(([e]) => Number(e));
   if (!mine.length) return 0;
   const mineSet = new Set(mine);
-  const blocked = (v: number) => !!s.buildings[v] && s.buildings[v].owner !== id;
+  const blocked = (v: number) => blockedFor(s, v, id);
   let best = 0;
   const used = new Set<number>();
   const walk = (vertex: number, length: number) => {
@@ -415,12 +445,16 @@ function beginRaider(s: GameState, after: 'roll' | 'main', now: number) {
 function stealFrom(s: GameState, victimId: string, rng: Rng, now: number) {
   const thief = currentPlayer(s);
   const victim = playerById(s, victimId)!;
-  const pool: Resource[] = [];
-  for (const r of RESOURCES) for (let i = 0; i < victim.hand[r]; i++) pool.push(r);
+  const pool = cardPool(victim);
   if (pool.length) {
     const r = pool[rng.int(pool.length)];
-    victim.hand[r]--;
-    thief.hand[r]++;
+    if (isGood(r)) {
+      victim.frontier!.goods[r]--;
+      thief.frontier!.goods[r]++;
+    } else {
+      victim.hand[r]--;
+      thief.hand[r]++;
+    }
     statsOf(s, thief.id).stole++;
     statsOf(s, victim.id).robbedOf++;
     log(s, now, `${thief.name} steals a card from ${victim.name}.`);
@@ -446,6 +480,42 @@ function checkTradeTerms(give: ResourceCounts, get: ResourceCounts) {
   if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0)) fail("You can't give and get the same resource in one trade");
 }
 
+/** After the dice (and any raid): discards and the Robber on a 7, production otherwise. */
+function continueRoll(s: GameState, total: number, ctx: { now: number; rng: Rng; log: (t: string, p?: string) => void }) {
+  const now = ctx.now;
+  if (total === 7) {
+    s.pendingDiscards = {};
+    for (const p of s.players) {
+      const held = handSize(p);
+      if (held > discardLimitFor(s, p.id)) s.pendingDiscards[p.id] = Math.floor(held / 2);
+    }
+    s.afterRaider = 'main';
+    if (Object.keys(s.pendingDiscards).length) setPhase(s, 'discard', now);
+    else afterDiscards(s, ctx);
+  } else if (isFrontier(s)) {
+    const emptyHanded = produceFrontier(
+      s,
+      total,
+      ctx,
+      (id, r, n) => (statsOf(s, id).produced[r] += n),
+      (id, n) => (statsOf(s, id).blocked += n),
+    );
+    s.frontier!.pendingWellspring = wellspringFor(s, emptyHanded);
+    setPhase(s, s.frontier!.pendingWellspring.length ? 'wellspring' : 'main', now);
+  } else {
+    produce(s, total, now);
+    setPhase(s, 'main', now);
+  }
+}
+
+/** Once everyone has discarded on a 7: the Robber moves, unless Frontier keeps it locked. */
+function afterDiscards(s: GameState, ctx: { now: number; log: (t: string, p?: string) => void }) {
+  if (robberLocked(s)) {
+    ctx.log('The Robber stays put until the raiders first land.');
+    setPhase(s, 'main', ctx.now);
+  } else setPhase(s, 'moveRaider', ctx.now);
+}
+
 // ---------------------------------------------------------------------------
 // The reducer
 
@@ -466,6 +536,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     if (s.phase === 'extraBuild' && s.extraBuilder !== null && s.players[s.extraBuilder].id === playerId) return;
     fail(`You can't build right now`);
   };
+  const fctx = { now, rng, log: (text: string, player?: string) => log(s, now, text, player) };
   const playFortune = (card: FortuneType) => {
     if (s.fortunePlayedThisTurn) fail('You already played a Fortune card this turn');
     const i = me.fortunes.indexOf(card);
@@ -484,7 +555,13 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (!legalVillageSpots(s, me.id).includes(action.vertex)) fail('You cannot build a Village there');
       placeBuilding(s, me, action.vertex, now);
       s.setupStep = { ...s.setupStep!, expect: 'road', lastVillage: action.vertex };
-      log(s, now, `${me.name} places a Village.`, me.id);
+      if (isFrontier(s) && s.setupStep.round === 1) {
+        // Frontier: the second opening placement is a Town.
+        s.buildings[action.vertex] = { owner: me.id, kind: 'town' };
+        me.villagesLeft++;
+        me.townsLeft--;
+        log(s, now, `${me.name} places a Town.`, me.id);
+      } else log(s, now, `${me.name} places a Village.`, me.id);
       if (s.setupStep.round === 1) {
         for (const t of s.board.vertices[action.vertex].tiles) {
           const r = TERRAIN_RESOURCE[s.board.tiles[t].terrain];
@@ -529,30 +606,35 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       s.stats.dice[total]++;
       statsOf(s, me.id).rolls++;
       log(s, now, `${me.name} rolls ${total}.`, me.id);
-      if (total === 7) {
-        s.pendingDiscards = {};
-        for (const p of s.players) {
-          const held = countTotal(p.hand);
-          if (held > s.settings.discardLimit) s.pendingDiscards[p.id] = Math.floor(held / 2);
+      if (isFrontier(s) && rollOmen(s, fctx) ) {
+        resolveRaid(s, fctx);
+        if (s.frontier!.pendingLoss.length) {
+          s.frontier!.pendingRoll = total;
+          setPhase(s, 'raidLoss', now);
+          break;
         }
-        s.afterRaider = 'main';
-        setPhase(s, Object.keys(s.pendingDiscards).length ? 'discard' : 'moveRaider', now);
-      } else {
-        produce(s, total, now);
-        setPhase(s, 'main', now);
       }
+      continueRoll(s, total, fctx);
       break;
     }
     case 'discard': {
       requirePhase('discard');
       const need = s.pendingDiscards[me.id] ?? fail('You do not need to discard');
-      if (countTotal(action.cards) !== need) fail(`Discard exactly ${need} cards`);
+      const goods = action.goods ?? emptyGoods();
+      if (!me.frontier && GOODS.some((g) => goods[g] > 0)) fail('You have no goods');
+      if (countTotal(action.cards) + GOODS.reduce((n, g) => n + goods[g], 0) !== need) fail(`Discard exactly ${need} cards`);
       if (!canAfford(me, action.cards)) fail('You do not have those cards');
+      if (me.frontier && GOODS.some((g) => me.frontier!.goods[g] < goods[g])) fail('You do not have those goods');
       pay(s, me, action.cards);
+      if (me.frontier)
+        for (const g of GOODS) {
+          me.frontier.goods[g] -= goods[g];
+          s.frontier!.goodsBank[g] += goods[g];
+        }
       statsOf(s, me.id).discarded += need;
       delete s.pendingDiscards[me.id];
       log(s, now, `${me.name} discards ${need} cards.`, me.id);
-      if (!Object.keys(s.pendingDiscards).length) setPhase(s, 'moveRaider', now);
+      if (!Object.keys(s.pendingDiscards).length) afterDiscards(s, fctx);
       break;
     }
     case 'moveRaider': {
@@ -564,7 +646,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       const victims = new Set<string>();
       for (const v of s.board.tiles[action.tile].vertices) {
         const b = s.buildings[v];
-        if (b && b.owner !== me.id && countTotal(playerById(s, b.owner)!.hand) > 0) victims.add(b.owner);
+        if (b && b.owner !== me.id && handSize(playerById(s, b.owner)!) > 0) victims.add(b.owner);
       }
       s.stealCandidates = [...victims];
       if (victims.size === 0) setPhase(s, s.afterRaider, now);
@@ -614,8 +696,9 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       canBuildNow();
       if (!legalTownSpots(s, me.id).includes(action.vertex)) fail('You can only upgrade your own Village');
       pay(s, me, COSTS.town);
+      // Rebuilding a ruined town frees no village piece: there was none on the board.
+      if (s.buildings[action.vertex].kind === 'village') me.villagesLeft++;
       s.buildings[action.vertex] = { owner: me.id, kind: 'town' };
-      me.villagesLeft++;
       me.townsLeft--;
       statsOf(s, me.id).townsBuilt++;
       log(s, now, `${me.name} upgrades to a Town.`, me.id);
@@ -623,6 +706,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     }
     case 'buyFortune': {
       canBuildNow();
+      if (isFrontier(s)) fail('Frontier games have no Fortune cards');
       if (!s.fortuneDeck.length) fail('The Fortune deck is empty');
       pay(s, me, COSTS.fortune);
       me.newFortunes.push(s.fortuneDeck.pop()!);
@@ -682,13 +766,25 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'bankTrade': {
       requirePhase('main');
       requireTurn();
-      if (action.give === action.get) fail('Pick two different resources');
-      const rate = bankRate(s, me.id, action.give);
-      if (me.hand[action.give] < rate) fail(`You need ${rate} ${action.give}`);
-      if (s.bank[action.get] < 1) fail(`The bank has no ${action.get} left`);
-      me.hand[action.give] -= rate;
-      s.bank[action.give] += rate;
-      fromBank(s, me, action.get, 1);
+      if (action.give === action.get) fail('Pick two different cards');
+      const { give, get } = action;
+      if ((isGood(give) || isGood(get)) && !me.frontier) fail('Goods are a Frontier rule');
+      const rate = isGood(give) ? goodRate(s, me.id) : bankRate(s, me.id, give);
+      const have = isGood(give) ? me.frontier!.goods[give] : me.hand[give];
+      if (have < rate) fail(`You need ${rate} ${give}`);
+      const left = isGood(get) ? s.frontier!.goodsBank[get] : s.bank[get];
+      if (left < 1) fail(`The bank has no ${get} left`);
+      if (isGood(give)) {
+        me.frontier!.goods[give] -= rate;
+        s.frontier!.goodsBank[give] += rate;
+      } else {
+        me.hand[give] -= rate;
+        s.bank[give] += rate;
+      }
+      if (isGood(get)) {
+        s.frontier!.goodsBank[get]--;
+        me.frontier!.goods[get]++;
+      } else fromBank(s, me, get, 1);
       statsOf(s, me.id).bankTrades++;
       statsOf(s, me.id).cardsToBank += rate;
       log(s, now, `${me.name} trades ${rate} ${action.give} with the bank for 1 ${action.get}.`, me.id);
@@ -805,7 +901,20 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       break;
     }
     default:
-      fail('Unknown action');
+      if (!isFrontierAction(action)) fail('Unknown action');
+      applyFrontierAction(s, action, {
+        ...fctx,
+        me,
+        isCurrent,
+        requireTurn,
+        requirePhase,
+        canBuildNow,
+        pay: (cost) => pay(s, me, cost),
+        setPhase: (phase) => setPhase(s, phase, now),
+        beginRaider: () => beginRaider(s, 'main', now),
+        continueRoll: (total) => continueRoll(s, total, fctx),
+        updateGrandRoute: () => updateGrandRoute(s, now),
+      });
   }
 
   if (isCurrent) checkWin(s, now);
@@ -831,12 +940,23 @@ export function autoAct(state: GameState, now = Date.now()): GameState {
     case 'discard':
       for (const [id, need] of Object.entries(s.pendingDiscards)) {
         const p = playerById(s, id)!;
-        const pool: Resource[] = [];
-        for (const r of RESOURCES) for (let i = 0; i < p.hand[r]; i++) pool.push(r);
+        const pool = cardPool(p);
         rng.shuffle(pool);
         const cards = emptyCounts();
-        for (const r of pool.slice(0, need)) cards[r]++;
-        s = applyAction(s, id, { type: 'discard', cards }, now);
+        const goods = emptyGoods();
+        for (const r of pool.slice(0, need)) {
+          if (isGood(r)) goods[r]++;
+          else cards[r]++;
+        }
+        s = applyAction(s, id, p.frontier ? { type: 'discard', cards, goods } : { type: 'discard', cards }, now);
+      }
+      return s;
+    case 'raidLoss':
+    case 'wellspring':
+    case 'pushRelocate':
+      for (const id of actingPlayers(s)) {
+        const a = defaultFrontierAction(s, id);
+        if (a) s = applyAction(s, id, a, now);
       }
       return s;
     case 'moveRaider':
@@ -875,11 +995,13 @@ export function viewFor(s: GameState, playerId: string): GameView {
   const points: Record<string, number> = {};
   const revealAll = s.phase === 'ended';
   const players = s.players.map((p) => {
-    handCounts[p.id] = countTotal(p.hand);
+    handCounts[p.id] = handSize(p);
     fortuneCounts[p.id] = p.fortunes.length + p.newFortunes.length;
     points[p.id] = p.id === playerId || revealAll ? totalPoints(s, p.id) : publicPoints(s, p.id);
     if (p.id === playerId || revealAll) return structuredClone(p);
-    return { ...structuredClone(p), hand: emptyCounts(), fortunes: [], newFortunes: [] };
+    const hidden = { ...structuredClone(p), hand: emptyCounts(), fortunes: [], newFortunes: [] };
+    if (hidden.frontier) hidden.frontier.goods = emptyGoods();
+    return hidden;
   });
   const { rng: _r, fortuneDeck, diceDeck: _d, bank, ...rest } = s;
   return {

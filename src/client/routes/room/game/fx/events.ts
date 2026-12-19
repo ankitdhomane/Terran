@@ -74,6 +74,8 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
   for (const [e, owner] of Object.entries(next.roads)) if (!prev.roads[+e]) out.push({ type: 'build', kind: 'road', edge: +e, owner });
   for (const [v, b] of Object.entries(next.buildings)) {
     const old = prev.buildings[+v];
+    // A raid that turns a town back into a village (or ruins it) is not a build.
+    if (b.kind === 'ruined' || (old?.kind === 'town' && b.kind === 'village')) continue;
     if (!old || old.kind !== b.kind) out.push({ type: 'build', kind: b.kind, vertex: +v, owner: b.owner });
   }
 

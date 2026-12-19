@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { bankRate, type GameView } from '@shared/engine';
-import { RESOURCES, countTotal, emptyCounts, type Player, type Resource } from '@shared/types';
+import { goodRate } from '@shared/frontier';
+import { GOODS, RESOURCES, countTotal, emptyCounts, isGood, type Card, type Player, type Resource } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { ResCard } from '@client/components/ResCard';
 import { RES_NAME } from '@client/lib/resources';
@@ -9,27 +10,38 @@ import type { Act } from '../types';
 import { Icon } from '@client/components/Icon';
 
 export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act: Act; close: () => void }) {
-  const [give, setGive] = useState(emptyCounts());
-  const [get, setGet] = useState(emptyCounts());
+  // Frontier adds goods to both rows. Goods can go to the bank; player offers stay resources only for now.
+  const cards: Card[] = me.frontier ? [...RESOURCES, ...GOODS] : [...RESOURCES];
+  const none = () => Object.fromEntries(cards.map((c) => [c, 0])) as Record<Card, number>;
+  const [give, setGive] = useState(none);
+  const [get, setGet] = useState(none);
+  const held = (c: Card) => (isGood(c) ? (me.frontier?.goods[c] ?? 0) : me.hand[c]);
+  const bankHas = (c: Card) => (isGood(c) ? (v.frontier?.goodsBank[c] ?? 0) : (v.bank?.[c] ?? 1));
   const others = v.players.filter((p) => p.id !== me.id);
   const [to, setTo] = useState<string[]>(others.map((p) => p.id));
   const s = asState(v);
-  const rate = Object.fromEntries(RESOURCES.map((r) => [r, bankRate(s, me.id, r)])) as Record<Resource, number>;
+  const rate = Object.fromEntries(cards.map((c) => [c, isGood(c) ? goodRate(s, me.id) : bankRate(s, me.id, c as Resource)])) as Record<Card, number>;
 
   // A bank trade is "rate x one resource" for "1 x another".
-  const giveKinds = RESOURCES.filter((r) => give[r] > 0);
-  const getKinds = RESOURCES.filter((r) => get[r] > 0);
+  const giveKinds = cards.filter((r) => give[r] > 0);
+  const getKinds = cards.filter((r) => get[r] > 0);
   const bankOk =
     giveKinds.length === 1 &&
     getKinds.length === 1 &&
     giveKinds[0] !== getKinds[0] &&
     give[giveKinds[0]] === rate[giveKinds[0]] &&
     get[getKinds[0]] === 1 &&
-    (!v.bank || v.bank[getKinds[0]] >= 1);
-  const offerOk = countTotal(give) > 0 && countTotal(get) > 0 && to.length > 0 && !RESOURCES.some((r) => give[r] && get[r]);
+    bankHas(getKinds[0]) >= 1;
+  const hasGoods = GOODS.some((g) => give[g] || get[g]);
+  const resOnly = (c: Record<Card, number>) => {
+    const out = emptyCounts();
+    for (const r of RESOURCES) out[r] = c[r];
+    return out;
+  };
+  const offerOk = !hasGoods && countTotal(resOnly(give)) > 0 && countTotal(resOnly(get)) > 0 && to.length > 0 && !RESOURCES.some((r) => give[r] && get[r]);
   const reset = () => {
-    setGive(emptyCounts());
-    setGet(emptyCounts());
+    setGive(none());
+    setGet(none());
   };
 
   return (
@@ -43,9 +55,9 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
       <div className="tp-row">
         <span className="tp-label">You give</span>
         <div className="tp-cards">
-          {RESOURCES.map((r) => (
+          {cards.map((r) => (
             <div key={r} className="tp-cell">
-              <ResCard r={r} count={give[r] || undefined} dim={!me.hand[r]} disabled={give[r] >= me.hand[r]} onClick={() => setGive({ ...give, [r]: give[r] + 1 })} title={`Add ${RES_NAME[r]} (you have ${me.hand[r]})`} />
+              <ResCard r={r} count={give[r] || undefined} dim={!held(r)} disabled={give[r] >= held(r)} onClick={() => setGive({ ...give, [r]: give[r] + 1 })} title={`Add ${RES_NAME[r]} (you have ${held(r)})`} />
               <button className="minus" disabled={!give[r]} onClick={() => setGive({ ...give, [r]: give[r] - 1 })}>
                 −
               </button>
@@ -57,7 +69,7 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
       <div className="tp-row">
         <span className="tp-label">You get</span>
         <div className="tp-cards">
-          {RESOURCES.map((r) => (
+          {cards.map((r) => (
             <div key={r} className="tp-cell">
               <ResCard r={r} count={get[r] || undefined} onClick={() => setGet({ ...get, [r]: get[r] + 1 })} title={`Ask for ${RES_NAME[r]}`} />
               <button className="minus" disabled={!get[r]} onClick={() => setGet({ ...get, [r]: get[r] - 1 })}>
@@ -83,7 +95,8 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
         <button
           className="primary grow"
           disabled={!offerOk}
-          onClick={() => act({ type: 'offerTrade', give, get, to: to.length === others.length ? null : to }, () => (reset(), close()))}
+          title={hasGoods ? 'Goods can only be traded with the bank for now' : undefined}
+          onClick={() => act({ type: 'offerTrade', give: resOnly(give), get: resOnly(get), to: to.length === others.length ? null : to }, () => (reset(), close()))}
         >
           <Icon name="handshake" small /> Offer to {to.length === others.length ? 'everyone' : `${to.length} player${to.length === 1 ? '' : 's'}`}
         </button>

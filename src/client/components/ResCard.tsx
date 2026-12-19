@@ -1,9 +1,9 @@
-import type { Resource } from '@shared/types';
+import type { Card } from '@shared/types';
 import { RES_COLOR, RES_NAME } from '@client/lib/resources';
 import { ResIcon } from './ResIcon';
 
 /** A resource drawn as a playing card, with an optional count badge. */
-export function ResCard(p: { r: Resource; count?: number; small?: boolean; dim?: boolean; onClick?: () => void; disabled?: boolean; title?: string; slot?: string }) {
+export function ResCard(p: { r: Card; count?: number; small?: boolean; dim?: boolean; onClick?: () => void; disabled?: boolean; title?: string; slot?: string }) {
   const body = (
     <>
       <span className="rc-icon">
