@@ -350,7 +350,7 @@ export interface GameState {
   buildings: Record<number, { owner: string; kind: 'village' | 'town' | 'ruined' }>; // vertex -> building
   bank: ResourceCounts;
   fortuneDeck: FortuneType[];
-  diceDeck: number[]; // remaining balanced-dice outcomes, encoded as d1*10+d2
+  diceDeck: number[]; // balanced-dice pairs still to deal from the current shoe (several sets, cut short), encoded as d1*10+d2
   grandRoute: string | null;
   strongestGuard: string | null;
   /** Open player-to-player offers, oldest first. Several can be open at once. */
