@@ -29,7 +29,7 @@ import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
 import { useBoardHighlights } from './useBoardHighlights';
-import { FrontierBar } from './frontier/FrontierBar';
+import { FleetRail, FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
 import { WardenPanel } from './frontier/WardenPanel';
 import { WellspringModal } from './frontier/WellspringModal';
@@ -193,9 +193,9 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const flagged = v.buildRequests?.includes(me.id) ?? false;
 
   const isMyRoll = v.phase === 'roll' && myTurn;
-  const primary: { label: string; action: () => void } | null = isMyRoll
-    ? { label: 'Roll dice', action: () => act({ type: 'rollDice' }) }
-    : v.phase === 'main' && myTurn
+  // Rolling is done by tapping the dice themselves, which beat while it is your roll.
+  const primary: { label: string; action: () => void } | null =
+    v.phase === 'main' && myTurn
       ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
       : v.phase === 'extraBuild' && myBuildWindow
         ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
@@ -205,6 +205,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     <div className="game">
       <Rail code={room.code} onLeave={() => setModal('leave')}>
         <BankPanel v={shown} className="rail-bank" />
+        {shown.frontier && <FleetRail v={shown} />}
       </Rail>
 
       <main className="stage">
@@ -255,10 +256,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         )}
         {!replay && !error && v.frontier && <RobberNotice v={v} />}
         {shown.frontier && <FrontierBar v={shown} />}
+        {/* Timer on top, the dice under it, then the turn buttons. */}
         <div className="turn-box">
-          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
+          <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
+          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} omen={shown.frontier ? shown.frontier.omen : undefined} />
           <div className="turn-controls">
-            <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
             {canFlag && (
               <button
                 className={`flag-btn ${flagged ? 'on' : ''}`}

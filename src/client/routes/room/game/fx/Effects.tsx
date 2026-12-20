@@ -164,6 +164,36 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
       case 'win':
         play(e.winner === view.you ? 'win' : 'lose');
         break;
+      case 'warden': {
+        const own = e.player === view.you;
+        play(e.kind === 'place' ? 'wardenPlace' : e.kind === 'activate' ? 'wardenActivate' : 'wardenPromote', { mine: own, vol: own ? 1 : 0.55 });
+        break;
+      }
+      case 'rampart': {
+        const own = e.player === view.you;
+        play('rampart', { mine: own, vol: own ? 1 : 0.55 });
+        if (!still) flash(board?.querySelector(`[data-vertex="${e.vertex}"]`) ?? null, 'fx-pop', 600);
+        break;
+      }
+      case 'guildUp':
+        play('guildUp', { mine: e.player === view.you, vol: e.player === view.you ? 1 : 0.5 });
+        break;
+      case 'capital': {
+        const own = e.player === view.you;
+        later(soundAt + 150, () => play('capital', { mine: own, vol: own ? 1 : 0.6 }));
+        if (!still) flash(board?.querySelector(`[data-vertex="${e.vertex}"]`) ?? null, 'fx-pop', 600);
+        break;
+      }
+      case 'raidLands':
+        play('raidLands');
+        soundAt = Math.max(soundAt, 1200);
+        break;
+      case 'townLost': {
+        const own = e.player === view.you;
+        later(soundAt, () => play('townLost', { mine: own, vol: own ? 1 : 0.6 }));
+        if (!still) flash(board?.querySelector(`[data-vertex="${e.vertex}"]`) ?? null, 'fx-pop', 600);
+        break;
+      }
     }
   }
 }

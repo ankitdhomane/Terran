@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, autoAct, createGame, legalRoadSpots, legalVillageSpots, viewFor } from '@shared/engine';
+import { rampartSpots, wardenSpots } from '@shared/frontier';
 import { DEFAULT_SETTINGS, emptyCounts, type GameState } from '@shared/types';
 import { diffViews } from './events';
 
@@ -101,5 +102,49 @@ describe('diffViews log moments', () => {
     const after = structuredClone(s);
     after.grandRoute = 'p1';
     expect(diffViews(before, viewFor(after, 'p0'))).toContainEqual({ type: 'award', player: 'p1', kind: 'route' });
+  });
+});
+
+describe('Frontier moments', () => {
+  const frontier = () => finishSetup(createGame(players, { ...DEFAULT_SETTINGS, mode: 'frontier' }, 7, 1000));
+
+  it('hears a warden placed and activated, and a rampart built', () => {
+    let s = frontier();
+    s.phase = 'main';
+    s.hasRolled = true;
+    const me = s.players[s.current];
+    me.hand = { timber: 0, clay: 4, wool: 2, grain: 2, ore: 2 };
+    const v0 = viewFor(s, 'p0');
+    const spot = wardenSpots(s, me.id)[0];
+    s = applyAction(s, me.id, { type: 'buildWarden', vertex: spot }, 1000);
+    const v1 = viewFor(s, 'p0');
+    expect(diffViews(v0, v1)).toContainEqual({ type: 'warden', player: me.id, kind: 'place' });
+    s = applyAction(s, me.id, { type: 'activateWarden', vertex: spot }, 1000);
+    const v2 = viewFor(s, 'p0');
+    expect(diffViews(v1, v2)).toContainEqual({ type: 'warden', player: me.id, kind: 'activate' });
+    const town = rampartSpots(s, me.id)[0];
+    s = applyAction(s, me.id, { type: 'buildRampart', vertex: town }, 1000);
+    expect(diffViews(v2, viewFor(s, 'p0'))).toContainEqual({ type: 'rampart', player: me.id, vertex: town });
+  });
+
+  it('hears a town lost to the raiders', () => {
+    let s = frontier();
+    const p = s.players[1];
+    const town = Number(Object.entries(s.buildings).find(([, b]) => b.owner === p.id && b.kind === 'town')![0]);
+    s.phase = 'raidLoss';
+    s.frontier!.pendingLoss = [p.id];
+    s.frontier!.pendingRoll = 5;
+    const v0 = viewFor(s, 'p0');
+    s = applyAction(s, p.id, { type: 'loseTown', vertex: town }, 1000);
+    expect(diffViews(v0, viewFor(s, 'p0'))).toContainEqual({ type: 'townLost', player: p.id, vertex: town });
+  });
+  it('hears a Capital raised or taken over', () => {
+    const s = frontier();
+    const town = Number(Object.entries(s.buildings).find(([, b]) => b.owner === 'p1' && b.kind === 'town')![0]);
+    const v0 = viewFor(s, 'p0');
+    s.frontier!.capitals.order = { owner: 'p1', vertex: town };
+    const v1 = viewFor(s, 'p0');
+    expect(diffViews(v0, v1)).toContainEqual({ type: 'capital', player: 'p1', vertex: town });
+    expect(diffViews(v1, viewFor(s, 'p0')).filter((e) => e.type === 'capital')).toEqual([]);
   });
 });

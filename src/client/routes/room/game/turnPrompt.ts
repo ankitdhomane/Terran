@@ -34,7 +34,7 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
     return myTurn
       ? `Tap a bubble to place your ${v.setupStep?.round === 1 ? 'second' : 'first'} ${v.setupStep?.expect === 'village' ? piece : 'Road'}`
       : `${current.name} is placing a ${v.setupStep?.expect === 'village' ? piece : 'Road'}`;
-  if (v.phase === 'roll') return myTurn ? 'Your turn: roll the dice' : `${current.name} is about to roll`;
+  if (v.phase === 'roll') return myTurn ? 'Your turn: tap the dice to roll' : `${current.name} is about to roll`;
   if (v.phase === 'discard')
     return v.pendingDiscards[me.id] ? `Rolled a 7: discard ${v.pendingDiscards[me.id]} cards` : 'Waiting for players to discard';
   if (v.phase === 'moveRaider') return myTurn ? 'Tap a tile to move the Raider' : `${current.name} is moving the Raider`;

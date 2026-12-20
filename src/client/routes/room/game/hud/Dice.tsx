@@ -1,3 +1,5 @@
+import type { OmenFace } from '@shared/types';
+import { OmenDie } from '../frontier/FrontierBar';
 export const PIPS: Record<number, [number, number][]> = {
   1: [[50, 50]],
   2: [[28, 28], [72, 72]],
@@ -16,12 +18,14 @@ export function Die({ n, red }: { n: number | null; red?: boolean }) {
   );
 }
 
-export function Dice({ dice, rollKey, canRoll, onRoll }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void }) {
+/** The dice: in Frontier the smaller Omen die first, then red, then white. */
+export function Dice({ dice, rollKey, canRoll, onRoll, omen }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void; omen?: OmenFace | null }) {
   return (
     <button className={`dice ${canRoll ? 'can-roll' : ''}`} disabled={!canRoll} onClick={onRoll} title={canRoll ? 'Roll the dice' : 'Last roll'}>
       <span className="dice-pair" key={dice ? rollKey : 'none'}>
-        <Die n={dice?.[0] ?? null} />
+        {omen !== undefined && <OmenDie face={dice ? omen : null} />}
         <Die n={dice?.[1] ?? null} red />
+        <Die n={dice?.[0] ?? null} />
       </span>
     </button>
   );

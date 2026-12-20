@@ -356,7 +356,13 @@ describe('raids', () => {
     const loser = s.players[1];
     const town = Number(Object.entries(s.buildings).find(([, b]) => b.owner === loser.id && b.kind === 'town')![0]);
     s.frontier!.ramparts[town] = loser.id;
-    const t = landNext(s);
+    let t = landNext(s);
+    // Even with a single town, the loser taps it themselves.
+    expect(t.phase).toBe('raidLoss');
+    expect(t.frontier!.pendingLoss).toContain(loser.id);
+    expect(t.buildings[town].kind).toBe('town');
+    t = applyAction(t, loser.id, { type: 'loseTown', vertex: town });
+    while (t.phase === 'raidLoss') t = autoAct(t, 9999);
     expect(t.buildings[town].kind).toBe('village');
     expect(t.frontier!.ramparts[town]).toBeUndefined();
     expect(t.players[0].frontier!.shields).toBe(0);
@@ -384,7 +390,8 @@ describe('raids', () => {
     const p = s.players[1];
     p.villagesLeft = 0;
     const town = Number(Object.entries(s.buildings).find(([, b]) => b.owner === p.id && b.kind === 'town')![0]);
-    const t = landNext(s);
+    let t = landNext(s);
+    while (t.phase === 'raidLoss') t = autoAct(t, 9999);
     expect(t.buildings[town].kind).toBe('ruined');
     expect(totalPoints(t, p.id)).toBe(2);
     expect(legalTownSpots(t, p.id)).toEqual([town]);

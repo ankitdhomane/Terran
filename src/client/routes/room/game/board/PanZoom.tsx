@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '@client/components/Icon';
 
 const MIN = 0.6;
 const MAX = 3.5;
@@ -116,13 +115,6 @@ export function PanZoom({ children }: { children: ReactNode }) {
     };
   }, [clamp]);
 
-  const moved = view.s !== 1 || view.x !== 0 || view.y !== 0;
-  /** Zoom in or out by a step around the middle of the board. */
-  const step = (k: number) => {
-    const el = box.current;
-    if (!el) return;
-    setView((v) => clamp(zoomAt(v, v.s * k, el.clientWidth / 2, el.clientHeight / 2)));
-  };
   return (
     <div
       ref={box}
@@ -135,17 +127,6 @@ export function PanZoom({ children }: { children: ReactNode }) {
     >
       <div className="panzoom-inner" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
         {children}
-      </div>
-      <div className="zoom-controls" onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => step(1.25)} disabled={view.s >= MAX}>
-          +
-        </button>
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => step(0.8)} disabled={view.s <= MIN}>
-          −
-        </button>
-        <button type="button" aria-label="Fit the board" title="Fit the board" onClick={() => setView({ s: 1, x: 0, y: 0 })} disabled={!moved}>
-          <Icon name="recenter" small />
-        </button>
       </div>
     </div>
   );

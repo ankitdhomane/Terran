@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_ROLL_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager } from './rooms';
+import { AUTO_ROLL_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager } from './rooms';
 import { TRADE_ANSWER_MS, applyAction } from '../shared/engine';
 import { emptyCounts } from '../shared/types';
 
@@ -212,6 +212,40 @@ describe('raider and trade timers', () => {
     expect(room.game!.trades).toHaveLength(1);
     vi.advanceTimersByTime(200);
     expect(room.game!.trades).toEqual([]);
+    rooms.remove(room);
+  });
+});
+
+describe('last-second moves', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('gives 10 more seconds when someone acts with less than that left on the turn timer', () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 60 });
+    rooms.start(room, 'p1');
+    for (let i = 0; i < 40 && room.game!.phase !== 'main'; i++) {
+      room.game!.phaseStartedAt = Date.now();
+      (rooms as any).timeout(room);
+    }
+    expect(room.game!.phase).toBe('main');
+    const started = room.game!.phaseStartedAt;
+    expect(room.deadline).toBe(started + 60_000);
+    const cur = room.game!.players[room.game!.current];
+    cur.hand = { timber: 0, clay: 0, wool: 8, grain: 0, ore: 0 };
+    // Early moves leave the timer alone.
+    rooms.act(room, cur.id, { type: 'bankTrade', give: 'wool', get: 'ore' });
+    expect(room.deadline).toBe(started + 60_000);
+    // With 3 seconds left, a move tops it up to 10.
+    vi.advanceTimersByTime(57_000);
+    rooms.act(room, cur.id, { type: 'bankTrade', give: 'wool', get: 'grain' });
+    expect(room.deadline).toBe(Date.now() + LAST_MOVE_GRACE_MS);
+    vi.advanceTimersByTime(9_000);
+    expect(room.game!.phaseStartedAt).toBe(started);
+    vi.advanceTimersByTime(1_100);
+    expect(room.game!.phaseStartedAt).not.toBe(started);
     rooms.remove(room);
   });
 });

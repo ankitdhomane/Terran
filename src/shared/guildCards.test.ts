@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, autoAct, createGame, legalRoadSpots, publicPoints, viewFor } from './engine';
+import { applyAction, autoAct, createGame, legalRoadSpots, publicPoints, tradeRate, viewFor } from './engine';
 import { wardenSpots } from './frontier';
-import { CARD_GUILD, drawsOn, openRoads, surveyorTiles, traderTiles } from './guildCards';
+import { CARD_GUILD, cardBlocker, drawsOn, openRoads, surveyorTiles, traderTiles } from './guildCards';
 import { DEFAULT_SETTINGS, GUILDS, RESOURCES, type Action, type GameState, type GuildCardId } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
@@ -424,5 +424,32 @@ describe('playing guild cards', () => {
     const t = play(s, 'muster');
     expect(t.frontier!.decks!.order[0]).toBe('muster');
     expect(cardTotal(t)).toBe(54);
+  });
+});
+
+describe('what other players can see', () => {
+  it('shows which deck each rival card came from, and Broker and Informant are playable from a hidden view', () => {
+    const s = toMain(ready());
+    const me = cur(s);
+    const o = other(s);
+    give(s, o.id, 'muster');
+    give(s, o.id, 'harvest');
+    give(s, me.id, 'informant');
+    give(s, me.id, 'broker');
+    o.frontier!.shields = 3;
+    const v = viewFor(s, me.id);
+    expect(v.players.find((p) => p.id === o.id)!.frontier!.cards).toEqual([]);
+    expect(v.guildCardDecks[o.id]).toEqual({ learning: 1, commerce: 0, order: 1 });
+    expect(cardBlocker(v as unknown as GameState, me.id, 'informant')).toBeNull();
+    expect(cardBlocker(v as unknown as GameState, me.id, 'broker')).toBeNull();
+  });
+
+  it('applies Caravan to the bank trade rate', () => {
+    const s = toMain(ready());
+    const me = cur(s);
+    expect(tradeRate(s, me.id, 'timber')).toBeGreaterThan(2);
+    s.frontier!.turnEffects = { caravan: 'timber' };
+    expect(tradeRate(s, me.id, 'timber')).toBe(2);
+    expect(tradeRate(viewFor(s, me.id) as unknown as GameState, me.id, 'timber')).toBe(2);
   });
 });
