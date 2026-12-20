@@ -94,13 +94,19 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   const board = buildGeometry(def);
 
   // Tiles drawn with a letter keep their terrain; every `o` tile gets one from the shuffled pool.
+  // A map can give its fog tiles (`x`) a pool of their own, to keep something like Gold under the fog.
   const letters = tileLetters(def);
-  const fixed = letters.map((ch) => FIXED_TILES[ch] ?? null);
-  const pool: TerrainType[] = [];
-  for (const [t, n] of Object.entries(def.terrain)) for (let i = 0; i < (n ?? 0); i++) pool.push(t as TerrainType);
-  if (pool.length !== fixed.filter((t) => t === null).length) throw new Error(`Map ${mapId}: terrain count mismatch`);
-  const terrains: TerrainType[] = [...fixed.filter((t): t is TerrainType => t !== null), ...pool];
-  const deal = (shuffled: TerrainType[]) => fixed.map((t) => t ?? shuffled.pop()!);
+  const fixed = letters.map((ch) => (Object.hasOwn(FIXED_TILES, ch) ? FIXED_TILES[ch] : null));
+  const toList = (counts: Partial<Record<TerrainType, number>>) =>
+    Object.entries(counts).flatMap(([t, n]) => Array<TerrainType>(n ?? 0).fill(t as TerrainType));
+  const pool = toList(def.terrain);
+  const fogPool = def.fogTerrain ? toList(def.fogTerrain) : [];
+  const fromFogPool = letters.map((ch) => !!def.fogTerrain && ch === 'x');
+  if (pool.length !== fixed.filter((t, i) => t === null && !fromFogPool[i]).length) throw new Error(`Map ${mapId}: terrain count mismatch`);
+  if (fogPool.length !== fromFogPool.filter(Boolean).length) throw new Error(`Map ${mapId}: fog terrain count mismatch`);
+  const terrains: TerrainType[] = [...fixed.filter((t): t is TerrainType => t !== null), ...pool, ...fogPool];
+  const deal = (shuffled: TerrainType[], fogShuffled: TerrainType[]) =>
+    fixed.map((t, i) => t ?? (fromFogPool[i] ? fogShuffled.pop()! : shuffled.pop()!));
 
   // Try many layouts and keep the fairest one. Hard rules: 6s and 8s never touch, and no terrain
   // gets more than its share of 6s and 8s. Then we score how evenly the dice odds (pips) are spread
@@ -121,7 +127,8 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
 
   let best: { terrains: TerrainType[]; numbers: (number | null)[]; score: number } | null = null;
   for (let attempt = 0, valid = 0; attempt < 5000 && valid < 300; attempt++) {
-    const layout = fixed.some((t) => t !== null) ? deal(rng.shuffle([...pool])) : rng.shuffle([...terrains]);
+    const layout =
+      fixed.some((t) => t !== null) || fogPool.length ? deal(rng.shuffle([...pool]), rng.shuffle([...fogPool])) : rng.shuffle([...terrains]);
     const numbers: (number | null)[] = layout.map(() => null);
     const producing = rng.shuffle(board.tiles.filter((t) => layout[t.id] !== 'wasteland').map((t) => t.id));
 

@@ -13,7 +13,7 @@ import {
   totalPoints,
   viewFor,
 } from './engine';
-import { FIXED_TILES, MAPS, tileLetters } from './maps';
+import { FIXED_TILES, MAPS, isLand, isRandomTile, tileLetters } from './maps';
 import { Rng } from './rng';
 import { DEFAULT_SETTINGS, RESOURCES, countTotal, emptyCounts, type GameSettings, type GameState, type MapId } from './types';
 
@@ -35,9 +35,9 @@ describe('maps', () => {
     it(`${def.name} has consistent counts`, () => {
       const letters = tileLetters(def);
       const tiles = letters.length;
-      const random = letters.filter((ch) => ch === 'o').length;
+      const random = letters.filter(isRandomTile).length;
       const fixedWaste = letters.filter((ch) => FIXED_TILES[ch] === 'wasteland').length;
-      const terrain = Object.values(def.terrain).reduce((a, b) => a + (b ?? 0), 0);
+      const terrain = [...Object.values(def.terrain), ...Object.values(def.fogTerrain ?? {})].reduce((a, b) => a + (b ?? 0), 0);
       expect(terrain).toBe(random);
       expect(def.numbers.length).toBe(tiles - (def.terrain.wasteland ?? 0) - fixedWaste);
       expect(def.numbers).not.toContain(7);
@@ -45,7 +45,7 @@ describe('maps', () => {
     });
 
     it(`${def.name} is one connected island drawn on a true hex grid`, () => {
-      const cells = def.layout.flatMap((line, row) => [...line].flatMap((ch, col) => (ch === 'o' || ch in FIXED_TILES ? [[row, col]] : [])));
+      const cells = def.layout.flatMap((line, row) => [...line].flatMap((ch, col) => (isLand(ch) ? [[row, col]] : [])));
       // Every land character sits on the same checkerboard, or the hexes would overlap.
       expect(new Set(cells.map(([r, c]) => (r + c) % 2)).size).toBe(1);
       // Roads can't cross the sea, so all land must join up (a lone island tile, like Mistwood's, aside).

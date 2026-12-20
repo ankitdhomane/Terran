@@ -1,4 +1,4 @@
-import { FIXED_TILES, MAPS, tileCentres, tileLetters } from '@shared/maps';
+import { FIXED_TILES, MAPS, fogTiles, tileCentres, tileLetters } from '@shared/maps';
 import type { MapId, TerrainType } from '@shared/types';
 import { FOG_GRAD, TERRAIN_GRAD } from '../game/board/TerrainArt';
 
@@ -9,12 +9,12 @@ export function MapThumb({ mapId, mystery }: { mapId: MapId; mystery?: boolean }
   const r = 10;
   const def = MAPS[mapId];
   const letters = tileLetters(def);
-  const goldAt = def.terrain.gold ? Math.floor(letters.length / 2) - 3 : -1;
+  const fog = new Set(fogTiles(def));
   const fillFor = (n: number) => {
     if (mystery) return n % 2 ? '#cbd5e1' : '#94a3b8';
-    if (FIXED_TILES[letters[n]]) return TERRAIN_GRAD[FIXED_TILES[letters[n]]][0];
-    if (def.fog) return FOG_GRAD[n % 3 ? 0 : 1]; // fog maps: everything else starts hidden
-    if (n === goldAt) return TERRAIN_GRAD.gold[1];
+    if (fog.has(n)) return FOG_GRAD[n % 3 ? 0 : 1];
+    const fixed = Object.hasOwn(FIXED_TILES, letters[n]) ? FIXED_TILES[letters[n]] : null;
+    if (fixed) return TERRAIN_GRAD[fixed][fixed === 'gold' ? 1 : 0];
     return TERRAIN_GRAD[ORDER[(n * 7) % ORDER.length]][0];
   };
   const hexes = tileCentres(def).map((c, n) => ({ x: c.x * r, y: c.y * r, fill: fillFor(n) }));

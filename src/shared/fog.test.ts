@@ -20,9 +20,9 @@ function rollTotal(s: GameState, total: number): GameState {
 describe('Mistwood (fog of war)', () => {
   it('starts with only the forests and the desert island in view', () => {
     const s = mistwood();
-    expect(s.fog).toHaveLength(36);
+    expect(s.fog).toHaveLength(24);
     const seen = s.board.tiles.filter((t) => !s.fog!.includes(t.id));
-    expect(seen.filter((t) => t.terrain === 'forest')).toHaveLength(18);
+    expect(seen.filter((t) => t.terrain === 'forest')).toHaveLength(30);
     expect(seen.filter((t) => t.terrain === 'wasteland')).toHaveLength(1);
     expect(s.fog).not.toContain(s.raiderTile);
   });
@@ -34,7 +34,8 @@ describe('Mistwood (fog of war)', () => {
     // The hidden tiles hold a real mix, gold included.
     const hidden = s.fog!.map((t) => s.board.tiles[t].terrain);
     expect(hidden.filter((t) => t === 'gold')).toHaveLength(1);
-    expect(hidden.filter((t) => t === 'hills')).toHaveLength(8);
+    expect(hidden.filter((t) => t === 'hills')).toHaveLength(6);
+    expect(hidden).not.toContain('forest');
     const ended = viewFor({ ...s, phase: 'ended' }, s.players[0].id);
     for (const t of s.fog!) expect(ended.board.tiles[t].terrain).toBe(s.board.tiles[t].terrain);
   });
@@ -45,6 +46,28 @@ describe('Mistwood (fog of war)', () => {
     expect(spots.length).toBeGreaterThan(20);
     for (const v of spots)
       expect(s.board.vertices[v].tiles.some((t) => !s.fog!.includes(t) && s.board.tiles[t].number !== null)).toBe(true);
+  });
+
+  it("keeps opening villages off tiles another player's opening road just uncovered", () => {
+    let s = mistwood();
+    const me = s.players[0];
+    const pick = legalVillageSpots(s, me.id)
+      .flatMap((v) => s.board.vertices[v].edges.map((e) => ({ v, e })))
+      .find(({ e }) => s.board.edges[e].tiles.some((t) => s.fog!.includes(t)))!;
+    const uncovered = s.board.edges[pick.e].tiles.filter((t) => s.fog!.includes(t));
+    s = applyAction(s, me.id, { type: 'placeVillage', vertex: pick.v }, 1000);
+    s = applyAction(s, me.id, { type: 'placeRoad', edge: pick.e }, 1000);
+    const next = s.players[s.current].id;
+    for (const v of legalVillageSpots(s, next)) for (const t of uncovered) expect(s.board.vertices[v].tiles).not.toContain(t);
+    // Once the opening is over, uncovered tiles are fair game like any other.
+    s = finishSetup(s);
+    expect(s.phase).toBe('roll');
+  });
+
+  it('has room for 8 players to open', () => {
+    const s = finishSetup(createGame(people(8), settings({ mapId: 'mistwood' }), 9, 0));
+    expect(s.phase).toBe('roll');
+    expect(Object.values(s.buildings)).toHaveLength(16);
   });
 
   it('uncovers the tiles on either side of a new road and pays a card for each', () => {
@@ -85,7 +108,7 @@ describe('Mistwood (fog of war)', () => {
     const s = finishSetup(mistwood(11));
     expect(s.phase).toBe('roll');
     expect(Object.keys(s.roads)).toHaveLength(8);
-    expect(s.fog!.length).toBeLessThanOrEqual(36);
+    expect(s.fog!.length).toBeLessThanOrEqual(24);
   });
 
   it('is Classic only', () => {
@@ -93,10 +116,26 @@ describe('Mistwood (fog of war)', () => {
   });
 });
 
+describe('Gold Rush', () => {
+  it('hides the Gold tile somewhere in the fog patch in the middle', () => {
+    const spots = new Set<number>();
+    for (let seed = 1; seed < 40; seed++) {
+      const s = createGame(people(4), settings({ mapId: 'goldRush' }), seed, 0);
+      expect(s.fog).toHaveLength(7);
+      const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
+      expect(s.fog).toContain(gold.id);
+      expect(viewFor(s, s.players[0].id).board.tiles.some((t) => t.terrain === 'gold')).toBe(false);
+      spots.add(gold.id);
+    }
+    // Not always the same tile.
+    expect(spots.size).toBeGreaterThan(3);
+  });
+});
+
 describe('Gold', () => {
   const goldGame = (seed = 5) => {
     let s = createGame(people(4), settings({ mapId: 'goldRush', balancedDice: true }), seed, 0);
-    s = finishSetup(s);
+    s = { ...finishSetup(s), fog: [] }; // as if the Gold tile had been uncovered
     const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
     // Hand a village on the gold tile to player 1 (whoever owns the corner now, it's theirs for the test).
     const v = gold.vertices.find((x) => !s.buildings[x]) ?? gold.vertices[0];

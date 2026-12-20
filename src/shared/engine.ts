@@ -2,7 +2,7 @@
 // calls applyAction for every player action, then sends each player a filtered view.
 
 import { generateBoard } from './board';
-import { MAPS, mapAllows, mapsFor, suggestedMap, tileLetters } from './maps';
+import { MAPS, fogTiles, mapAllows, mapsFor, suggestedMap } from './maps';
 import { GameError } from './errors';
 import { Rng } from './rng';
 import {
@@ -138,7 +138,8 @@ export function createGame(
   for (const r of RESOURCES) bank[r] = def.resourceCardsEach;
 
   // Fog maps: every tile drawn as `o` starts hidden. The Raider starts on a wasteland everyone can see.
-  const fog = def.fog ? tileLetters(def).flatMap((ch, i) => (ch === 'o' ? [i] : [])) : undefined;
+  const hidden = fogTiles(def);
+  const fog = hidden.length ? hidden : undefined;
   const raiderTile = board.tiles.find((t) => t.terrain === 'wasteland' && !fog?.includes(t.id))!.id;
 
   return {
@@ -273,8 +274,13 @@ export function legalVillageSpots(s: GameState, id: string): number[] {
   const p = playerById(s, id);
   if (!p || p.villagesLeft <= 0) return [];
   const setup = s.phase === 'setup';
-  // On a fog map an opening Village has to touch at least one tile you can see that produces.
-  const seen = (v: Vertex) => !s.fog || v.tiles.some((t) => !inFog(s, t) && s.board.tiles[t].number !== null);
+  // Fog maps: an opening Village has to touch a tile that was in view from the start and produces.
+  // It can sit beside fog, but not beside a tile another player's opening road has just uncovered.
+  const startFog = s.fog ? new Set(fogTiles(MAPS[s.board.mapId])) : null;
+  const seen = (v: Vertex) =>
+    !startFog ||
+    (v.tiles.some((t) => !startFog.has(t) && s.board.tiles[t].number !== null) &&
+      v.tiles.every((t) => !startFog.has(t) || inFog(s, t)));
   return s.board.vertices
     .filter((v) => isFree(s, v.id))
     .filter((v) => (setup ? seen(v) : v.edges.some((e) => s.roads[e] === id)))
