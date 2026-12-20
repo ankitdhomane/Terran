@@ -34,6 +34,13 @@ import { GuildPanel } from './frontier/GuildPanel';
 import { WardenPanel } from './frontier/WardenPanel';
 import { WellspringModal } from './frontier/WellspringModal';
 import { RobberNotice } from './frontier/RobberNotice';
+import { GuildHand } from './frontier/GuildHand';
+import { GuildCardModal } from './frontier/GuildCardModal';
+import { CardChoiceModal } from './frontier/CardChoiceModal';
+import { CardPickModal } from './frontier/CardPickModal';
+import { GuildDiscardModal } from './frontier/GuildDiscardModal';
+import { AIM_HINT, aimHighlights, type CardAim } from './frontier/cardPlay';
+import type { GuildCardId } from '@shared/types';
 
 /** Room page once the game has started: board, hand, actions, trades and pop-ups. */
 export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate }) {
@@ -51,6 +58,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const [error, setError] = useState('');
   const [logOpen, setLogOpen] = useState(false);
   const closeModal = () => setModal(null);
+  /** Frontier: the Guild card you tapped, the card being aimed at the board, and the 5th-card discard. */
+  const [cardModal, setCardModal] = useState<GuildCardId | null>(null);
+  const [aim, setAim] = useState<CardAim | null>(null);
+  const [cardDiscard, setCardDiscard] = useState(false);
+  const myCards = me.frontier?.cards ?? [];
 
   // After the game: the results screen, and the replay built from the server's recorded moves.
   const ended = v.phase === 'ended';
@@ -87,6 +99,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       setSelected(null);
     }
   }, [myBuildWindow]);
+  // A card aimed at the board only makes sense in your own main phase.
+  useEffect(() => {
+    if (!(v.phase === 'main' && myTurn)) setAim(null);
+    if (myCards.length <= 4) setCardDiscard(false);
+  }, [v.phase, myTurn, myCards.length]);
   // Drop the picked warden if it is gone (pushed, or moved to another spot).
   useEffect(() => {
     if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
@@ -107,9 +124,41 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       }
     });
 
-  const highlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
+  const boardHighlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
+  const highlights = aim ? aimHighlights(v, me.id, aim) : boardHighlights;
 
+  /** A tap on the board while a Guild card is aimed: fill in the next choice, and play it once it has all it needs. */
+  const aimAt = (id: number) => {
+    if (!aim) return;
+    const params = aim.params;
+    const send = (extra: object) => act({ type: 'playGuildCard', card: aim.card, ...params, ...extra }, () => setAim(null));
+    switch (aim.step) {
+      case 'vertex':
+        return send({ vertex: id });
+      case 'vertices': {
+        const vertices = [...(params.vertices ?? []), id];
+        return vertices.length >= 2 ? send({ vertices }) : setAim({ ...aim, params: { ...params, vertices } });
+      }
+      case 'tiles': {
+        const tiles = [...(params.tiles ?? []), id];
+        return tiles.length >= 2 ? send({ tiles: [tiles[0], tiles[1]] }) : setAim({ ...aim, params: { ...params, tiles: tiles as unknown as [number, number] } });
+      }
+      case 'tile':
+        return send({ tile: id });
+      case 'edge':
+        // Your own road can go back somewhere else.
+        return v.roads[id] === me.id ? setAim({ ...aim, params: { ...params, edge: id }, step: 'rebuild' }) : send({ edge: id });
+      case 'rebuild':
+        return send({ rebuild: id });
+    }
+  };
+
+  // Defector: the victim taps the warden they give up, then the card's player taps where theirs goes.
+  const choice = v.phase === 'cardChoice' && v.frontier?.cardChoice?.queue[0] === me.id ? v.frontier.cardChoice : null;
+  const wardenChoice = !replay && (choice?.kind === 'defector' || choice?.kind === 'defectorPlace') ? choice.kind : null;
   const onVertex = (vertex: number) => {
+    if (aim) return aimAt(vertex);
+    if (wardenChoice) return act({ type: 'answerCard', vertex });
     if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
     if (v.phase === 'raidLoss') return act({ type: 'loseTown', vertex });
     if (v.phase === 'pushRelocate') return act({ type: 'relocateWarden', vertex });
@@ -123,16 +172,19 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     return act(v.buildings[vertex] ? { type: 'buildTown', vertex } : { type: 'buildVillage', vertex });
   };
   const onEdge = (edge: number) => {
+    if (aim) return aimAt(edge);
     if (v.phase === 'setup') return act({ type: 'placeRoad', edge });
     if (v.phase === 'roadBuilding') return act({ type: 'buildRoad', edge });
     return act({ type: 'buildRoad', edge }, () => setMode(null));
   };
-  const onTile = (tile: number) => act({ type: 'moveRaider', tile });
+  const onTile = (tile: number) => (aim ? aimAt(tile) : act({ type: 'moveRaider', tile }));
   const onWarden = (vertex: number) => {
+    if (aim) return aimAt(vertex);
+    if (wardenChoice === 'defector') return act({ type: 'answerCard', vertex });
     setMode(null);
     setSelected(selected === vertex ? null : vertex);
   };
-  const myWardens = v.frontier && myBuildWindow && !replay ? Object.entries(v.frontier.wardens).filter(([, w]) => w.owner === me.id).map(([k]) => Number(k)) : [];
+  const myWardens = v.frontier && (myBuildWindow || wardenChoice === 'defector') && !replay ? Object.entries(v.frontier.wardens).filter(([, w]) => w.owner === me.id).map(([k]) => Number(k)) : [];
 
   // Special build phase (5+ players): raise your flag during someone else's turn to build when it ends.
   // In the special build phase the prompt is about whoever is building, not whose turn it is.
@@ -144,7 +196,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const primary: { label: string; action: () => void } | null = isMyRoll
     ? { label: 'Roll dice', action: () => act({ type: 'rollDice' }) }
     : v.phase === 'main' && myTurn
-      ? { label: 'End turn', action: () => act({ type: 'endTurn' }, closeModal) }
+      ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
       : v.phase === 'extraBuild' && myBuildWindow
         ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
         : null;
@@ -179,6 +231,28 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           </div>
         )}
         {error && <div className="toast">{error}</div>}
+        {aim && !replay && (
+          <div className="aim-bar">
+            <span>{AIM_HINT[aim.step](aim.card)}</span>
+            {aim.step === 'vertices' && (aim.params.vertices?.length ?? 0) === 1 && (
+              <button className="primary" onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params }, () => setAim(null))}>
+                Promote 1
+              </button>
+            )}
+            {aim.step === 'rebuild' && (
+              <button onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params, rebuild: null }, () => setAim(null))}>
+                Skip
+              </button>
+            )}
+            <button onClick={() => setAim(null)}>Cancel</button>
+          </div>
+        )}
+        {wardenChoice === 'defectorPlace' && (
+          <div className="aim-bar">
+            <span>Tap where your new warden goes, or skip</span>
+            <button onClick={() => act({ type: 'answerCard', vertex: null })}>Skip</button>
+          </div>
+        )}
         {!replay && !error && v.frontier && <RobberNotice v={v} />}
         {shown.frontier && <FrontierBar v={shown} />}
         <div className="turn-box">
@@ -230,7 +304,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
           <Hand me={me} limit={v.settings.discardLimit} />
-          <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
+          {v.frontier ? (
+            <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
+          ) : (
+            <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
+          )}
         </div>
         <ActionBar
           v={v}
@@ -253,6 +331,12 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
       {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
+      {cardModal && !replay && v.phase !== 'ended' && <GuildCardModal v={v} card={cardModal} act={act} aim={setAim} close={() => setCardModal(null)} />}
+      {v.phase === 'cardPick' && v.frontier?.cardPick?.by === me.id && <CardPickModal v={v} act={act} />}
+      {choice && !replay && !wardenChoice && <CardChoiceModal key={`${choice.kind}-${choice.queue.length}`} v={v} act={act} />}
+      {v.phase !== 'ended' && (v.frontier?.pendingCardDiscard?.includes(me.id) || cardDiscard) && myCards.length > 4 && (
+        <GuildDiscardModal me={me} act={act} close={cardDiscard ? () => setCardDiscard(false) : undefined} />
+      )}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
       {celebrate && v.winner && (
         <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />

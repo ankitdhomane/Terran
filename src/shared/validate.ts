@@ -2,7 +2,21 @@
 // Returns a fresh, normalised copy, so stray fields from a client never reach the game state.
 
 import { GameError } from './errors';
-import { GOODS, GUILDS, RESOURCES, type Action, type Card, type Guild, type GoodsCounts, type Resource, type ResourceCounts } from './types';
+import {
+  GOODS,
+  GUILDS,
+  GUILD_CARDS,
+  RESOURCES,
+  type Action,
+  type Card,
+  type CardParams,
+  type Good,
+  type Guild,
+  type GuildCardId,
+  type GoodsCounts,
+  type Resource,
+  type ResourceCounts,
+} from './types';
 
 const bad = (what: string): never => {
   throw new GameError(`Bad action: ${what}`);
@@ -34,6 +48,45 @@ function card(x: unknown, what: string): Card {
 
 function guild(x: unknown): Guild {
   return typeof x === 'string' && (GUILDS as readonly string[]).includes(x) ? (x as Guild) : bad('guild');
+}
+
+const ALL_GUILD_CARDS = new Set<string>(GUILDS.flatMap((g) => Object.keys(GUILD_CARDS[g])));
+
+function guildCard(x: unknown): GuildCardId {
+  return typeof x === 'string' && ALL_GUILD_CARDS.has(x) ? (x as GuildCardId) : bad('guild card');
+}
+
+function good(x: unknown): Good {
+  return typeof x === 'string' && (GOODS as readonly string[]).includes(x) ? (x as Good) : bad('good');
+}
+
+/** The optional choices on a playGuildCard action, each checked only for shape. */
+function cardParams(a: Record<string, unknown>): CardParams {
+  const out: CardParams = {};
+  if (a.dice != null) {
+    if (!Array.isArray(a.dice) || a.dice.length !== 2) bad('dice');
+    const [w, r] = (a.dice as unknown[]).map((d) => int(d, 'die'));
+    if (w < 1 || w > 6 || r < 1 || r > 6) bad('dice');
+    out.dice = [w, r];
+  }
+  if (a.vertex !== undefined) out.vertex = a.vertex === null ? null : int(a.vertex, 'vertex');
+  if (a.vertices != null) {
+    if (!Array.isArray(a.vertices) || a.vertices.length > 2) bad('vertices');
+    out.vertices = (a.vertices as unknown[]).map((v) => int(v, 'vertex'));
+  }
+  if (a.tiles != null) {
+    if (!Array.isArray(a.tiles) || a.tiles.length !== 2) bad('tiles');
+    const [t1, t2] = a.tiles as unknown[];
+    out.tiles = [int(t1, 'tile'), int(t2, 'tile')];
+  }
+  if (a.tile != null) out.tile = int(a.tile, 'tile');
+  if (a.resource != null) out.resource = resource(a.resource, 'resource');
+  if (a.good != null) out.good = good(a.good);
+  if (a.pick != null) out.pick = card(a.pick, 'card');
+  if (a.victim != null) out.victim = str(a.victim, 'victim');
+  if (a.edge != null) out.edge = int(a.edge, 'edge');
+  if (a.rebuild !== undefined) out.rebuild = a.rebuild === null ? null : int(a.rebuild, 'edge');
+  return out;
 }
 
 /** Goods counts; missing means none. */
@@ -123,6 +176,24 @@ export function parseAction(input: unknown): Action {
       return { type: a.type, guild: guild(a.guild) };
     case 'takeWellspring':
       return { type: a.type, resource: resource(a.resource, 'resource') };
+    case 'playGuildCard':
+      return { type: a.type, card: guildCard(a.card), ...cardParams(a) };
+    case 'discardGuildCard':
+      return { type: a.type, card: guildCard(a.card) };
+    case 'pickCards': {
+      if (!Array.isArray(a.take) || a.take.length < 1 || a.take.length > 2) return bad('take');
+      return { type: a.type, take: a.take.map((x) => str(x, 'card')) };
+    }
+    case 'answerCard': {
+      const out: Extract<Action, { type: 'answerCard' }> = { type: a.type };
+      if (a.cards != null) {
+        if (!Array.isArray(a.cards) || a.cards.length > 60) return bad('cards');
+        out.cards = a.cards.map((c) => card(c, 'card'));
+      }
+      if (a.vertex !== undefined) out.vertex = a.vertex === null ? null : int(a.vertex, 'vertex');
+      if (a.guild != null) out.guild = guild(a.guild);
+      return out;
+    }
     case 'rollDice':
     case 'buyFortune':
     case 'playGuard':

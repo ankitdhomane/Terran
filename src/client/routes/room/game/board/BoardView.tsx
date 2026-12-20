@@ -145,6 +145,14 @@ export function BoardView(props: {
                 </g>
               </g>
             )}
+            {view.frontier?.trader?.tile === t.id && (
+              <g transform={`translate(${cx - (t.number !== null ? 34 : 0)},${cy + (t.number !== null ? 6 : 14)})`} filter="url(#shadow)" className="trader-piece">
+                {/* The Trader: a little market stall in its owner's colour. */}
+                <path d="M-11,-2 L0,-12 L11,-2 Z" fill={view.players.find((p) => p.id === view.frontier!.trader!.owner)?.color ?? '#999'} stroke="#0f172a" strokeWidth={1.2} strokeLinejoin="round" />
+                <rect x={-8} y={-2} width={16} height={12} rx={1.5} fill="#fff7ed" stroke="#0f172a" strokeWidth={1.2} />
+                <rect x={-3} y={3} width={6} height={7} fill="#c98a14" />
+              </g>
+            )}
             {clickable && (
               <g className="tile-bubble">
                 <circle cx={cx} cy={cy} r={S * 0.72} className="bubble big" />

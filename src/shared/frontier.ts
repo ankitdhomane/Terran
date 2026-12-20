@@ -9,6 +9,7 @@ import {
   FRONTIER_LIMITS,
   GOODS,
   GUILDS,
+  GUILD_CARDS,
   GUILD_GOOD,
   RESOURCES,
   TERRAIN_GOOD,
@@ -17,10 +18,12 @@ import {
   countTotal,
   emptyGoods,
   type Action,
+  type Card,
   type FrontierState,
   type GameState,
   type Good,
   type Guild,
+  type GuildCardId,
   type OmenFace,
   type Player,
   type PlayerFrontier,
@@ -44,7 +47,7 @@ export const RANK_NAMES: Record<WardenRank, string> = { 1: 'Scout', 2: 'Guard', 
 /** Fleet track length, fixed by the rules: more players means more rolls per round, so the fleet sails further. */
 export const fleetLengthFor = (players: number) => (players <= 4 ? 7 : 9);
 
-export function newFrontierState(playerCount: number): FrontierState {
+export function newFrontierState(playerCount: number, rng?: Rng): FrontierState {
   const goodsBank = emptyGoods();
   for (const g of GOODS) goodsBank[g] = GOODS_IN_BANK(playerCount);
   return {
@@ -60,13 +63,31 @@ export function newFrontierState(playerCount: number): FrontierState {
     pendingWellspring: [],
     displaced: null,
     pendingRoll: null,
+    decks: rng ? newGuildDecks(rng) : undefined,
+    trader: null,
+    pendingCardDiscard: [],
+    turnEffects: {},
+    cardPick: null,
   };
+}
+
+/** The three Guild decks, shuffled. The top card is the last one. */
+export function newGuildDecks(rng: Rng): Record<Guild, GuildCardId[]> {
+  const decks = {} as Record<Guild, GuildCardId[]>;
+  for (const g of GUILDS) {
+    const deck: GuildCardId[] = [];
+    for (const [card, n] of Object.entries(GUILD_CARDS[g])) for (let i = 0; i < n; i++) deck.push(card as GuildCardId);
+    decks[g] = rng.shuffle(deck);
+  }
+  return decks;
 }
 
 export const newPlayerFrontier = (): PlayerFrontier => ({
   goods: emptyGoods(),
   guilds: { learning: 0, commerce: 0, order: 0 },
   shields: 0,
+  cards: [],
+  pointCards: [],
 });
 
 // ---------------------------------------------------------------------------
@@ -107,12 +128,23 @@ export function handSize(p: Player) {
   return countTotal(p.hand) + (p.frontier ? countGoods(p.frontier.goods) : 0);
 }
 
+/** Capitals, Shields, point cards and the Trader. */
 export function frontierPoints(s: GameState, id: string): number {
   if (!isFrontier(s)) return 0;
   const f = s.frontier!;
   const caps = GUILDS.filter((g) => f.capitals[g]?.owner === id).length;
   const p = s.players.find((x) => x.id === id);
-  return caps * 2 + (p?.frontier?.shields ?? 0);
+  const trader = f.trader?.owner === id ? 1 : 0;
+  return caps * 2 + (p?.frontier?.shields ?? 0) + (p?.frontier?.pointCards?.length ?? 0) + trader;
+}
+
+/** Points everyone can see. Lives here (not in the engine) so Guild cards can use it without an import cycle. */
+export function publicPoints(s: GameState, id: string): number {
+  let vp = 0;
+  for (const b of Object.values(s.buildings)) if (b.owner === id) vp += b.kind === 'town' ? 2 : 1;
+  if (s.grandRoute === id) vp += 2;
+  if (s.strongestGuard === id) vp += 2;
+  return vp + frontierPoints(s, id);
 }
 
 export const capitalAt = (s: GameState, v: number): Guild | null =>
@@ -207,6 +239,11 @@ const ownsTown = (s: GameState, id: string) => Object.values(s.buildings).some((
 /** Goods needed for the next level of a guild (level n costs n). */
 export const guildCost = (level: number) => level + 1;
 
+/** What the next level costs this player now: Scaffolding takes 1 off once per turn. */
+export function guildPrice(s: GameState, level: number): number {
+  return Math.max(0, guildCost(level) - (s.frontier?.turnEffects?.scaffolding === 'ready' ? 1 : 0));
+}
+
 /** Why a guild level can't be bought now, or null if it can. */
 export function guildBlocker(s: GameState, id: string, g: Guild): string | null {
   const p = s.players.find((x) => x.id === id);
@@ -216,7 +253,8 @@ export function guildBlocker(s: GameState, id: string, g: Guild): string | null 
   if (!ownsTown(s, id)) return 'You need a Town first';
   const next = level + 1;
   if (next >= 4 && s.frontier!.capitals[g]?.owner !== id && !freeTownForCapital(s, id)) return 'You need a Town without a Capital';
-  if (p.frontier.goods[GUILD_GOOD[g]] < guildCost(level)) return `You need ${guildCost(level)} ${GOOD_NAMES[GUILD_GOOD[g]]}`;
+  const price = guildPrice(s, level);
+  if (p.frontier.goods[GUILD_GOOD[g]] < price) return `You need ${price} ${GOOD_NAMES[GUILD_GOOD[g]]}`;
   return null;
 }
 
@@ -233,10 +271,20 @@ function freeTownForCapital(s: GameState, id: string): number | null {
   return towns.reduce((a, b) => (pips(b) > pips(a) ? b : a));
 }
 
+/** Caravan or the Trader can make a card trade 2 for 1 this turn. */
+export function cardRateBonus(s: GameState, id: string, c: Card): number | null {
+  const f = s.frontier;
+  if (!f) return null;
+  if (f.turnEffects?.caravan === c && s.players[s.current]?.id === id) return 2;
+  if (f.trader?.owner === id && TERRAIN_RESOURCE[s.board.tiles[f.trader.tile].terrain] === c) return 2;
+  return null;
+}
+
 /** Bank rate for trading away a good. */
-export function goodRate(s: GameState, id: string): number {
+export function goodRate(s: GameState, id: string, g?: Good): number {
   const p = s.players.find((x) => x.id === id);
   if ((p?.frontier?.guilds.commerce ?? 0) >= 3) return 2;
+  if (g && cardRateBonus(s, id, g)) return 2;
   for (const [v, b] of Object.entries(s.buildings)) {
     if (b.owner !== id) continue;
     const h = s.board.vertices[Number(v)].harbor;
@@ -282,8 +330,9 @@ export function rollOmen(s: GameState, ctx: Ctx): boolean {
   return left === 0;
 }
 
-/** Resolves a raid. Leaves players who must pick a town in pendingLoss. */
-export function resolveRaid(s: GameState, ctx: Ctx) {
+/** Resolves a raid. Leaves players who must pick a town in pendingLoss. Returns tied top defenders, who each draw a Guild card. */
+export function resolveRaid(s: GameState, ctx: Ctx): Player[] {
+  let tied: Player[] = [];
   const f = s.frontier!;
   const strength = raidStrength(s);
   const defence = islandDefence(s);
@@ -295,7 +344,8 @@ export function resolveRaid(s: GameState, ctx: Ctx) {
       pf(leaders[0]).shields++;
       ctx.log(`The island holds! ${leaders[0].name} earns a Shield of Terran.`, leaders[0].id);
     } else {
-      ctx.log(`The island holds! ${leaders.map((p) => p.name).join(' and ')} tie as top defenders.`);
+      ctx.log(`The island holds! ${leaders.map((p) => p.name).join(' and ')} tie as top defenders and each draw a Guild card.`);
+      tied = leaders;
     }
   } else if (strength > 0) {
     const exposed = s.players.filter((p) => losableTowns(s, p.id).length > 0);
@@ -312,6 +362,7 @@ export function resolveRaid(s: GameState, ctx: Ctx) {
   f.fleet = 0;
   f.raids++;
   for (const w of Object.values(f.wardens)) w.active = false;
+  return tied;
 }
 
 /** A raided town becomes a village (or a ruined town if no village piece is left). Its rampart goes. */
@@ -571,7 +622,8 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       const why = guildBlocker(s, me.id, g);
       if (why) fail(why);
       const mine = pf(me);
-      const cost = guildCost(mine.guilds[g]);
+      const cost = guildPrice(s, mine.guilds[g]);
+      if (f.turnEffects?.scaffolding === 'ready') f.turnEffects.scaffolding = 'used';
       mine.goods[GUILD_GOOD[g]] -= cost;
       f.goodsBank[GUILD_GOOD[g]] += cost;
       const level = ++mine.guilds[g];
@@ -625,6 +677,8 @@ export function frontierActors(s: GameState): string[] | null {
   if (!f) return null;
   if (s.phase === 'raidLoss') return [...f.pendingLoss];
   if (s.phase === 'pushRelocate') return f.displaced ? [f.displaced.owner] : [];
+  if (s.phase === 'cardPick') return f.cardPick ? [f.cardPick.by] : [];
+  if (s.phase === 'cardChoice') return f.cardChoice?.queue.length ? [f.cardChoice.queue[0]] : [];
   return null;
 }
 
