@@ -6,28 +6,26 @@ const SHOW_MS = 6000;
 
 /**
  * In Frontier the Robber can't move until the raiders' fleet first lands.
- * A banner at the top says so when the game starts and whenever a 7 is rolled before then.
+ * A banner at the top says so for a few seconds when a 7 is rolled before then, and at no other time.
  */
 export function RobberNotice({ v }: { v: GameView }) {
-  const [text, setText] = useState<string | null>(null);
-  const lastPhase = useRef(v.phase);
+  const [shownAt, setShownAt] = useState(0);
   const lastLock = useRef(latestLock(v));
 
   useEffect(() => {
-    if (!v.frontier || v.frontier.raids > 0) return;
-    let next: string | null = null;
-    if (lastPhase.current === 'setup' && v.phase !== 'setup')
-      next = "The Robber can't move until the raiders' fleet first lands.";
     const lock = latestLock(v);
-    if (lock > lastLock.current) next = "A 7, but the Robber can't move until the raiders' fleet first lands.";
-    lastPhase.current = v.phase;
+    if (lock > lastLock.current && v.frontier && v.frontier.raids === 0) setShownAt(lock);
     lastLock.current = lock;
-    if (!next) return;
-    setText(next);
-    const t = setTimeout(() => setText(null), SHOW_MS);
-    return () => clearTimeout(t);
   }, [v]);
 
+  // Hide it after a few seconds. (Kept apart from the effect above, so new game updates don't keep it up.)
+  useEffect(() => {
+    if (!shownAt) return;
+    const t = setTimeout(() => setShownAt(0), SHOW_MS);
+    return () => clearTimeout(t);
+  }, [shownAt]);
+
+  const text = shownAt ? "A 7, but the Robber can't move until the raiders' fleet first lands." : null;
   if (!text) return null;
   return (
     <div className="robber-notice" role="status">
