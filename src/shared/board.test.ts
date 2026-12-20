@@ -21,6 +21,11 @@ describe('board generation', () => {
             expect(t.number).toBeNull();
             continue;
           }
+          // Gold is a single tile and never gets a 6 or 8; there's no share to compare.
+          if (t.terrain === 'gold') {
+            expect([6, 8]).not.toContain(t.number);
+            continue;
+          }
           sum[t.terrain] = (sum[t.terrain] ?? 0) + pips(t.number);
           count[t.terrain] = (count[t.terrain] ?? 0) + 1;
           total += pips(t.number);

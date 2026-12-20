@@ -3,8 +3,8 @@
 import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
 import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
-import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, countTotal, type Action, type GameSettings, type GameState } from '../shared/types';
-import { MAPS } from '../shared/maps';
+import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
+import { MAPS, mapAllows } from '../shared/maps';
 
 const DISCONNECTED_GRACE_MS = 30_000;
 /** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
@@ -83,8 +83,9 @@ export function clampSettings(input: unknown): GameSettings {
   const s = { ...DEFAULT_SETTINGS, ...given };
   const clamp = (v: number, lo: number, hi: number, d: number) =>
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
+  const mode = s.mode === 'frontier' ? 'frontier' : 'classic';
   return {
-    mapId: s.mapId === 'random' || Object.hasOwn(MAPS, s.mapId) ? s.mapId : 'auto',
+    mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
     maxPlayers: clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[s.mode === 'frontier' ? 'frontier' : 'classic'], 4),
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, 3, 20, 10),
@@ -94,7 +95,7 @@ export function clampSettings(input: unknown): GameSettings {
     hideBankCards: !!s.hideBankCards,
     friendlyRaider: !!s.friendlyRaider,
     balancedDice: !!s.balancedDice,
-    mode: s.mode === 'frontier' ? 'frontier' : 'classic',
+    mode,
   };
 }
 

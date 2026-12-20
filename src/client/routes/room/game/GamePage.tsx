@@ -33,6 +33,7 @@ import { FleetRail, FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
 import { WardenPanel } from './frontier/WardenPanel';
 import { WellspringModal } from './frontier/WellspringModal';
+import { GoldModal } from './modals/GoldModal';
 import { RobberNotice } from './frontier/RobberNotice';
 import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
@@ -333,6 +334,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
       {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
       {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
+      {v.phase !== 'ended' && !replay && !!v.pendingGold?.[me.id] && <GoldModal v={v} act={act} left={v.pendingGold[me.id]} />}
       {cardModal && !replay && v.phase !== 'ended' && <GuildCardModal v={v} card={cardModal} act={act} aim={setAim} close={() => setCardModal(null)} />}
       {v.phase === 'cardPick' && v.frontier?.cardPick?.by === me.id && <CardPickModal v={v} act={act} />}
       {choice && !replay && !wardenChoice && <CardChoiceModal key={`${choice.kind}-${choice.queue.length}`} v={v} act={act} />}

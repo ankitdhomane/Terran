@@ -57,7 +57,12 @@ function vertexValue(s: GameState, v: number) {
   for (const t of vx.tiles) {
     const tile = s.board.tiles[t];
     if (t === s.raiderTile) continue;
-    total += pips(tile.number);
+    // Bots play fair: a tile in fog is an unknown, worth a little for what it might be.
+    if (s.fog?.includes(t)) {
+      total += 2;
+      continue;
+    }
+    total += pips(tile.number) * (tile.terrain === 'gold' ? 1.5 : 1);
     if (tile.number !== null) kinds.add(tile.terrain);
   }
   return total + kinds.size * 1.5 + (vx.harbor !== null ? 1 : 0) + Math.random() * 0.5;
@@ -87,7 +92,9 @@ function roadTowardsGoodSpot(s: GameState, id: string): number | null {
   let bestScore = -1;
   for (const e of roads) {
     const edge = s.board.edges[e];
-    const score = Math.max(...[edge.a, edge.b].map((v) => (s.buildings[v] ? 0 : vertexValue(s, v))));
+    const score =
+      Math.max(...[edge.a, edge.b].map((v) => (s.buildings[v] ? 0 : vertexValue(s, v)))) +
+      edge.tiles.filter((t) => s.fog?.includes(t)).length * 2; // exploring pays a card
     if (score > bestScore) (bestScore = score), (bestEdge = e);
   }
   return bestEdge;
@@ -114,6 +121,13 @@ export function botAction(s: GameState, id: string): Action | null {
   const me = s.players.find((p) => p.id === id);
   if (!me) return null;
   const mine = s.players[s.current].id === id;
+
+  if (s.phase !== 'ended' && s.pendingGold?.[id]) {
+    // Gold: take what a Village or Town is missing, else what the bank has most of.
+    const wants = [COSTS.town, COSTS.village, COSTS.road].flatMap((c) => RESOURCES.filter((r) => me.hand[r] < (c[r] ?? 0)));
+    const r = wants.find((x) => s.bank[x] > 0) ?? RESOURCES.reduce((a, b) => (s.bank[b] > s.bank[a] ? b : a));
+    return { type: 'takeGold', resource: r };
+  }
 
   if (s.phase === 'discard' && s.pendingDiscards[id]) {
     // Throw away whatever it holds most of, goods included.

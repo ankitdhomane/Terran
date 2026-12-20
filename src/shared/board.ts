@@ -1,8 +1,8 @@
 // Board geometry and random board generation.
 
-import { MAPS, tileCentres, type MapDef } from './maps';
+import { FIXED_TILES, MAPS, tileCentres, tileLetters, type MapDef } from './maps';
 import { Rng } from './rng';
-import type { Board, Edge, Harbor, MapId, TerrainType, Tile, Vertex } from './types';
+import type { Board, Edge, Harbor, MapId, Resource, TerrainType, Tile, Vertex } from './types';
 
 const key = (x: number, y: number) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
 
@@ -93,9 +93,20 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   const def = MAPS[mapId];
   const board = buildGeometry(def);
 
-  const terrains: TerrainType[] = [];
-  for (const [t, n] of Object.entries(def.terrain)) for (let i = 0; i < (n ?? 0); i++) terrains.push(t as TerrainType);
-  if (terrains.length !== board.tiles.length) throw new Error(`Map ${mapId}: terrain count mismatch`);
+  // Tiles drawn with a letter keep their terrain; every `o` tile gets one from the shuffled pool.
+  // A map can give its fog tiles (`x`) a pool of their own, to keep something like Gold under the fog.
+  const letters = tileLetters(def);
+  const fixed = letters.map((ch) => (Object.hasOwn(FIXED_TILES, ch) ? FIXED_TILES[ch] : null));
+  const toList = (counts: Partial<Record<TerrainType, number>>) =>
+    Object.entries(counts).flatMap(([t, n]) => Array<TerrainType>(n ?? 0).fill(t as TerrainType));
+  const pool = toList(def.terrain);
+  const fogPool = def.fogTerrain ? toList(def.fogTerrain) : [];
+  const fromFogPool = letters.map((ch) => !!def.fogTerrain && ch === 'x');
+  if (pool.length !== fixed.filter((t, i) => t === null && !fromFogPool[i]).length) throw new Error(`Map ${mapId}: terrain count mismatch`);
+  if (fogPool.length !== fromFogPool.filter(Boolean).length) throw new Error(`Map ${mapId}: fog terrain count mismatch`);
+  const terrains: TerrainType[] = [...fixed.filter((t): t is TerrainType => t !== null), ...pool, ...fogPool];
+  const deal = (shuffled: TerrainType[], fogShuffled: TerrainType[]) =>
+    fixed.map((t, i) => t ?? (fromFogPool[i] ? fogShuffled.pop()! : shuffled.pop()!));
 
   // Try many layouts and keep the fairest one. Hard rules: 6s and 8s never touch, and no terrain
   // gets more than its share of 6s and 8s. Then we score how evenly the dice odds (pips) are spread
@@ -104,14 +115,20 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   const isRed = (v: number) => v === 6 || v === 8;
   const reds = def.numbers.filter(isRed);
   const nonReds = def.numbers.filter((v) => !isRed(v));
-  const producingKinds = [...new Set(terrains.filter((t) => t !== 'wasteland'))];
-  const maxRedsPerKind = Math.ceil(reds.length / producingKinds.length);
+  // Gold never gets a 6 or an 8: a card of your choice that often would be too strong.
+  const redKinds = terrains.filter((t) => t !== 'wasteland' && t !== 'gold');
+  const producingKinds = [...new Set(redKinds)];
+  // Each terrain's fair share of reds; a map with lots of one terrain (Mistwood's forests) allows more.
+  const maxReds = (kind: TerrainType) =>
+    Math.max(Math.ceil(reds.length / producingKinds.length), Math.ceil((reds.length * redKinds.filter((t) => t === kind).length) / redKinds.length));
   const totalPips = def.numbers.reduce((sum, n) => sum + pips(n), 0);
   const producingCount = terrains.filter((t) => t !== 'wasteland').length;
+  if (def.numbers.length !== producingCount) throw new Error(`Map ${mapId}: number count mismatch`);
 
   let best: { terrains: TerrainType[]; numbers: (number | null)[]; score: number } | null = null;
   for (let attempt = 0, valid = 0; attempt < 5000 && valid < 300; attempt++) {
-    const layout = rng.shuffle([...terrains]);
+    const layout =
+      fixed.some((t) => t !== null) || fogPool.length ? deal(rng.shuffle([...pool]), rng.shuffle([...fogPool])) : rng.shuffle([...terrains]);
     const numbers: (number | null)[] = layout.map(() => null);
     const producing = rng.shuffle(board.tiles.filter((t) => layout[t.id] !== 'wasteland').map((t) => t.id));
 
@@ -121,7 +138,7 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
     for (const t of producing) {
       if (redTiles.length === reds.length) break;
       if (neighbors[t].some((n) => redTiles.includes(n))) continue;
-      if ((redCount[layout[t]] ?? 0) >= maxRedsPerKind) continue;
+      if (layout[t] === 'gold' || (redCount[layout[t]] ?? 0) >= maxReds(layout[t])) continue;
       redTiles.push(t);
       redCount[layout[t]] = (redCount[layout[t]] ?? 0) + 1;
     }
@@ -145,7 +162,34 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
 }
 
 function placeHarbors(board: Board, def: MapDef, rng: Rng) {
-  const coastal = board.edges.filter((e) => e.tiles.length === 1);
+  let coastal = board.edges.filter((e) => e.tiles.length === 1);
+  let chosen: { edge: Edge; resource: Resource | null }[];
+  if (def.lakeHarbors) {
+    // Lake maps: the outer coast and the lake shore get their own harbors. A lone island tile
+    // (one with no land neighbours) gets none.
+    coastal = coastal.filter((e) => tileNeighbors(board, e.tiles[0]).length > 0);
+    const facesIn = (e: Edge) => {
+      const t = board.tiles[e.tiles[0]];
+      const mx = (board.vertices[e.a].x + board.vertices[e.b].x) / 2;
+      const my = (board.vertices[e.a].y + board.vertices[e.b].y) / 2;
+      return Math.hypot(mx, my) < Math.hypot(t.x, t.y);
+    };
+    chosen = [
+      ...spreadHarbors(board, coastal.filter((e) => !facesIn(e)), def.harbors, rng),
+      ...spreadHarbors(board, coastal.filter(facesIn), def.lakeHarbors, rng),
+    ];
+  } else chosen = spreadHarbors(board, coastal, def.harbors, rng);
+
+  board.harbors = chosen.map(({ edge, resource }, i): Harbor => ({ id: i, resource, edge: edge.id }));
+  for (const h of board.harbors) {
+    const e = board.edges[h.edge];
+    board.vertices[e.a].harbor = h.id;
+    board.vertices[e.b].harbor = h.id;
+  }
+}
+
+/** Spreads these harbors evenly round a stretch of coast, never two on one corner. */
+function spreadHarbors(board: Board, coastal: Edge[], harbors: (Resource | null)[], rng: Rng) {
   const angleOf = (e: Edge) => {
     const a = board.vertices[e.a];
     const b = board.vertices[e.b];
@@ -153,7 +197,7 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
   };
   coastal.sort((p, q) => angleOf(p) - angleOf(q));
 
-  const types = rng.shuffle([...def.harbors]);
+  const types = rng.shuffle([...harbors]);
   const count = types.length;
   const step = coastal.length / count;
   const offset = rng.int(coastal.length);
@@ -172,11 +216,5 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
     used.add(e.a);
     used.add(e.b);
   }
-
-  board.harbors = chosen.map((e, i): Harbor => ({ id: i, resource: types[i], edge: e.id }));
-  for (const h of board.harbors) {
-    const e = board.edges[h.edge];
-    board.vertices[e.a].harbor = h.id;
-    board.vertices[e.b].harbor = h.id;
-  }
+  return chosen.map((edge, i) => ({ edge, resource: types[i] }));
 }
