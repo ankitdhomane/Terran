@@ -256,10 +256,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         )}
         {!replay && !error && v.frontier && <RobberNotice v={v} />}
         {shown.frontier && <FrontierBar v={shown} />}
+        {/* Timer on top, the dice under it, then the turn buttons. */}
         <div className="turn-box">
+          <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
           <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
           <div className="turn-controls">
-            <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
             {canFlag && (
               <button
                 className={`flag-btn ${flagged ? 'on' : ''}`}

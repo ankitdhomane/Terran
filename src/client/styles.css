@@ -207,7 +207,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: #0f172aee; color: #fff; padding: 8px 14px; border-radius: 10px; z-index: 25; }
 
 /* dice and timer */
-.turn-box { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: stretch; gap: 10px; z-index: 5; }
+.turn-box { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 5; }
+.turn-box .turn-controls:empty { display: none; }
 .dice { display: flex; align-items: center; padding: 0; background: none; border: 0; border-radius: 18px; min-height: 0; }
 .dice:hover:not(:disabled) { border: 0; }
 .dice:disabled { opacity: 1; cursor: default; }
@@ -218,17 +219,17 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .dice.can-roll { animation: none; } }
 @keyframes hop { to { transform: translateY(-6px); } }
 .dice-pair { display: flex; gap: 8px; }
-.die { width: 76px; height: 76px; filter: drop-shadow(0 4px 4px rgba(0,0,0,.4)); }
+.die { width: 56px; height: 56px; filter: drop-shadow(0 4px 4px rgba(0,0,0,.4)); }
 .die-face { fill: #fff; stroke: #cbd5e1; stroke-width: 3; }
 .die.red .die-face { fill: #d8382c; stroke: #9c2018; }
 .die-pip { fill: #0f172a; }
 .die.red .die-pip { fill: #fff; }
 .die-q { font-size: 48px; font-weight: 800; text-anchor: middle; fill: #94a3b8; }
 .die.red .die-q { fill: #f3b0a8; }
-.turn-controls { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; }
-.timer { display: flex; align-items: center; gap: 8px; background: #fff; font-family: var(--display); border-radius: 14px; padding: 6px 12px 6px 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); font-weight: 900; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.turn-controls { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.timer { display: flex; align-items: center; gap: 6px; background: #fff; font-family: var(--display); border-radius: 12px; padding: 4px 10px 4px 4px; box-shadow: 0 6px 20px rgba(0,0,0,.35); font-weight: 900; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .timer.off { font-size: .85rem; font-weight: 600; color: var(--muted); padding: 10px 14px; }
-.timer-ring { width: 40px; height: 40px; }
+.timer-ring { width: 28px; height: 28px; }
 .timer-ring .track { fill: none; stroke: var(--line); stroke-width: 6; }
 .timer-ring .bar { fill: none; stroke: #2f8a43; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
 .timer.low { background: #ffe1dc; color: #b3261e; animation: tick 1s steps(2) infinite; }
@@ -239,7 +240,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .flag-btn.on { background: #dc2626; color: #fff; border-color: #b91c1c; }
 .flag-btn.on svg { color: #fff; }
 .tag.flag { background: #fee2e2; color: #dc2626; display: inline-flex; align-items: center; padding: 0 4px; }
-.turn-btn { font-size: 1.05rem; padding: 10px 18px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.turn-btn { font-size: .95rem; padding: 8px 14px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 
 /* right side */
 .side { grid-area: side; background: var(--surface); display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 8px; box-shadow: -4px 0 16px rgba(0,0,0,.2); }
