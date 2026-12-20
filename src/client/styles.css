@@ -211,7 +211,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .dice { display: flex; align-items: center; padding: 0; background: none; border: 0; border-radius: 18px; min-height: 0; }
 .dice:hover:not(:disabled) { border: 0; }
 .dice:disabled { opacity: 1; cursor: default; }
-.dice.can-roll { cursor: pointer; animation: hop 1s ease-in-out infinite alternate; }
+/* Your roll: the dice beat like a heart until you tap them. */
+.dice.can-roll { cursor: pointer; animation: heartbeat 1.1s ease-in-out infinite; }
+.dice.can-roll .die { filter: drop-shadow(0 0 3px #fb923c) drop-shadow(0 0 7px rgba(251,146,60,.8)) drop-shadow(0 4px 4px rgba(0,0,0,.35)); }
+@keyframes heartbeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1.02); } 32% { transform: scale(1.09); } }
+@media (prefers-reduced-motion: reduce) { .dice.can-roll { animation: none; } }
 @keyframes hop { to { transform: translateY(-6px); } }
 .dice-pair { display: flex; gap: 8px; }
 .die { width: 76px; height: 76px; filter: drop-shadow(0 4px 4px rgba(0,0,0,.4)); }

@@ -193,9 +193,9 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const flagged = v.buildRequests?.includes(me.id) ?? false;
 
   const isMyRoll = v.phase === 'roll' && myTurn;
-  const primary: { label: string; action: () => void } | null = isMyRoll
-    ? { label: 'Roll dice', action: () => act({ type: 'rollDice' }) }
-    : v.phase === 'main' && myTurn
+  // Rolling is done by tapping the dice themselves, which beat while it is your roll.
+  const primary: { label: string; action: () => void } | null =
+    v.phase === 'main' && myTurn
       ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
       : v.phase === 'extraBuild' && myBuildWindow
         ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
