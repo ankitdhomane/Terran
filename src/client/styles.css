@@ -218,7 +218,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @keyframes heartbeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1.02); } 32% { transform: scale(1.09); } }
 @media (prefers-reduced-motion: reduce) { .dice.can-roll { animation: none; } }
 @keyframes hop { to { transform: translateY(-6px); } }
-.dice-pair { display: flex; gap: 8px; }
+.dice-pair { display: flex; gap: 8px; align-items: center; }
 .die { width: 56px; height: 56px; filter: drop-shadow(0 4px 4px rgba(0,0,0,.4)); }
 .die-face { fill: #fff; stroke: #cbd5e1; stroke-width: 3; }
 .die.red .die-face { fill: #d8382c; stroke: #9c2018; }
@@ -725,14 +725,14 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .omen svg { width: 30px; height: 30px; }
 .capital-halo { fill: color-mix(in srgb, var(--gc) 30%, transparent); stroke: var(--gc); stroke-width: 3; filter: drop-shadow(0 0 6px var(--gc)); }
 /* The Omen die next to the production dice, the same size as them. */
-.dice-pair .omen { width: 52px; height: 52px; margin: 2px; border-radius: 12px; border-width: 3px; box-shadow: 0 4px 4px rgba(0,0,0,.3); font-size: 1.6rem; animation: tumble .7s cubic-bezier(.25,.9,.35,1.15) .12s both; }
-.dice-pair .omen svg { width: 40px; height: 40px; }
+.dice-pair .omen { align-self: center; width: 40px; height: 40px; margin: 2px; border-radius: 10px; border-width: 2px; box-shadow: 0 4px 4px rgba(0,0,0,.3); font-size: 1.6rem; animation: tumble .7s cubic-bezier(.25,.9,.35,1.15) .12s both; }
+.dice-pair .omen svg { width: 30px; height: 30px; }
 .dice-pair .omen.ship { background: #f8fafc; border-color: #cbd5e1; }
 .dice-pair .omen.learning, .dice-pair .omen.commerce, .dice-pair .omen.order { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gc) 70%, #fff), var(--gc) 70%); }
 .dice.can-roll .omen { filter: drop-shadow(0 0 3px #fb923c) drop-shadow(0 0 7px rgba(251,146,60,.8)); }
 @media (max-width: 820px) {
-  .dice-pair .omen { width: 40px; height: 40px; border-radius: 9px; font-size: 1.2rem; }
-  .dice-pair .omen svg { width: 28px; height: 28px; }
+  .dice-pair .omen { width: 30px; height: 30px; border-radius: 7px; font-size: 1rem; }
+  .dice-pair .omen svg { width: 22px; height: 22px; }
 }
 .fleet { display: flex; flex-direction: column; gap: 4px; }
 .fleet-track { display: flex; align-items: center; gap: 4px; }

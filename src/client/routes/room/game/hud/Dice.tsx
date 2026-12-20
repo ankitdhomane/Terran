@@ -18,14 +18,14 @@ export function Die({ n, red }: { n: number | null; red?: boolean }) {
   );
 }
 
-/** The dice: red on the left, white on the right, and in Frontier the Omen die beside them. */
+/** The dice: in Frontier the smaller Omen die first, then red, then white. */
 export function Dice({ dice, rollKey, canRoll, onRoll, omen }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void; omen?: OmenFace | null }) {
   return (
     <button className={`dice ${canRoll ? 'can-roll' : ''}`} disabled={!canRoll} onClick={onRoll} title={canRoll ? 'Roll the dice' : 'Last roll'}>
       <span className="dice-pair" key={dice ? rollKey : 'none'}>
+        {omen !== undefined && <OmenDie face={dice ? omen : null} />}
         <Die n={dice?.[1] ?? null} red />
         <Die n={dice?.[0] ?? null} />
-        {omen !== undefined && <OmenDie face={dice ? omen : null} />}
       </span>
     </button>
   );
