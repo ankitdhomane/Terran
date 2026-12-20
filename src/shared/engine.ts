@@ -101,6 +101,8 @@ export function createGame(
   seed: number,
   now = Date.now(),
   reuseBoard?: Board,
+  /** Balanced dice left over from the room's last game, so the shoe carries on across games. */
+  diceShoe?: number[],
 ): GameState {
   if (people.length < 2 || people.length > 8) fail('Terran needs 2 to 8 players');
   if (settings.mode === 'frontier' && people.length > MODE_MAX_PLAYERS.frontier)
@@ -164,7 +166,7 @@ export function createGame(
     buildings: {},
     bank,
     fortuneDeck,
-    diceDeck: [],
+    diceDeck: diceShoe ? [...diceShoe] : [],
     grandRoute: null,
     strongestGuard: null,
     trades: [],
@@ -590,12 +592,27 @@ function startTurn(s: GameState, index: number, now: number) {
   checkWin(s, now); // points earned during the extra build phase count from the start of your turn
 }
 
+/**
+ * Balanced dice deal from a "shoe" of several shuffled sets of all 36 pairs, so rolls even out over a few games
+ * instead of exactly within one. A random chunk at the bottom of each shoe is never dealt (like a casino cut card),
+ * so nobody can count down to the rolls that must still come, and any one game can lean a little one way.
+ */
+export const DICE_SETS = 3;
+const DICE_CUT_MIN = 18; // fewest pairs left undealt in a shoe (of 108)
+const DICE_CUT_MAX = 36; // most pairs left undealt
+
+export function freshDiceShoe(rng: Rng): number[] {
+  const shoe: number[] = [];
+  for (let k = 0; k < DICE_SETS; k++) for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) shoe.push(a * 10 + b);
+  rng.shuffle(shoe);
+  // Dealt with pop(), so the cut comes off the front: those pairs are simply never rolled.
+  shoe.splice(0, DICE_CUT_MIN + rng.int(DICE_CUT_MAX - DICE_CUT_MIN + 1));
+  return shoe;
+}
+
 function rollTwo(s: GameState, rng: Rng): [number, number] {
   if (!s.settings.balancedDice) return [rng.int(6) + 1, rng.int(6) + 1];
-  if (s.diceDeck.length === 0) {
-    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) s.diceDeck.push(a * 10 + b);
-    rng.shuffle(s.diceDeck);
-  }
+  if (s.diceDeck.length === 0) s.diceDeck = freshDiceShoe(rng);
   const c = s.diceDeck.pop()!;
   return [Math.floor(c / 10), c % 10];
 }

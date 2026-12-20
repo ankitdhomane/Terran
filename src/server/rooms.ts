@@ -35,6 +35,8 @@ export interface Room {
   lastActive: number;
   /** Every move of the current game, for the replay after it ends. */
   frames: ReplayFrame[];
+  /** Balanced dice left in the shoe when the last game ended; the next game in this room deals on from it. */
+  diceShoe?: number[];
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -229,7 +231,7 @@ export class RoomManager {
     if (playerId !== room.hostId) throw new GameError('Only the host can start the game');
     if (room.game) throw new GameError('The game has already started');
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
-    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31));
+    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), undefined, room.diceShoe);
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -238,6 +240,7 @@ export class RoomManager {
   newGame(room: Room, playerId: string) {
     this.claimHostAfterGame(room, playerId);
     if (room.game?.phase !== 'ended') throw new GameError('The current game is still running');
+    room.diceShoe = room.game.diceDeck;
     room.game = null;
     room.members = room.members.filter((m) => m.connected);
     this.clearTimer(room);
@@ -264,7 +267,8 @@ export class RoomManager {
     if (old?.phase !== 'ended') throw new GameError('The current game is still running');
     room.members = room.members.filter((m) => m.connected);
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
-    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? old.board : undefined);
+    room.diceShoe = old.diceDeck;
+    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? old.board : undefined, room.diceShoe);
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
