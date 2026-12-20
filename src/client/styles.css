@@ -259,10 +259,16 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pcard.me.current { background: #fff7ed; }
 .pcard.away { opacity: .6; }
 .pcard-who { position: relative; }
-.trader-badge { position: absolute; left: -10px; top: -8px; width: 22px; height: 29px; border-radius: 4px; background: linear-gradient(160deg, #e9b13a, #c98a14); border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,.35); display: grid; place-items: center; transform: rotate(-8deg); }
-.trader-badge svg { width: 16px; height: 16px; }
-.pcard.big .trader-badge { width: 28px; height: 37px; left: -12px; top: -10px; }
-.pcard.big .trader-badge svg { width: 20px; height: 20px; }
+.pbadges { position: absolute; left: -12px; top: -9px; display: flex; pointer-events: auto; }
+.pbadges:empty { display: none; }
+.pbadge { width: 22px; height: 29px; border-radius: 4px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,.35); display: grid; place-items: center; transform: rotate(-8deg); color: #fff; }
+.pbadge + .pbadge { margin-left: -9px; transform: rotate(4deg); }
+.pbadge svg, .pbadge .icon.sm { width: 15px; height: 15px; margin: 0; }
+.pbadge.trader { background: linear-gradient(160deg, #e9b13a, #c98a14); }
+.pbadge.route { background: linear-gradient(160deg, #fb923c, #ea580c); }
+.pbadge.robbers { background: linear-gradient(160deg, #8b6be0, #5b3db5); }
+.pcard.big .pbadge { width: 28px; height: 37px; }
+.pcard.big .pbadge svg, .pcard.big .pbadge .icon.sm { width: 19px; height: 19px; }
 .vp { position: absolute; right: -8px; bottom: -6px; background: #fbbf24; color: var(--ink); font-family: var(--display); border: 2px solid #fff; border-radius: 999px; min-width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: .85rem; box-shadow: 0 1px 3px rgba(0,0,0,.35); padding: 0 4px; }
 .pcard-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .pname { font-family: var(--display); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 5px; align-items: center; }
@@ -882,6 +888,8 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .fleet-rail .omen { width: 34px; height: 34px; }
 }
 @media (max-width: 820px) {
-  .trader-badge, .pcard.big .trader-badge { width: 13px; height: 17px; left: -6px; top: -5px; border-width: 1px; border-radius: 2px; }
-  .trader-badge svg, .pcard.big .trader-badge svg { width: 10px; height: 10px; }
+  .pbadges { left: -7px; top: -6px; }
+  .pbadge, .pcard.big .pbadge { width: 13px; height: 17px; border-width: 1px; border-radius: 2px; }
+  .pbadge + .pbadge { margin-left: -5px; }
+  .pbadge svg, .pbadge .icon.sm, .pcard.big .pbadge svg, .pcard.big .pbadge .icon.sm { width: 9px; height: 9px; }
 }
