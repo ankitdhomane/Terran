@@ -12,6 +12,12 @@ export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myB
     const s = asState(v);
     // Frontier choices that come to you even off your turn.
     if (v.phase === 'raidLoss') return v.frontier?.pendingLoss.includes(me.id) ? { vertices: losableTowns(s, me.id) } : {};
+    const ch = v.frontier?.cardChoice;
+    if (v.phase === 'cardChoice' && ch?.queue[0] === me.id) {
+      if (ch.kind === 'defector') return { vertices: Object.entries(v.frontier!.wardens).filter(([, w]) => w.owner === me.id).map(([k]) => Number(k)) };
+      if (ch.kind === 'defectorPlace') return { vertices: wardenSpots(s, me.id) };
+      return {};
+    }
     if (v.phase === 'pushRelocate') return v.frontier?.displaced?.owner === me.id ? { vertices: wardenSpots(s, me.id) } : {};
     if (myBuildWindow && mode === 'warden') return { vertices: wardenSpots(s, me.id) };
     if (myBuildWindow && mode === 'rampart') return { vertices: rampartSpots(s, me.id) };

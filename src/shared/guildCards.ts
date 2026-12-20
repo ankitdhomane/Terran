@@ -13,6 +13,7 @@ import {
   isGood,
   type Action,
   type Card,
+  type CardChoice,
   type GameState,
   type Good,
   type Guild,
@@ -80,7 +81,7 @@ export const CARD_TEXT: Record<GuildCardId, string> = {
   library: '+1 point.',
   pathfinders: 'Build 2 roads for free.',
   forge: 'Promote up to 2 wardens for free.',
-  exchange: 'Each opponent with goods gives you one; you give each of them one resource.',
+  exchange: 'Each opponent with goods gives you one of their choice; you give each of them one resource.',
   broker: 'See the cards of a player with more points than you and take 2.',
   caravan: 'Pick a card. Until your turn ends, trade it with the bank 2 for 1.',
   trader: 'Put the Trader next to your buildings: +1 point, and trade that tile 2 for 1.',
@@ -88,13 +89,13 @@ export const CARD_TEXT: Record<GuildCardId, string> = {
   scarcity: 'Name a good. Each opponent gives you 1 of it.',
   magistrate: 'Move the Robber and take a random card from everyone on its tile.',
   charter: '+1 point.',
-  defector: "An opponent loses a warden. You may place one of the same rank for free.",
+  defector: "An opponent gives up a warden of their choice. You may place one of the same rank for free.",
   envoy: 'Remove an open-ended road. If it was yours, you may put it back elsewhere.',
   scheme: "Push away a rival's warden next to your roads.",
-  unrest: 'Everyone with at least your points discards half their cards.',
+  unrest: 'Everyone with at least your points discards half their cards, picking which.',
   informant: "Look at an opponent's Guild cards and take one.",
   muster: 'Activate all your wardens for free.',
-  feast: 'Everyone with more points than you gives you 2 cards.',
+  feast: 'Everyone with more points than you gives you 2 cards of their choice.',
 };
 
 export const CARD_GUILD = Object.fromEntries(
@@ -229,7 +230,7 @@ function move(from: Player, to: Player, c: Card, n = 1) {
   }
 }
 
-/** What a player gives up when a card lets them choose: whatever they hold most of. */
+/** What a player gives up by default (bots and the timer): whatever they hold most of. */
 function mostHeld(p: Player, kinds: readonly Card[] = [...RESOURCES, ...GOODS]): Card | null {
   let best: Card | null = null;
   for (const c of kinds) if (holds(p, c) > 0 && (best === null || holds(p, c) > holds(p, best))) best = c;
@@ -442,16 +443,9 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
       return;
     }
     case 'exchange': {
-      const give = action.resource ?? null;
       spend();
-      for (const p of seatOrder()) {
-        const g = mostHeld(p, GOODS);
-        if (!g) continue;
-        move(p, me, g);
-        const r = give && me.hand[give] > 0 ? give : (mostHeld(me, RESOURCES) as Resource | null);
-        if (r) move(me, p, r);
-        c.log(`${p.name} and ${me.name} exchange cards.`, me.id);
-      }
+      // Each opponent with goods picks the good they give, in seat order.
+      askEach(s, c, { kind: 'exchange', by: me.id, queue: seatOrder().filter((p) => mostHeld(p, GOODS)).map((p) => p.id), resource: action.resource ?? null });
       return;
     }
     case 'broker':
@@ -529,22 +523,10 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
     case 'defector': {
       const victim = byId(s, action.victim ?? fail('Pick an opponent'));
       if (victim.id === me.id) fail('Pick an opponent');
-      const v = defectorWarden(s, victim.id) ?? fail('That player has no wardens');
-      const w = f.wardens[v];
-      const place = action.vertex ?? null;
-      if (place !== null) {
-        if (wardenCount(s, me.id, w.rank) >= 2) fail(`You have no ${RANK_NAMES[w.rank]} left to place`);
-        if (place !== v && !wardenSpots(s, me.id).includes(place)) fail('Place it on an empty spot on your roads');
-        if (place === v && !s.board.vertices[v].edges.some((e) => s.roads[e] === me.id)) fail('Place it on an empty spot on your roads');
-      }
+      if (defectorWarden(s, victim.id) === null) fail('That player has no wardens');
       spend();
-      delete f.wardens[v];
-      c.log(`${victim.name} loses a ${RANK_NAMES[w.rank]}.`, victim.id);
-      if (place !== null) {
-        f.wardens[place] = { owner: me.id, rank: w.rank, active: false, activatedTurn: -1, promotedTurn: -1 };
-        c.log(`${me.name} places a ${RANK_NAMES[w.rank]}.`, me.id);
-      }
-      c.updateGrandRoute();
+      // The victim picks which warden to give up; then you may place one of that rank.
+      askEach(s, c, { kind: 'defector', by: me.id, queue: [victim.id] });
       return;
     }
     case 'envoy': {
@@ -583,13 +565,8 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
     case 'unrest': {
       spend();
       const mine = publicPointsOf(s, me.id);
-      for (const p of others) {
-        if (publicPointsOf(s, p.id) < mine) continue;
-        let n = Math.floor(handSize(p) / 2);
-        if (!n) continue;
-        c.log(`${p.name} discards ${n} cards.`, p.id);
-        while (n-- > 0) toBank(s, p, mostHeld(p)!);
-      }
+      const hit = seatOrder().filter((p) => publicPointsOf(s, p.id) >= mine && Math.floor(handSize(p) / 2) > 0);
+      askEach(s, c, { kind: 'unrest', by: me.id, queue: hit.map((p) => p.id) });
       return;
     }
     case 'muster': {
@@ -604,14 +581,8 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
     case 'feast': {
       spend();
       const mine = publicPointsOf(s, me.id);
-      for (const p of others) {
-        if (publicPointsOf(s, p.id) <= mine) continue;
-        for (let i = 0; i < 2; i++) {
-          const g = mostHeld(p);
-          if (g) move(p, me, g);
-        }
-        c.log(`${p.name} gives ${me.name} 2 cards.`, p.id);
-      }
+      const richer = seatOrder().filter((p) => publicPointsOf(s, p.id) > mine && pool(p).length > 0);
+      askEach(s, c, { kind: 'feast', by: me.id, queue: richer.map((p) => p.id) });
       return;
     }
     default:
@@ -665,4 +636,145 @@ export function defaultPick(s: GameState): string[] {
     else copy.hand[c]--;
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Choices other players make for a card, one player at a time
+
+/** Starts a round of answers, or skips it if nobody has to answer. */
+function askEach(s: GameState, c: { setPhase: (p: GameState['phase']) => void }, choice: CardChoice) {
+  if (!choice.queue.length) return;
+  s.frontier!.cardChoice = choice;
+  c.setPhase('cardChoice');
+}
+
+/** The tied top defenders of a held raid each pick the Guild deck they draw from. */
+export function askForDecks(s: GameState, tied: Player[], c: { setPhase: (p: GameState['phase']) => void }) {
+  askEach(s, c, { kind: 'deck', by: s.players[s.current].id, queue: tied.map((p) => p.id) });
+}
+
+/** How many cards this player must hand over or discard for the current choice. */
+export function answerSize(s: GameState, id: string): number {
+  const ch = s.frontier?.cardChoice;
+  if (!ch || ch.queue[0] !== id) return 0;
+  const p = byId(s, id);
+  if (ch.kind === 'exchange') return 1;
+  if (ch.kind === 'feast') return Math.min(2, pool(p).length);
+  if (ch.kind === 'unrest') return Math.floor(handSize(p) / 2);
+  return 0;
+}
+
+/** Checks that the player holds these cards (goods only for Exchange). */
+function checkCards(p: Player, cards: Card[], need: number, goodsOnly: boolean) {
+  if (cards.length !== need) fail(`Pick ${need} card${need === 1 ? '' : 's'}`);
+  const count = new Map<Card, number>();
+  for (const x of cards) count.set(x, (count.get(x) ?? 0) + 1);
+  for (const [x, n] of count) {
+    if (goodsOnly && !isGood(x)) fail('Pick a good');
+    if (holds(p, x) < n) fail("You don't have those cards");
+  }
+}
+
+export function answerCard(s: GameState, a: Extract<Action, { type: 'answerCard' }>, c: CardCtx & { continueRoll: (total: number) => void }) {
+  const f = s.frontier!;
+  const ch = f.cardChoice ?? fail('Nothing to answer');
+  const me = c.me;
+  if (ch.queue[0] !== me.id) fail('It is not your choice');
+  const by = byId(s, ch.by);
+  switch (ch.kind) {
+    case 'exchange': {
+      const cards = a.cards ?? [];
+      checkCards(me, cards, 1, true);
+      move(me, by, cards[0]);
+      const r = ch.resource && by.hand[ch.resource] > 0 ? ch.resource : (mostHeld(by, RESOURCES) as Resource | null);
+      if (r) move(by, me, r);
+      c.log(`${me.name} and ${by.name} exchange cards.`, me.id);
+      break;
+    }
+    case 'feast': {
+      const cards = a.cards ?? [];
+      checkCards(me, cards, answerSize(s, me.id), false);
+      for (const x of cards) move(me, by, x);
+      c.log(`${me.name} gives ${by.name} ${cards.length} cards.`, me.id);
+      break;
+    }
+    case 'unrest': {
+      const cards = a.cards ?? [];
+      checkCards(me, cards, answerSize(s, me.id), false);
+      for (const x of cards) toBank(s, me, x);
+      c.log(`${me.name} discards ${cards.length} cards.`, me.id);
+      break;
+    }
+    case 'defector': {
+      const v = a.vertex ?? fail('Pick one of your wardens');
+      const w = f.wardens[v];
+      if (!w || w.owner !== me.id) fail('Pick one of your wardens');
+      delete f.wardens[v];
+      c.updateGrandRoute();
+      c.log(`${me.name} loses a ${RANK_NAMES[w.rank]}.`, me.id);
+      // The card's player may now place one of the same rank, if they have one left and somewhere to put it.
+      if (wardenCount(s, by.id, w.rank) < 2 && wardenSpots(s, by.id).length) {
+        f.cardChoice = { kind: 'defectorPlace', by: by.id, queue: [by.id], rank: w.rank };
+        return;
+      }
+      break;
+    }
+    case 'defectorPlace': {
+      const v = a.vertex ?? null;
+      if (v !== null) {
+        if (!wardenSpots(s, me.id).includes(v)) fail('Place it on an empty spot on your roads');
+        f.wardens[v] = { owner: me.id, rank: ch.rank!, active: false, activatedTurn: -1, promotedTurn: -1 };
+        c.updateGrandRoute();
+        c.log(`${me.name} places a ${RANK_NAMES[ch.rank!]}.`, me.id);
+      }
+      break;
+    }
+    case 'deck': {
+      const g = a.guild ?? fail('Pick a deck');
+      const decks = f.decks!;
+      if (!decks[g].length && GUILDS.some((x) => decks[x].length)) fail('That deck is empty: pick another');
+      if (!drawCard(s, me, g, c)) c.log('Every Guild deck is empty.');
+      break;
+    }
+  }
+  ch.queue.shift();
+  if (ch.queue.length) return;
+  f.cardChoice = null;
+  if (ch.kind === 'deck') {
+    if (f.pendingLoss.length) return c.setPhase('raidLoss');
+    const total = f.pendingRoll!;
+    f.pendingRoll = null;
+    c.continueRoll(total);
+  } else c.setPhase('main');
+}
+
+/** A sensible answer for the turn timer and bots. */
+export function defaultAnswer(s: GameState): Extract<Action, { type: 'answerCard' }> {
+  const ch = s.frontier!.cardChoice!;
+  const p = byId(s, ch.queue[0]);
+  const giveUp = (n: number, kinds?: readonly Card[]) => {
+    const copy = structuredClone(p);
+    const out: Card[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = mostHeld(copy, kinds);
+      if (!x) break;
+      out.push(x);
+      if (isGood(x)) copy.frontier!.goods[x]--;
+      else copy.hand[x]--;
+    }
+    return out;
+  };
+  switch (ch.kind) {
+    case 'exchange':
+      return { type: 'answerCard', cards: giveUp(1, GOODS) };
+    case 'feast':
+    case 'unrest':
+      return { type: 'answerCard', cards: giveUp(answerSize(s, p.id)) };
+    case 'defector':
+      return { type: 'answerCard', vertex: defectorWarden(s, p.id) };
+    case 'defectorPlace':
+      return { type: 'answerCard', vertex: wardenSpots(s, p.id)[0] ?? null };
+    case 'deck':
+      return { type: 'answerCard', guild: tieDeckFor(s, p) };
+  }
 }

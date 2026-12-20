@@ -184,6 +184,16 @@ export function parseAction(input: unknown): Action {
       if (!Array.isArray(a.take) || a.take.length < 1 || a.take.length > 2) return bad('take');
       return { type: a.type, take: a.take.map((x) => str(x, 'card')) };
     }
+    case 'answerCard': {
+      const out: Extract<Action, { type: 'answerCard' }> = { type: a.type };
+      if (a.cards != null) {
+        if (!Array.isArray(a.cards) || a.cards.length > 60) return bad('cards');
+        out.cards = a.cards.map((c) => card(c, 'card'));
+      }
+      if (a.vertex !== undefined) out.vertex = a.vertex === null ? null : int(a.vertex, 'vertex');
+      if (a.guild != null) out.guild = guild(a.guild);
+      return out;
+    }
     case 'rollDice':
     case 'buyFortune':
     case 'playGuard':

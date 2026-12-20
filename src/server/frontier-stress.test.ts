@@ -87,6 +87,8 @@ function check(s: GameState, goodsTotal: number) {
   }
   if (s.phase === 'cardPick') expect(f.cardPick).toBeTruthy();
   else expect(f.cardPick ?? null).toBeNull();
+  if (s.phase === 'cardChoice') expect(f.cardChoice?.queue.length).toBeGreaterThan(0);
+  else expect(f.cardChoice ?? null).toBeNull();
   if (s.phase !== 'ended') expect(actingPlayers(s).length, `nobody can act in ${s.phase}`).toBeGreaterThan(0);
   if (s.phase === 'ended') expect(totalPoints(s, s.winner!)).toBeGreaterThanOrEqual(s.settings.pointsToWin);
 }
@@ -261,6 +263,10 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       ...me.frontier!.cards!.map((card): Action => ({ type: 'discardGuildCard', card })),
       { type: 'pickCards', take: [pick([...RESOURCES, ...GOODS]), pick([...RESOURCES, ...GOODS])] },
       { type: 'pickCards', take: [pick(s.players.flatMap((p) => p.frontier!.cards!).concat(['muster']))] },
+      { type: 'answerCard', cards: [pick([...RESOURCES, ...GOODS]), pick([...RESOURCES, ...GOODS]), pick([...RESOURCES, ...GOODS])].slice(rng.int(3)) },
+      { type: 'answerCard', vertex: pick(Object.keys(s.frontier!.wardens).map(Number).concat([0])) },
+      { type: 'answerCard', vertex: null },
+      { type: 'answerCard', guild: pick([...GUILDS]) },
       { type: 'bankTrade', give: pick([...RESOURCES, ...GOODS]), get: pick([...RESOURCES, ...GOODS]) },
       { type: 'discard', cards: emptyCounts(), goods: emptyGoods() },
       { type: 'moveRaider', tile: rng.int(s.board.tiles.length) },

@@ -16,6 +16,20 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
     return v.frontier?.displaced?.owner === me.id ? 'Your warden was pushed: tap where it goes' : `Waiting for ${nameOf(v.frontier!.displaced!.owner)} to move a warden`;
   if (v.phase === 'cardPick')
     return v.frontier?.cardPick?.by === me.id ? 'Pick the cards to take' : `${nameOf(v.frontier!.cardPick!.by)} is looking at ${nameOf(v.frontier!.cardPick!.victim)}'s cards`;
+  if (v.phase === 'cardChoice') {
+    const ch = v.frontier!.cardChoice!;
+    const who = ch.queue[0];
+    if (who !== me.id) return ch.kind === 'deck' ? `${nameOf(who)} is picking a Guild deck` : `Waiting for ${nameOf(who)} to answer ${nameOf(ch.by)}'s card`;
+    const MINE: Record<typeof ch.kind, string> = {
+      exchange: `Exchange: pick a good to give ${nameOf(ch.by)}`,
+      feast: `Feast: pick the cards to give ${nameOf(ch.by)}`,
+      unrest: 'Unrest: pick the cards to discard',
+      defector: `Defector: tap the warden you give up to ${nameOf(ch.by)}`,
+      defectorPlace: 'Tap where your new warden goes, or skip',
+      deck: 'Pick the Guild deck you draw from',
+    };
+    return MINE[ch.kind];
+  }
   if (v.phase === 'setup')
     return myTurn
       ? `Tap a bubble to place your ${v.setupStep?.round === 1 ? 'second' : 'first'} ${v.setupStep?.expect === 'village' ? piece : 'Road'}`

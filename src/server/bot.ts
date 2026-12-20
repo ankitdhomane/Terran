@@ -18,6 +18,7 @@ import {
   cardsOf,
   cheapestCard,
   defaultPick,
+  defaultAnswer,
   defectorWarden,
   schemeTargets,
   traderTiles,
@@ -132,6 +133,7 @@ export function botAction(s: GameState, id: string): Action | null {
   if (isFrontier(s)) {
     const f = s.frontier!;
     if (s.phase === 'cardPick' && f.cardPick?.by === id) return { type: 'pickCards', take: defaultPick(s) };
+    if (s.phase === 'cardChoice' && f.cardChoice?.queue[0] === id) return defaultAnswer(s);
     if (f.pendingCardDiscard?.includes(id)) return { type: 'discardGuildCard', card: cheapestCard(cardsOf(me)) };
   }
 
@@ -294,11 +296,7 @@ function cardTries(s: GameState, me: Player): Action[] {
   if (has('pathfinders') && legalRoadSpots(s, id).length) out.push({ type: 'playGuildCard', card: 'pathfinders' });
   if (has('defector')) {
     const victim = others.find((p) => defectorWarden(s, p.id) !== null);
-    if (victim) {
-      const spot = wardenSpots(s, id)[0];
-      out.push({ type: 'playGuildCard', card: 'defector', victim: victim.id, vertex: spot ?? null });
-      out.push({ type: 'playGuildCard', card: 'defector', victim: victim.id, vertex: null });
-    }
+    if (victim) out.push({ type: 'playGuildCard', card: 'defector', victim: victim.id });
   }
   if (has('scheme')) out.push({ type: 'playGuildCard', card: 'scheme', vertex: schemeTargets(s, id)[0] });
   if (has('scaffolding') && GUILDS.some((g) => guildBlocker(s, id, g)?.startsWith('You need ') && me.frontier!.goods[GUILD_GOOD[g]] + 1 >= me.frontier!.guilds[g] + 1))

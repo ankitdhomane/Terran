@@ -65,6 +65,21 @@ export const POINT_CARDS: readonly GuildCardId[] = ['library', 'charter'];
 /** Most Guild cards you may keep (point cards don't count). */
 export const GUILD_HAND_LIMIT = 4;
 
+/**
+ * A choice other players make, one at a time from `queue`:
+ * exchange (give a good), feast (give 2 cards), unrest (discard half), defector (give up a warden),
+ * defectorPlace (the card's player places the new warden), deck (a tied top defender picks a Guild deck).
+ */
+export interface CardChoice {
+  kind: 'exchange' | 'feast' | 'unrest' | 'defector' | 'defectorPlace' | 'deck';
+  by: string;
+  queue: string[];
+  /** Exchange: the resource the card's player gives back. */
+  resource?: Resource | null;
+  /** Defector: rank of the warden given up. */
+  rank?: WardenRank;
+}
+
 /** A card being resolved that needs the player to pick from another player's hidden cards. */
 export interface CardPick {
   card: 'broker' | 'informant';
@@ -100,6 +115,8 @@ export interface FrontierState {
   turnEffects?: { scaffolding?: 'ready' | 'used'; caravan?: Card | null };
   /** Broker or Informant waiting for its player to pick. */
   cardPick?: CardPick | null;
+  /** Players answering a card (or a tied raid), one at a time. */
+  cardChoice?: CardChoice | null;
 }
 
 export const emptyGoods = (): GoodsCounts => ({ charts: 0, cloth: 0, coin: 0 });
@@ -244,6 +261,7 @@ export type Phase =
   | 'raidLoss' // Frontier: players pick which town the raiders take
   | 'pushRelocate' // Frontier: a pushed warden's owner moves it
   | 'cardPick' // Frontier: Broker or Informant, picking from another player's cards
+  | 'cardChoice' // Frontier: other players answer a card, or tied defenders pick a deck
   | 'ended';
 
 export interface LogEntry {
@@ -379,7 +397,8 @@ export type Action =
   | { type: 'takeWellspring'; resource: Resource }
   | ({ type: 'playGuildCard'; card: GuildCardId } & CardParams)
   | { type: 'discardGuildCard'; card: GuildCardId }
-  | { type: 'pickCards'; take: string[] };
+  | { type: 'pickCards'; take: string[] }
+  | { type: 'answerCard'; cards?: Card[]; vertex?: number | null; guild?: Guild };
 
 /** Choices a Guild card can need. Each card reads only the ones it uses. */
 export interface CardParams {

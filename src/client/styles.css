@@ -807,3 +807,10 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 }
 /* With Guild cards in the row, let it scroll sideways rather than squeeze the resource cards under them. */
 .dock-cards:has(.guild-hand) .hand { flex-shrink: 0; }
+
+/* Tied defenders pick a Guild deck */
+.deck-pick { display: flex; gap: 12px; justify-content: center; margin: 10px 0 4px; }
+.deck-pick .guild-card { width: 84px; height: 112px; flex-direction: column; }
+.deck-pick .guild-card:disabled { opacity: .4; }
+.deck-pick .deck-left { opacity: .75; font-size: .62rem; }
+.deck-pick .fortune small { display: block; }

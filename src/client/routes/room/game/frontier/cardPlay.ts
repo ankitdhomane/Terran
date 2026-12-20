@@ -1,5 +1,5 @@
 import { legalRaiderTiles, legalRoadSpots, legalTownSpots, type GameView } from '@shared/engine';
-import { promoteBlocker, rampartSpots, wardenSpots, wardensOf } from '@shared/frontier';
+import { promoteBlocker, rampartSpots, wardensOf } from '@shared/frontier';
 import { openRoads, schemeTargets, surveyorTiles, traderTiles } from '@shared/guildCards';
 import type { CardParams, GameState, GuildCardId } from '@shared/types';
 import type { Highlights } from '../board/BoardView';
@@ -7,7 +7,7 @@ import type { Highlights } from '../board/BoardView';
 /** What a card asks for in its dialog, before any taps on the board. */
 export type DialogNeed = 'dice' | 'resource' | 'good' | 'pick' | 'victim' | 'richerVictim' | 'cardVictim' | 'wardenVictim';
 /** What a card asks you to tap on the board, in order. */
-export type BoardNeed = 'vertex' | 'vertices' | 'tiles' | 'tile' | 'edge' | 'rebuild' | 'place';
+export type BoardNeed = 'vertex' | 'vertices' | 'tiles' | 'tile' | 'edge' | 'rebuild';
 
 export const DIALOG_NEEDS: Partial<Record<GuildCardId, DialogNeed>> = {
   foresight: 'dice',
@@ -29,7 +29,6 @@ export const BOARD_NEEDS: Partial<Record<GuildCardId, BoardNeed>> = {
   trader: 'tile',
   magistrate: 'tile',
   envoy: 'edge',
-  defector: 'place',
 };
 
 /** A card being aimed at the board. */
@@ -47,7 +46,6 @@ export const AIM_HINT: Record<BoardNeed, (card: GuildCardId) => string> = {
   tile: (c) => (c === 'trader' ? 'Tap a tile next to your buildings for the Trader' : 'Tap a tile for the Robber'),
   edge: () => 'Tap a road with an open end to remove it',
   rebuild: () => 'Tap where your road goes back, or skip',
-  place: () => 'Tap where your new warden goes, or skip',
 };
 
 /** Where on the board the current step can land. */
@@ -74,7 +72,5 @@ export function aimHighlights(v: GameView, me: string, aim: CardAim): Highlights
       p.roadsLeft++;
       return { edges: legalRoadSpots(without, me).filter((e) => e !== aim.params.edge) };
     }
-    case 'place':
-      return { vertices: wardenSpots(s, me) };
   }
 }

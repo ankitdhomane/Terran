@@ -61,12 +61,13 @@ import {
   cheapestCard,
   defaultPick,
   discardCard,
-  drawCard,
+  answerCard,
+  askForDecks,
+  defaultAnswer,
   drawForOmen,
   pickCards,
   playGuildCard,
   settleCardDiscards,
-  tieDeckFor,
 } from './guildCards';
 
 export { GameError };
@@ -632,7 +633,13 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (f.pendingWellspring.length) settleWellspring(s, fctx);
       if (f.pendingCardDiscard?.length) settleCardDiscards(s, fctx);
       if (rollOmen(s, fctx)) {
-        for (const p of resolveRaid(s, fctx)) drawCard(s, p, tieDeckFor(s, p), fctx);
+        const tied = resolveRaid(s, fctx);
+        if (tied.length && f.decks) {
+          // Tied top defenders each pick a deck to draw from before the roll carries on.
+          f.pendingRoll = total;
+          askForDecks(s, tied, { setPhase: (phase) => setPhase(s, phase, now) });
+          return;
+        }
         if (f.pendingLoss.length) {
           f.pendingRoll = total;
           setPhase(s, 'raidLoss', now);
@@ -1021,6 +1028,10 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       requirePhase('cardPick');
       pickCards(s, action.take, cardCtx());
       break;
+    case 'answerCard':
+      requirePhase('cardChoice');
+      answerCard(s, action, { ...cardCtx(), continueRoll: (total) => continueRoll(s, total, fctx) });
+      break;
     default:
       if (!isFrontierAction(action)) fail('Unknown action');
       applyFrontierAction(s, action, {
@@ -1109,6 +1120,8 @@ export function autoAct(state: GameState, now = Date.now()): GameState {
       return s;
     case 'cardPick':
       return applyAction(s, s.frontier!.cardPick!.by, { type: 'pickCards', take: defaultPick(s) }, now);
+    case 'cardChoice':
+      return applyAction(s, s.frontier!.cardChoice!.queue[0], defaultAnswer(s), now);
     case 'raidLoss':
     case 'pushRelocate':
       for (const id of actingPlayers(s)) {

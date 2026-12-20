@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, autoAct, createGame, legalRoadSpots, publicPoints, viewFor } from './engine';
 import { wardenSpots } from './frontier';
 import { CARD_GUILD, drawsOn, openRoads, surveyorTiles, traderTiles } from './guildCards';
-import { DEFAULT_SETTINGS, GOODS, GUILDS, RESOURCES, type Action, type GameState, type GuildCardId } from './types';
+import { DEFAULT_SETTINGS, GUILDS, RESOURCES, type Action, type GameState, type GuildCardId } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
 
@@ -229,16 +229,24 @@ describe('playing guild cards', () => {
     expect(t.players.find((p) => p.id === me.id)!.frontier!.goods.coin).toBe(me.frontier!.goods.coin + n);
   });
 
-  it('Exchange swaps a good for a resource with each opponent', () => {
+  it('Exchange: each opponent picks the good they give, and gets a resource back', () => {
     const s = toMain(ready());
     const me = cur(s);
     give(s, me.id, 'exchange');
     me.hand = { timber: 0, clay: 0, wool: 5, grain: 0, ore: 0 };
+    for (const p of s.players) p.frontier!.goods = { charts: 0, cloth: 0, coin: 0 };
     const o = other(s);
-    o.frontier!.goods.cloth = 1;
-    s.frontier!.goodsBank.cloth--;
-    const t = play(s, 'exchange', { resource: 'wool' });
-    expect(t.players.find((p) => p.id === me.id)!.frontier!.goods.cloth).toBe(me.frontier!.goods.cloth + 1);
+    o.frontier!.goods = { charts: 0, cloth: 2, coin: 1 };
+    let t = play(s, 'exchange', { resource: 'wool' });
+    expect(t.phase).toBe('cardChoice');
+    expect(t.frontier!.cardChoice).toMatchObject({ kind: 'exchange', queue: [o.id] });
+    expect(() => applyAction(t, me.id, { type: 'answerCard', cards: ['coin'] })).toThrow(/not your choice/);
+    expect(() => applyAction(t, o.id, { type: 'answerCard', cards: ['timber'] })).toThrow(/good/);
+    // They pick coin even though they hold more cloth.
+    t = applyAction(t, o.id, { type: 'answerCard', cards: ['coin'] });
+    expect(t.phase).toBe('main');
+    expect(t.frontier!.cardChoice).toBeNull();
+    expect(t.players.find((p) => p.id === me.id)!.frontier!.goods.coin).toBe(1);
     expect(t.players.find((p) => p.id === o.id)!.hand.wool).toBe(o.hand.wool + 1);
   });
 
@@ -296,17 +304,28 @@ describe('playing guild cards', () => {
     expect(count(t, me.id)).toBe(count(s, me.id) + 1);
   });
 
-  it('Defector takes a warden away and lets you place one of the same rank', () => {
+  it('Defector: the victim picks the warden, then you may place one of that rank', () => {
     const s = toMain(ready());
     const me = cur(s);
     const o = other(s);
-    const theirs = wardenSpots(s, o.id)[0];
-    s.frontier!.wardens[theirs] = { owner: o.id, rank: 3, active: true, activatedTurn: 0, promotedTurn: 0 };
+    const [a, b] = wardenSpots(s, o.id);
+    s.frontier!.wardens[a] = { owner: o.id, rank: 3, active: true, activatedTurn: 0, promotedTurn: 0 };
+    s.frontier!.wardens[b] = { owner: o.id, rank: 1, active: false, activatedTurn: -1, promotedTurn: -1 };
     give(s, me.id, 'defector');
-    const spot = wardenSpots(s, me.id)[0];
-    const t = play(s, 'defector', { victim: o.id, vertex: spot });
-    expect(t.frontier!.wardens[theirs]).toBeUndefined();
-    expect(t.frontier!.wardens[spot]).toMatchObject({ owner: me.id, rank: 3, active: false });
+    let t = play(s, 'defector', { victim: o.id });
+    expect(t.frontier!.cardChoice).toMatchObject({ kind: 'defector', queue: [o.id] });
+    expect(() => applyAction(t, o.id, { type: 'answerCard', vertex: wardenSpots(s, me.id)[0] })).toThrow(/your wardens/);
+    t = applyAction(t, o.id, { type: 'answerCard', vertex: b });
+    expect(t.frontier!.wardens[b]).toBeUndefined();
+    expect(t.frontier!.wardens[a]).toBeDefined();
+    expect(t.frontier!.cardChoice).toMatchObject({ kind: 'defectorPlace', queue: [me.id], rank: 1 });
+    const spot = wardenSpots(t, me.id)[0];
+    const placed = applyAction(t, me.id, { type: 'answerCard', vertex: spot });
+    expect(placed.frontier!.wardens[spot]).toMatchObject({ owner: me.id, rank: 1, active: false });
+    expect(placed.phase).toBe('main');
+    const skipped = applyAction(t, me.id, { type: 'answerCard', vertex: null });
+    expect(skipped.frontier!.wardens[spot]).toBeUndefined();
+    expect(skipped.phase).toBe('main');
   });
 
   it('Envoy removes an open-ended road and gives the piece back', () => {
@@ -332,15 +351,21 @@ describe('playing guild cards', () => {
     expect(['pushRelocate', 'main']).toContain(t.phase);
   });
 
-  it('Unrest halves the hands of players with at least your points', () => {
+  it('Unrest: each player hit picks which half of their hand to discard', () => {
     const s = toMain(ready());
     const me = cur(s);
     give(s, me.id, 'unrest');
     const o = other(s);
-    o.hand = { timber: 4, clay: 2, wool: 0, grain: 0, ore: 0 };
     for (const p of s.players) p.frontier!.goods = { charts: 0, cloth: 0, coin: 0 };
-    const t = play(s, 'unrest');
-    expect(RESOURCES.reduce((n, r) => n + t.players.find((p) => p.id === o.id)!.hand[r], 0)).toBe(3);
+    o.hand = { timber: 4, clay: 2, wool: 0, grain: 0, ore: 0 };
+    let t = play(s, 'unrest');
+    expect(t.frontier!.cardChoice!.queue[0]).toBe(o.id);
+    expect(() => applyAction(t, o.id, { type: 'answerCard', cards: ['clay', 'clay'] })).toThrow(/Pick 3/);
+    expect(() => applyAction(t, o.id, { type: 'answerCard', cards: ['clay', 'clay', 'clay'] })).toThrow(/have those/);
+    t = applyAction(t, o.id, { type: 'answerCard', cards: ['clay', 'clay', 'timber'] });
+    while (t.phase === 'cardChoice') t = autoAct(t, 1000);
+    expect(t.players.find((p) => p.id === o.id)!.hand).toMatchObject({ timber: 3, clay: 0 });
+    expect(t.phase).toBe('main');
   });
 
   it('Informant takes one of an opponent\u2019s Guild cards', () => {
@@ -357,17 +382,39 @@ describe('playing guild cards', () => {
     expect(cardTotal(t)).toBe(54);
   });
 
-  it('Feast takes 2 cards from everyone ahead of you', () => {
+  it('Feast: everyone ahead of you picks the 2 cards they give', () => {
     const s = toMain(ready());
     const me = cur(s);
     const o = other(s);
     give(s, me.id, 'feast');
     o.frontier!.shields = 2;
-    o.hand.clay += 3;
-    s.bank.clay -= 3;
-    const count = (x: GameState, id: string) => RESOURCES.reduce((n, r) => n + x.players.find((p) => p.id === id)!.hand[r], 0) + GOODS.reduce((n, g) => n + x.players.find((p) => p.id === id)!.frontier!.goods[g], 0);
-    const t = play(s, 'feast');
-    expect(count(t, me.id)).toBe(count(s, me.id) + 2);
+    o.hand = { timber: 3, clay: 3, wool: 0, grain: 0, ore: 0 };
+    let t = play(s, 'feast');
+    expect(t.frontier!.cardChoice).toMatchObject({ kind: 'feast', queue: [o.id] });
+    t = applyAction(t, o.id, { type: 'answerCard', cards: ['clay', 'timber'] });
+    expect(t.players.find((p) => p.id === me.id)!.hand.clay).toBe(me.hand.clay + 1);
+    expect(t.players.find((p) => p.id === me.id)!.hand.timber).toBe(me.hand.timber + 1);
+    expect(t.phase).toBe('main');
+  });
+
+  it('tied top defenders each pick the deck they draw from, then the roll carries on', () => {
+    const s = ready();
+    const [a, b] = [cur(s), other(s)];
+    s.phase = 'cardChoice';
+    s.hasRolled = true;
+    s.frontier!.pendingRoll = 5;
+    s.frontier!.cardChoice = { kind: 'deck', by: a.id, queue: [a.id, b.id] };
+    s.frontier!.decks!.order = [];
+    expect(() => applyAction(s, b.id, { type: 'answerCard', guild: 'learning' })).toThrow(/not your choice/);
+    expect(() => applyAction(s, a.id, { type: 'answerCard', guild: 'order' })).toThrow(/empty/);
+    let t = applyAction(s, a.id, { type: 'answerCard', guild: 'commerce' });
+    t = applyAction(t, b.id, { type: 'answerCard', guild: 'learning' });
+    const all = (x: GameState, id: string) => [...x.players.find((p) => p.id === id)!.frontier!.cards!, ...x.players.find((p) => p.id === id)!.frontier!.pointCards!];
+    expect(all(t, a.id).map((c) => CARD_GUILD[c])).toEqual(['commerce']);
+    expect(all(t, b.id).map((c) => CARD_GUILD[c])).toEqual(['learning']);
+    expect(t.frontier!.cardChoice).toBeNull();
+    expect(t.frontier!.pendingRoll).toBeNull();
+    expect(t.phase).toBe('main');
   });
 
   it('puts played cards back under their deck', () => {

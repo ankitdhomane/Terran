@@ -678,6 +678,7 @@ export function frontierActors(s: GameState): string[] | null {
   if (s.phase === 'raidLoss') return [...f.pendingLoss];
   if (s.phase === 'pushRelocate') return f.displaced ? [f.displaced.owner] : [];
   if (s.phase === 'cardPick') return f.cardPick ? [f.cardPick.by] : [];
+  if (s.phase === 'cardChoice') return f.cardChoice?.queue.length ? [f.cardChoice.queue[0]] : [];
   return null;
 }
 
