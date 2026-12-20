@@ -20,6 +20,11 @@ export interface MapDef {
   layout: string[];
   /** Terrain for the `o` tiles (and `x` tiles, unless fogTerrain is given), shuffled each game. */
   terrain: Partial<Record<TerrainType, number>>;
+  /**
+   * Open regions: every connected group of `o` tiles gets one of each `terrain` and `numbers`, and
+   * the rest of the open terrain and `allNumbers` are shared out between the groups.
+   */
+  openRegions?: { terrain: TerrainType[]; numbers: number[]; allNumbers: number[] };
   /** Terrain for the `x` (fog) tiles only, shuffled each game. */
   fogTerrain?: Partial<Record<TerrainType, number>>;
   numbers: number[];
@@ -28,11 +33,16 @@ export interface MapDef {
   fortunes: Record<FortuneType, number>;
   /** Harbors on the coast of an inner lake, as opposed to the outer coast (`harbors`). */
   lakeHarbors?: (Resource | null)[];
+  /** Harbors go only on the coast of `o` tiles (the open, random ones), never by fog or fixed tiles. */
+  harborsOnOpenCoast?: boolean;
   /** Classic rules only (Frontier's tile effects don't mix with fog yet). */
   classicOnly?: boolean;
   /** Only when the host picks it: never chosen by "Random map". */
   pickOnly?: boolean;
 }
+
+/** A Gold tile always carries a 6 (Ankit's rule). */
+export const GOLD_NUMBER = 6;
 
 /** Layout letters for tiles whose terrain never changes. */
 export const FIXED_TILES: Record<string, TerrainType> = {
@@ -232,6 +242,42 @@ export const MAPS: Record<MapId, MapDef> = {
     lakeHarbors: Array(6).fill('timber'),
     resourceCardsEach: 30, // 24 forests: a bigger bank so timber doesn't run dry
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
+    classicOnly: true,
+    pickOnly: true,
+  },
+  goldBasin: {
+    id: 'goldBasin',
+    name: 'Gold Basin',
+    blurb: 'Two green coasts, a wall of desert, and a misty basin of ore round a Gold tile.',
+    minPlayers: 5,
+    maxPlayers: 8,
+    // Green coasts (o) at both ends, a wall of desert (w), and a basin in fog (x) round a Gold tile
+    // (g) that everyone can see. Ore is only found in the basin.
+    layout: [
+      ' o o w x x x x w o o',
+      'o o w x x x x x w o o',
+      ' o w x x x x x x w o',
+      '  w x x x g x x x w',
+      ' o w x x x x x x w o',
+      'o o w x x x x x w o o',
+      ' o o w x x x x w o o',
+    ],
+    terrain: { forest: 5, hills: 5, pasture: 5, field: 5 },
+    fogTerrain: { mountain: 16, forest: 5, hills: 5, pasture: 5, field: 5 },
+    // 57 numbers: 20 coast tiles, 36 in the basin and the Gold tile.
+    numbers: [...repeat([2, 12], 3), ...repeat([3, 11], 5), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
+    // Ore is all out in the basin, so the coasts trade for it 2 for 1.
+    harbors: [null, null, null, null, null, null, null, null, 'ore', 'ore', 'ore', 'ore'],
+    harborsOnOpenCoast: true,
+    // Like the reference: each coast gets one of each resource plus one extra, and the numbers
+    // 4, 5, 9 and 10 plus a 6 or an 8, so the tiles you can see from the start are good ones.
+    openRegions: {
+      terrain: ['forest', 'hills', 'pasture', 'field'],
+      numbers: [4, 5, 9, 10],
+      allNumbers: [...repeat([4, 5, 9, 10], 4), 6, 6, 8, 8],
+    },
+    resourceCardsEach: 30,
+    fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     classicOnly: true,
     pickOnly: true,
   },

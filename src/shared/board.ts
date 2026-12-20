@@ -1,6 +1,6 @@
 // Board geometry and random board generation.
 
-import { FIXED_TILES, MAPS, tileCentres, tileLetters, type MapDef } from './maps';
+import { FIXED_TILES, GOLD_NUMBER, MAPS, tileCentres, tileLetters, type MapDef } from './maps';
 import { Rng } from './rng';
 import type { Board, Edge, Harbor, MapId, Resource, TerrainType, Tile, Vertex } from './types';
 
@@ -113,9 +113,23 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   // across the five resources, and prefer boards where equal numbers don't sit side by side.
   const neighbors = board.tiles.map((t) => tileNeighbors(board, t.id));
   const isRed = (v: number) => v === 6 || v === 8;
-  const reds = def.numbers.filter(isRed);
-  const nonReds = def.numbers.filter((v) => !isRed(v));
-  // Gold never gets a 6 or an 8: a card of your choice that often would be too strong.
+  // Gold is always a 6: that 6 comes out of the pool first.
+  const goldCount = terrains.filter((t) => t === 'gold').length;
+  const free = [...def.numbers];
+  for (let i = 0; i < goldCount; i++) {
+    const at = free.indexOf(GOLD_NUMBER);
+    if (at < 0) throw new Error(`Map ${mapId}: no ${GOLD_NUMBER} left for the Gold tile`);
+    free.splice(at, 1);
+  }
+  // Maps with open regions (Gold Basin's four coasts) deal those tiles their own numbers.
+  for (const n of def.openRegions?.allNumbers ?? []) {
+    const at = free.indexOf(n);
+    if (at < 0) throw new Error(`Map ${mapId}: open-region number ${n} is not in the numbers list`);
+    free.splice(at, 1);
+  }
+  const regions = def.openRegions ? openGroups(board, letters) : [];
+  const reds = free.filter(isRed);
+  const nonReds = free.filter((v) => !isRed(v));
   const redKinds = terrains.filter((t) => t !== 'wasteland' && t !== 'gold');
   const producingKinds = [...new Set(redKinds)];
   // Each terrain's fair share of reds; a map with lots of one terrain (Mistwood's forests) allows more.
@@ -132,18 +146,24 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
     const numbers: (number | null)[] = layout.map(() => null);
     const producing = rng.shuffle(board.tiles.filter((t) => layout[t.id] !== 'wasteland').map((t) => t.id));
 
+    // Gold's 6 goes on first, and keeps other 6s and 8s away from it.
+    const goldTiles = goldCount ? producing.filter((t) => layout[t] === 'gold') : [];
+    for (const t of goldTiles) numbers[t] = GOLD_NUMBER;
+    const preset = [...goldTiles];
+    if (def.openRegions && !dealRegions(def.openRegions, regions, layout, numbers, neighbors, rng, preset)) continue;
+
     // Place the reds on tiles that don't touch each other and spread them across terrains.
     const redCount: Partial<Record<TerrainType, number>> = {};
-    const redTiles: number[] = [];
+    const redTiles: number[] = [...preset];
     for (const t of producing) {
-      if (redTiles.length === reds.length) break;
-      if (neighbors[t].some((n) => redTiles.includes(n))) continue;
+      if (redTiles.length === reds.length + preset.length) break;
+      if (numbers[t] !== null || neighbors[t].some((n) => redTiles.includes(n))) continue;
       if (layout[t] === 'gold' || (redCount[layout[t]] ?? 0) >= maxReds(layout[t])) continue;
       redTiles.push(t);
       redCount[layout[t]] = (redCount[layout[t]] ?? 0) + 1;
     }
-    if (redTiles.length < reds.length) continue;
-    redTiles.forEach((t, i) => (numbers[t] = reds[i]));
+    if (redTiles.length < reds.length + preset.length) continue;
+    redTiles.slice(preset.length).forEach((t, i) => (numbers[t] = reds[i]));
     const rest = rng.shuffle([...nonReds]);
     for (const t of producing) if (numbers[t] === null) numbers[t] = rest.pop()!;
     valid++;
@@ -159,6 +179,63 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
 
   placeHarbors(board, def, rng);
   return board;
+}
+
+/** The connected groups of open (`o`) tiles: Gold Basin's four coasts. */
+function openGroups(board: Board, letters: string[]): number[][] {
+  const open = new Set(letters.flatMap((ch, i) => (ch === 'o' ? [i] : [])));
+  const groups: number[][] = [];
+  const seen = new Set<number>();
+  for (const start of open) {
+    if (seen.has(start)) continue;
+    const group = [start];
+    seen.add(start);
+    for (let i = 0; i < group.length; i++)
+      for (const n of tileNeighbors(board, group[i])) if (open.has(n) && !seen.has(n)) seen.add(n), group.push(n);
+    groups.push(group);
+  }
+  return groups;
+}
+
+/**
+ * Deals each open region one of every terrain and number in `region`, then shares out what's left
+ * of the open terrain and numbers one at a time, so every coast gets a similar mix.
+ * Returns false if the 6s and 8s ended up touching (the caller tries another deal).
+ */
+function dealRegions(
+  region: NonNullable<MapDef['openRegions']>,
+  groups: number[][],
+  layout: TerrainType[],
+  numbers: (number | null)[],
+  neighbors: number[][],
+  rng: Rng,
+  reds: number[],
+): boolean {
+  const take = (all: number[] | TerrainType[], base: (number | TerrainType)[], times: number) => {
+    const left = [...all] as (number | TerrainType)[];
+    for (let i = 0; i < times; i++) for (const b of base) left.splice(left.indexOf(b), 1);
+    return rng.shuffle(left);
+  };
+  const openTerrain = groups.flat().map((t) => layout[t]);
+  const extraTerrain = take(openTerrain, region.terrain, groups.length) as TerrainType[];
+  const extraNumbers = take(region.allNumbers, region.numbers, groups.length) as number[];
+  for (const group of groups) {
+    const terrain = rng.shuffle([...region.terrain, ...extraTerrain.splice(0, group.length - region.terrain.length)]);
+    group.forEach((t, i) => (layout[t] = terrain[i]));
+    let nums: number[] = [];
+    const want = [...region.numbers, ...extraNumbers.splice(0, group.length - region.numbers.length)];
+    for (let tries = 0; ; tries++) {
+      if (tries === 30) return false;
+      nums = rng.shuffle([...want]);
+      const red = group.filter((_, i) => nums[i] === 6 || nums[i] === 8);
+      if (!red.some((t) => neighbors[t].some((n) => red.includes(n) || reds.includes(n)))) break;
+    }
+    group.forEach((t, i) => {
+      numbers[t] = nums[i];
+      if (nums[i] === 6 || nums[i] === 8) reds.push(t);
+    });
+  }
+  return true;
 }
 
 function placeHarbors(board: Board, def: MapDef, rng: Rng) {
@@ -178,6 +255,9 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
       ...spreadHarbors(board, coastal.filter((e) => !facesIn(e)), def.harbors, rng),
       ...spreadHarbors(board, coastal.filter(facesIn), def.lakeHarbors, rng),
     ];
+  } else if (def.harborsOnOpenCoast) {
+    const letters = tileLetters(def);
+    chosen = spreadHarbors(board, coastal.filter((e) => letters[e.tiles[0]] === 'o'), def.harbors, rng);
   } else chosen = spreadHarbors(board, coastal, def.harbors, rng);
 
   board.harbors = chosen.map(({ edge, resource }, i): Harbor => ({ id: i, resource, edge: edge.id }));
@@ -189,7 +269,9 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
 }
 
 /** Spreads these harbors evenly round a stretch of coast, never two on one corner. */
-function spreadHarbors(board: Board, coastal: Edge[], harbors: (Resource | null)[], rng: Rng) {
+function spreadHarbors(board: Board, all: Edge[], harbors: (Resource | null)[], rng: Rng) {
+  // A harbor always sits where two tiles meet: at least one of its corners touches two tiles.
+  const coastal = all.filter((e) => board.vertices[e.a].tiles.length > 1 || board.vertices[e.b].tiles.length > 1);
   const angleOf = (e: Edge) => {
     const a = board.vertices[e.a];
     const b = board.vertices[e.b];

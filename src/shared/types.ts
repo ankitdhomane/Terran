@@ -148,7 +148,8 @@ export type MapId =
   | 'serpent'
   | 'mistwood'
   | 'desertCoves'
-  | 'goldRush';
+  | 'goldRush'
+  | 'goldBasin';
 
 export interface GameSettings {
   mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
