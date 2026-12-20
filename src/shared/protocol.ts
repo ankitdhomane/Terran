@@ -16,6 +16,8 @@ export interface RoomInfo {
   members: Member[];
   settings: GameSettings;
   started: boolean;
+  /** Your own seat's id (each player gets their own copy of the room info). */
+  you?: string;
 }
 
 export interface GameUpdate {

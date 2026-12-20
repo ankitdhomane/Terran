@@ -74,7 +74,11 @@ describe('bots', () => {
     rooms.start(room, 'host');
     expect(() => rooms.rematch(room, 'host', true)).toThrow();
     room.game!.phase = 'ended';
-    const board = room.game!.board;
+    const board = structuredClone(room.game!.board);
+    // A Surveyor swap during the game doesn't carry over: the same map is the map as it was dealt.
+    const tiles = room.game!.board.tiles;
+    const [a, b] = [tiles.find((t) => t.number === 3)!, tiles.find((t) => t.number === 4)!];
+    [a.number, b.number] = [b.number, a.number];
     rooms.rematch(room, 'host', true);
     expect(room.game!.phase).toBe('setup');
     expect(room.game!.board).toEqual(board);

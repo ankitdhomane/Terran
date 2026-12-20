@@ -37,6 +37,7 @@ import { GoldModal } from './modals/GoldModal';
 import { RobberNotice } from './frontier/RobberNotice';
 import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
+import { discardLimitFor } from '@shared/frontier';
 import { CardChoiceModal } from './frontier/CardChoiceModal';
 import { CardPickModal } from './frontier/CardPickModal';
 import { GuildDiscardModal } from './frontier/GuildDiscardModal';
@@ -306,7 +307,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards">
-          <Hand me={me} limit={v.settings.discardLimit} />
+          <Hand me={me} limit={discardLimitFor(asState(v), me.id)} />
           {v.frontier ? (
             <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
           ) : (

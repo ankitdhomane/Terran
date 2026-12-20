@@ -341,6 +341,7 @@ export function cardBlocker(s: GameState, id: string, card: GuildCardId): string
     case 'informant':
       return others.some((x) => guildCount(x)) ? null : 'No opponent holds Guild cards';
     case 'muster':
+      if (!wardensOf(s, id).length) return 'You have no wardens yet';
       return wardensOf(s, id).some(([, w]) => !w.active) ? null : 'All your wardens are already active';
     case 'feast':
       return others.some((x) => pts(x.id) > pts(id)) ? null : 'Nobody has more points than you';

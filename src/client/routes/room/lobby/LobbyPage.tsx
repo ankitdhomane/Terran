@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
 import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
-import { playerId, socket } from '@client/lib/socket';
+import { socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
 import { Avatar } from '@client/components/Avatar';
 import { MapThumb } from './MapThumb';
@@ -16,7 +16,8 @@ const ALL_MAPS = Object.keys(MAPS) as MapId[];
 
 /** Room page before the game starts: seats and bots on the left, the host's settings on the right. */
 export function LobbyPage({ room }: { room: RoomInfo }) {
-  const isHost = room.hostId === playerId;
+  const me = room.you;
+  const isHost = !!me && room.hostId === me;
   const s = room.settings;
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -33,7 +34,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
       maxPlayers: Math.min(s.maxPlayers, MODE_MAX_PLAYERS[mode]),
     });
   const maxSeats = MODE_MAX_PLAYERS[s.mode];
-  // Without Guild cards, Frontier points mostly come from buildings, so very high targets drag on.
+  // Frontier points come slowly (buildings, shields, Capitals), so very high targets drag on.
   const FRONTIER_LONG_GAME = 16;
   const tooManyForFrontier = room.members.length > MODE_MAX_PLAYERS.frontier;
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
@@ -89,7 +90,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                   {m.name}
                 </b>
                 <small>
-                  {[m.id === playerId && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
+                  {[m.id === me && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
                     .filter(Boolean)
                     .join(' · ') || 'Ready'}
                 </small>

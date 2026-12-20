@@ -486,7 +486,8 @@ function updateStrongestGuard(s: GameState, p: Player, now: number) {
 }
 
 function checkWin(s: GameState, now: number) {
-  if (s.phase === 'ended') return;
+  // Opening placement is not anyone's turn: a Frontier Village + Town is already 3 points.
+  if (s.phase === 'ended' || s.phase === 'setup') return;
   const p = currentPlayer(s);
   if (totalPoints(s, p.id) >= s.settings.pointsToWin) {
     s.phase = 'ended';

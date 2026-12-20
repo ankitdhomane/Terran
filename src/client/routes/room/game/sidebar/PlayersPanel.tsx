@@ -3,7 +3,7 @@ import type { RoomInfo } from '@shared/protocol';
 import type { Player } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { Icon } from '@client/components/Icon';
-import { defenceOf } from '@shared/frontier';
+import { defenceOf, discardLimitFor } from '@shared/frontier';
 import { asState } from '../state';
 import { GuildTrack } from '../frontier/GuildTrack';
 
@@ -14,6 +14,8 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
   const i = v.players.indexOf(p);
   const online = members.find((m) => m.id === p.id)?.connected ?? false;
   const isCurrent = i === v.current;
+  // Ramparts (Frontier) raise a player's limit by 2 each.
+  const limit = discardLimitFor(asState(v), p.id);
   return (
     <li
       data-player={p.id}
@@ -61,14 +63,14 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
           {acting.includes(p.id) && <span className="tag act">{isCurrent ? 'playing' : 'deciding'}</span>}
         </div>
         <div className="stats">
-          {v.handCounts[p.id] > v.settings.discardLimit ? (
-            <span className="stat over" title={`More than ${v.settings.discardLimit} cards: at risk on a 7`} data-player-cards={p.id}>
+          {v.handCounts[p.id] > limit ? (
+            <span className="stat over" title={`More than ${limit} cards: at risk on a 7`} data-player-cards={p.id}>
               <span className="mini-card res" />
               {v.handCounts[p.id]}
               <b className="over-mark">!</b>
             </span>
           ) : (
-            <span className="stat" title="Resource cards" data-player-cards={p.id}>
+            <span className="stat" title={v.frontier ? 'Resource cards and goods' : 'Resource cards'} data-player-cards={p.id}>
               <span className="mini-card res" />
               {v.handCounts[p.id]}
             </span>

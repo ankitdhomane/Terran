@@ -1,6 +1,7 @@
 // Socket.io wiring: turns client messages into RoomManager calls and pushes updates back.
 // Everything a client sends is untrusted, so every handler validates its input and never throws.
 
+import { createHash } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { GameError } from '../shared/errors';
 import type { ClientToServer, ServerToClient } from '../shared/protocol';
@@ -34,6 +35,21 @@ function field(payload: unknown, key: string, what: string): string {
   return v;
 }
 
+/**
+ * Each browser keeps a secret player key. Everyone else only ever sees this hash of it (in the seat list and
+ * the game), so knowing another player's id is never enough to sit in their seat and read their cards.
+ */
+export function publicId(secret: string): string {
+  return 'u' + createHash('sha256').update(secret).digest('base64url').slice(0, 16);
+}
+
+/** The caller's secret player key, turned into the public id the rooms and the game use. */
+function playerOf(payload: unknown): string {
+  const secret = field(payload, 'playerId', 'player id');
+  if (secret.length > 200) throw new GameError('Bad player id');
+  return publicId(secret);
+}
+
 /** Like field(), but an absent or odd value just becomes an empty string. */
 function optionalField(payload: unknown, key: string): string {
   const v = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>)[key] : undefined;
@@ -46,7 +62,11 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
 
   const rooms = new RoomManager({
     onRoom(room) {
-      io.to(room.code).emit('room', rooms.info(room));
+      // Sent seat by seat, so each player is told which seat is theirs.
+      for (const [sid, seat] of seats) {
+        if (seat.room !== room.code) continue;
+        io.to(sid).emit('room', { ...rooms.info(room), you: seat.playerId });
+      }
     },
     onGame(room) {
       for (const [sid, seat] of seats) {
@@ -69,7 +89,7 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       if (old && old.room !== room.code) leave(true);
       seats.set(socket.id, { room: room.code, playerId });
       socket.join(room.code);
-      socket.emit('room', rooms.info(room));
+      socket.emit('room', { ...rooms.info(room), you: playerId });
       socket.emit('game', rooms.update(room, playerId));
     };
 
@@ -90,7 +110,7 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
 
     socket.on('createRoom', (payload, ack) =>
       attempt(() => {
-        const playerId = field(payload, 'playerId', 'player id');
+        const playerId = playerOf(payload);
         leave(true);
         const room = rooms.create(playerId, optionalField(payload, 'name'));
         sit(room, playerId);
@@ -102,7 +122,7 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       attempt(() => {
         const room = rooms.get(optionalField(payload, 'code'));
         if (!room) throw new GameError('No room with that code');
-        const playerId = field(payload, 'playerId', 'player id');
+        const playerId = playerOf(payload);
         rooms.join(room, playerId, optionalField(payload, 'name'));
         sit(room, playerId);
       }, ack),

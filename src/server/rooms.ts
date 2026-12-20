@@ -15,6 +15,8 @@ export const RAIDER_MS = 10_000;
 export const LAST_MOVE_GRACE_MS = 10_000;
 /** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
 export const LOBBY_GRACE_MS = 30_000;
+/** How soon the turn timer tries again if acting for a player ever fails. */
+const AUTO_RETRY_MS = 5_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export interface Room {
@@ -37,6 +39,8 @@ export interface Room {
   frames: ReplayFrame[];
   /** Balanced dice left in the shoe when the last game ended; the next game in this room deals on from it. */
   diceShoe?: number[];
+  /** The board as it was dealt at the start of the current game, before any Surveyor swaps, for a same-map rematch. */
+  startBoard?: GameState['board'];
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -232,6 +236,7 @@ export class RoomManager {
     if (room.game) throw new GameError('The game has already started');
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
     room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), undefined, room.diceShoe);
+    room.startBoard = structuredClone(room.game.board);
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -268,7 +273,8 @@ export class RoomManager {
     room.members = room.members.filter((m) => m.connected);
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
     room.diceShoe = old.diceDeck;
-    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? old.board : undefined, room.diceShoe);
+    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? room.startBoard ?? old.board : undefined, room.diceShoe);
+    room.startBoard = structuredClone(room.game.board);
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -426,6 +432,8 @@ export class RoomManager {
       room.game = autoAct(room.game);
     } catch (e) {
       console.error('autoAct failed', e);
+      // Never leave a room frozen with no timer running: try again shortly.
+      if (this.rooms.has(room.code)) room.timer = setTimeout(() => this.timeout(room), AUTO_RETRY_MS);
       return;
     }
     this.changed(room);

@@ -74,7 +74,7 @@ function check(s: GameState, goodsTotal: number) {
   if (f.raids === 0) expect(s.raiderTile, 'robber moved before the first raid').toBe(s.board.tiles.find((t) => t.terrain === 'wasteland')!.id);
   if (s.phase === 'raidLoss') {
     expect(f.pendingLoss.length).toBeGreaterThan(0);
-    for (const id of f.pendingLoss) expect(losableTowns(s, id).length).toBeGreaterThan(1);
+    for (const id of f.pendingLoss) expect(losableTowns(s, id).length).toBeGreaterThan(0); // losers tap their town even with only one
     expect(f.pendingRoll).not.toBeNull();
   } else expect(f.pendingLoss).toEqual([]);
   for (const id of f.pendingWellspring) expect(s.players.find((p) => p.id === id)!.frontier!.guilds.learning).toBeGreaterThanOrEqual(3);
