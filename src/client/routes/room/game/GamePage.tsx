@@ -259,7 +259,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         {/* Timer on top, the dice under it, then the turn buttons. */}
         <div className="turn-box">
           <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
-          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} />
+          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} omen={shown.frontier ? shown.frontier.omen : undefined} />
           <div className="turn-controls">
             {canFlag && (
               <button

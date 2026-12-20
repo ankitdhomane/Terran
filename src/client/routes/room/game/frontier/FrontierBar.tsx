@@ -13,10 +13,8 @@ export function FrontierBar({ v }: { v: GameView }) {
   const len = f.fleetLength;
   const raiders = raidStrength(s);
   const island = islandDefence(s);
-  const omen = f.omen;
   return (
     <div className="frontier-bar" title="Each ship on the Omen die sails the fleet one space. When it lands, the island's active wardens must match the number of towns.">
-      <OmenDie face={omen} />
       <div className="fleet">
         <div className="fleet-track" style={{ '--n': len } as React.CSSProperties}>
           {Array.from({ length: len + 1 }, (_, i) => (
@@ -49,8 +47,6 @@ export function FleetRail({ v }: { v: GameView }) {
   const left = len - f.fleet;
   return (
     <div className={`fleet-rail ${left <= 2 ? 'close' : ''}`} title="Each ship on the Omen die sails the fleet one space. When it lands, the island's active wardens must match the number of towns.">
-      <span className="fr-label">Omen</span>
-      <OmenDie face={f.omen} />
       <span className="fr-label">Raiders' fleet</span>
       <div className="fr-track">
         {Array.from({ length: len + 1 }, (_, i) => (
