@@ -26,6 +26,7 @@ export type FxEvent =
   | { type: 'rampart'; player: string; vertex: number }
   | { type: 'guildUp'; player: string }
   | { type: 'raidLands' }
+  | { type: 'capital'; player: string; vertex: number }
   | { type: 'townLost'; player: string; vertex: number };
 
 /** Log lines added since the previous view. The log is capped, so match on the old last line, not on length. */
@@ -139,6 +140,11 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
 
   // Ramparts (built or from Mason) and towns lost to a raid show up on the board.
   for (const [v, owner] of Object.entries(next.frontier?.ramparts ?? {})) if (!prev.frontier?.ramparts[+v]) out.push({ type: 'rampart', player: owner, vertex: +v });
+  // A Capital raised or taken over.
+  for (const [g, cap] of Object.entries(next.frontier?.capitals ?? {})) {
+    const old = prev.frontier?.capitals[g as keyof typeof prev.frontier.capitals];
+    if (cap && (!old || old.owner !== cap.owner || old.vertex !== cap.vertex)) out.push({ type: 'capital', player: cap.owner, vertex: cap.vertex });
+  }
   for (const [v, b] of Object.entries(prev.buildings)) {
     const now = next.buildings[+v];
     if (b.kind === 'town' && (now?.kind === 'village' || now?.kind === 'ruined') && now.owner === b.owner) out.push({ type: 'townLost', player: b.owner, vertex: +v });

@@ -138,4 +138,13 @@ describe('Frontier moments', () => {
     s = applyAction(s, p.id, { type: 'loseTown', vertex: town }, 1000);
     expect(diffViews(v0, viewFor(s, 'p0'))).toContainEqual({ type: 'townLost', player: p.id, vertex: town });
   });
+  it('hears a Capital raised or taken over', () => {
+    const s = frontier();
+    const town = Number(Object.entries(s.buildings).find(([, b]) => b.owner === 'p1' && b.kind === 'town')![0]);
+    const v0 = viewFor(s, 'p0');
+    s.frontier!.capitals.order = { owner: 'p1', vertex: town };
+    const v1 = viewFor(s, 'p0');
+    expect(diffViews(v0, v1)).toContainEqual({ type: 'capital', player: 'p1', vertex: town });
+    expect(diffViews(v1, viewFor(s, 'p0')).filter((e) => e.type === 'capital')).toEqual([]);
+  });
 });

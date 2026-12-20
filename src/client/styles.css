@@ -719,6 +719,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .omen.ship { background: #e0f2fe; border-color: #7dd3fc; }
 .omen.learning, .omen.commerce, .omen.order { background: var(--gc); border-color: color-mix(in srgb, var(--gc) 70%, #000); }
 .omen svg { width: 30px; height: 30px; }
+.capital-halo { fill: color-mix(in srgb, var(--gc) 30%, transparent); stroke: var(--gc); stroke-width: 3; filter: drop-shadow(0 0 6px var(--gc)); }
 /* The Omen die next to the production dice, the same size as them. */
 .dice-pair .omen { width: 52px; height: 52px; margin: 2px; border-radius: 12px; border-width: 3px; box-shadow: 0 4px 4px rgba(0,0,0,.3); font-size: 1.6rem; animation: tumble .7s cubic-bezier(.25,.9,.35,1.15) .12s both; }
 .dice-pair .omen svg { width: 38px; height: 38px; }

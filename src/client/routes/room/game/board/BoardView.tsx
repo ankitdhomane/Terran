@@ -246,11 +246,14 @@ export function BoardView(props: {
                     <path d="M-14,6 V11 M-5,11 V16 M4,6 V11 M13,11 V16 M-21,11 H21" stroke="#6b7280" strokeWidth={1.2} />
                   </g>
                 )}
+                {/* A Capital glows in its guild's colour: green Learning, gold Commerce, blue Order. */}
+                {capital && <circle r={23} className="capital-halo" style={{ '--gc': GUILD_COLOR[capital] } as React.CSSProperties} />}
                 <g className="piece">{shape}</g>
                 {capital && (
-                  <g className="capital" transform="translate(0,-24)" filter="url(#shadow)">
-                    <path d="M-10,4 L-10,-5 L-5,-1 L0,-8 L5,-1 L10,-5 L10,4 Z" fill="#fbbf24" stroke="#1d1a14" strokeWidth={1.8} strokeLinejoin="round" />
-                    <circle cx={0} cy={0} r={2.6} fill={GUILD_COLOR[capital]} stroke="#fff" strokeWidth={1} />
+                  <g className="capital" transform="translate(0,-25)" filter="url(#shadow)" data-guild={capital}>
+                    <path d="M-12,5 L-12,-6 L-6,-1 L0,-10 L6,-1 L12,-6 L12,5 Z" fill={GUILD_COLOR[capital]} stroke="#1d1a14" strokeWidth={1.8} strokeLinejoin="round" />
+                    <path d="M-12,5 L12,5" stroke="#fff" strokeOpacity={0.5} strokeWidth={1.5} transform="translate(0,-2.5)" />
+                    <circle cx={0} cy={-0.5} r={2.8} fill="#fff" stroke="#1d1a14" strokeWidth={1} />
                   </g>
                 )}
               </g>

@@ -178,6 +178,12 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
       case 'guildUp':
         play('guildUp', { mine: e.player === view.you, vol: e.player === view.you ? 1 : 0.5 });
         break;
+      case 'capital': {
+        const own = e.player === view.you;
+        later(soundAt + 150, () => play('capital', { mine: own, vol: own ? 1 : 0.6 }));
+        if (!still) flash(board?.querySelector(`[data-vertex="${e.vertex}"]`) ?? null, 'fx-pop', 600);
+        break;
+      }
       case 'raidLands':
         play('raidLands');
         soundAt = Math.max(soundAt, 1200);

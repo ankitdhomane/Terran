@@ -33,7 +33,8 @@ export type SoundName =
   | 'rampart'
   | 'guildUp'
   | 'raidLands'
-  | 'townLost';
+  | 'townLost'
+  | 'capital';
 
 export interface PlayOptions {
   /** 0..1 loudness; other players' actions play quieter so your own feel bigger. */
@@ -456,6 +457,17 @@ const SOUNDS: Record<SoundName, (o: Out, t: number, p: PlayOptions) => void> = {
     tone(o, t, 120, 0.7, p.mine ? 0.5 : 0.3, { glide: 40, send: 0.3 });
     [0.15, 0.28, 0.4, 0.55].forEach((d, i) => knock(o, t + d, 180 - i * 20, 0.25));
     if (p.mine) [N.E4, N.D4, N.C4].forEach((f, i) => tone(o, t + 0.5 + i * 0.18, f, 0.45, 0.14, { type: 'triangle', glide: f * 0.94 }));
+  },
+  capital: (o, t, p) => {
+    // A Capital rises: stone thuds, then a royal fanfare and bells.
+    knock(o, t, 160, 0.5);
+    knock(o, t + 0.12, 200, 0.45);
+    const fan = p.mine ? 0.13 : 0.08;
+    [N.C4, N.G4, N.C5].forEach((f, i) => brass(o, t + 0.25 + i * 0.13, f, 0.3, fan));
+    brass(o, t + 0.64, N.E5, 0.9, fan);
+    brass(o, t + 0.64, N.C5, 0.9, fan * 0.8);
+    [N.C6, N.E6, N.G6, N.C7].forEach((f, i) => glock(o, t + 0.7 + i * 0.08, f, p.mine ? 0.09 : 0.05, 0.9));
+    if (p.mine) pad(o, t + 0.64, [N.C4, N.G4, N.E5], 1.6, 0.05);
   },
   lose: (o, t) => {
     // Someone else won: a gentle, warm "good game", not a sad trombone.
