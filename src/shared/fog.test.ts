@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tileNeighbors } from './board';
 import { applyAction, autoAct, createGame, legalRaiderTiles, legalVillageSpots, viewFor } from './engine';
 import { DEFAULT_SETTINGS, RESOURCES, TERRAIN_RESOURCE, countTotal, type GameSettings, type GameState } from './types';
 
@@ -145,6 +146,16 @@ describe('Gold Basin', () => {
         expect(s.fog).not.toContain(tile.id);
         expect(['wasteland', 'gold']).not.toContain(tile.terrain);
       }
+      // Each coast: one of every resource but ore, and 4, 5, 9, 10 plus a 6 or 8.
+      const open = s.board.tiles.filter((t) => !s.fog!.includes(t.id) && t.terrain !== 'wasteland' && t.terrain !== 'gold');
+      expect(open).toHaveLength(20);
+      const coasts = [open.filter((t) => t.x < 0 && t.y < 0), open.filter((t) => t.x < 0 && t.y > 0), open.filter((t) => t.x > 0 && t.y < 0), open.filter((t) => t.x > 0 && t.y > 0)];
+      for (const coast of coasts) {
+        expect(coast).toHaveLength(5);
+        for (const r of ['forest', 'hills', 'pasture', 'field']) expect(coast.map((t) => t.terrain)).toContain(r);
+        const nums = coast.map((t) => t.number!).sort((a, b) => a - b);
+        expect(nums.filter((n) => n !== 6 && n !== 8)).toEqual([4, 5, 9, 10]);
+      }
       expect(finishSetup(s).phase).toBe('roll');
     }
   });
@@ -161,11 +172,14 @@ describe('Gold', () => {
     return { s, gold };
   };
 
-  it('never gets a 6 or an 8', () => {
-    for (let seed = 1; seed < 40; seed++) {
-      const s = createGame(people(4), settings({ mapId: 'goldRush' }), seed, 0);
-      expect([6, 8]).not.toContain(s.board.tiles.find((t) => t.terrain === 'gold')!.number);
-    }
+  it('is always a 6, with no other 6 or 8 next to it', () => {
+    for (const mapId of ['goldRush', 'mistwood', 'goldBasin'] as const)
+      for (let seed = 1; seed < 20; seed++) {
+        const s = createGame(people(mapId === 'goldBasin' ? 5 : 4), settings({ mapId }), seed, 0);
+        const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
+        expect(gold.number).toBe(6);
+        for (const n of tileNeighbors(s.board, gold.id)) expect([6, 8]).not.toContain(s.board.tiles[n].number);
+      }
   });
 
   it('pays a card of your choice, which you pick without holding up the turn', () => {

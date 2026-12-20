@@ -23,8 +23,7 @@ describe('board generation', () => {
           }
           // Gold is a single tile and never gets a 6 or 8; there's no share to compare.
           if (t.terrain === 'gold') {
-            if (MAPS[mapId].goldNumber) expect(t.number).toBe(MAPS[mapId].goldNumber);
-            else expect([6, 8]).not.toContain(t.number);
+            expect(t.number).toBe(6);
             continue;
           }
           sum[t.terrain] = (sum[t.terrain] ?? 0) + pips(t.number);

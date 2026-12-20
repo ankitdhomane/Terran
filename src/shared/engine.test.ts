@@ -64,6 +64,8 @@ describe('maps', () => {
         expect(b.harbors.length).toBe(def.harbors.length + (def.lakeHarbors?.length ?? 0));
         const harborVertices = b.harbors.flatMap((h) => [b.edges[h.edge].a, b.edges[h.edge].b]);
         expect(new Set(harborVertices).size).toBe(harborVertices.length);
+        // Harbors sit where two tiles meet.
+        for (const h of b.harbors) expect(Math.max(b.vertices[b.edges[h.edge].a].tiles.length, b.vertices[b.edges[h.edge].b].tiles.length)).toBeGreaterThan(1);
         for (const t of b.tiles) {
           if (t.number !== 6 && t.number !== 8) continue;
           for (const n of tileNeighbors(b, t.id)) expect([6, 8]).not.toContain(b.tiles[n].number);

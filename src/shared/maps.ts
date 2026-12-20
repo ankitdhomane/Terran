@@ -20,8 +20,11 @@ export interface MapDef {
   layout: string[];
   /** Terrain for the `o` tiles (and `x` tiles, unless fogTerrain is given), shuffled each game. */
   terrain: Partial<Record<TerrainType, number>>;
-  /** The Gold tile's number, when it's always the same. Otherwise Gold never gets a 6 or 8. */
-  goldNumber?: number;
+  /**
+   * Open regions: every connected group of `o` tiles gets one of each `terrain` and `numbers`, and
+   * the rest of the open terrain and `allNumbers` are shared out between the groups.
+   */
+  openRegions?: { terrain: TerrainType[]; numbers: number[]; allNumbers: number[] };
   /** Terrain for the `x` (fog) tiles only, shuffled each game. */
   fogTerrain?: Partial<Record<TerrainType, number>>;
   numbers: number[];
@@ -37,6 +40,9 @@ export interface MapDef {
   /** Only when the host picks it: never chosen by "Random map". */
   pickOnly?: boolean;
 }
+
+/** A Gold tile always carries a 6 (Ankit's rule). */
+export const GOLD_NUMBER = 6;
 
 /** Layout letters for tiles whose terrain never changes. */
 export const FIXED_TILES: Record<string, TerrainType> = {
@@ -263,7 +269,13 @@ export const MAPS: Record<MapId, MapDef> = {
     // Ore is all out in the basin, so the coasts trade for it 2 for 1.
     harbors: [null, null, null, null, null, null, null, null, 'ore', 'ore', 'ore', 'ore'],
     harborsOnOpenCoast: true,
-    goldNumber: 6, // as in Ankit's reference
+    // Like the reference: each coast gets one of each resource plus one extra, and the numbers
+    // 4, 5, 9 and 10 plus a 6 or an 8, so the tiles you can see from the start are good ones.
+    openRegions: {
+      terrain: ['forest', 'hills', 'pasture', 'field'],
+      numbers: [4, 5, 9, 10],
+      allNumbers: [...repeat([4, 5, 9, 10], 4), 6, 6, 8, 8],
+    },
     resourceCardsEach: 30,
     fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     classicOnly: true,
