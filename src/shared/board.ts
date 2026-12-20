@@ -178,6 +178,9 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
       ...spreadHarbors(board, coastal.filter((e) => !facesIn(e)), def.harbors, rng),
       ...spreadHarbors(board, coastal.filter(facesIn), def.lakeHarbors, rng),
     ];
+  } else if (def.harborsOnOpenCoast) {
+    const letters = tileLetters(def);
+    chosen = spreadHarbors(board, coastal.filter((e) => letters[e.tiles[0]] === 'o'), def.harbors, rng);
   } else chosen = spreadHarbors(board, coastal, def.harbors, rng);
 
   board.harbors = chosen.map(({ edge, resource }, i): Harbor => ({ id: i, resource, edge: edge.id }));

@@ -28,6 +28,8 @@ export interface MapDef {
   fortunes: Record<FortuneType, number>;
   /** Harbors on the coast of an inner lake, as opposed to the outer coast (`harbors`). */
   lakeHarbors?: (Resource | null)[];
+  /** Harbors go only on the coast of `o` tiles (the open, random ones), never by fog or fixed tiles. */
+  harborsOnOpenCoast?: boolean;
   /** Classic rules only (Frontier's tile effects don't mix with fog yet). */
   classicOnly?: boolean;
   /** Only when the host picks it: never chosen by "Random map". */
@@ -232,6 +234,35 @@ export const MAPS: Record<MapId, MapDef> = {
     lakeHarbors: Array(6).fill('timber'),
     resourceCardsEach: 30, // 24 forests: a bigger bank so timber doesn't run dry
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
+    classicOnly: true,
+    pickOnly: true,
+  },
+  goldBasin: {
+    id: 'goldBasin',
+    name: 'Gold Basin',
+    blurb: 'Two green coasts, a wall of desert, and a misty basin of ore round a Gold tile.',
+    minPlayers: 5,
+    maxPlayers: 8,
+    // Green coasts (o) at both ends, a wall of desert (w), and a basin in fog (x) round a Gold tile
+    // (g) that everyone can see. Ore is only found in the basin.
+    layout: [
+      ' o o w x x x x w o o',
+      'o o w x x x x x w o o',
+      ' o w x x x x x x w o',
+      '  w x x x g x x x w',
+      ' o w x x x x x x w o',
+      'o o w x x x x x w o o',
+      ' o o w x x x x w o o',
+    ],
+    terrain: { forest: 5, hills: 5, pasture: 5, field: 5 },
+    fogTerrain: { mountain: 16, forest: 5, hills: 5, pasture: 5, field: 5 },
+    // 57 numbers: 20 coast tiles, 36 in the basin and the Gold tile.
+    numbers: [...repeat([2, 12], 3), ...repeat([3, 11], 5), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
+    // Ore is all out in the basin, so the coasts trade for it 2 for 1.
+    harbors: [null, null, null, null, null, null, null, null, 'ore', 'ore', 'ore', 'ore'],
+    harborsOnOpenCoast: true,
+    resourceCardsEach: 30,
+    fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     classicOnly: true,
     pickOnly: true,
   },

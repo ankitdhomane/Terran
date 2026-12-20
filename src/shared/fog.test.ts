@@ -130,6 +130,26 @@ describe('Gold Rush', () => {
   });
 });
 
+describe('Gold Basin', () => {
+  it('keeps the basin in fog, the Gold tile in view, ore in the basin and harbors on the green coasts', () => {
+    for (let seed = 1; seed < 15; seed++) {
+      const s = createGame(people(6), settings({ mapId: 'goldBasin' }), seed, 0);
+      expect(s.fog).toHaveLength(36);
+      const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
+      expect(s.fog).not.toContain(gold.id);
+      expect(s.board.tiles.filter((t) => t.terrain === 'wasteland')).toHaveLength(14);
+      for (const t of s.board.tiles) if (t.terrain === 'mountain') expect(s.fog).toContain(t.id);
+      expect(s.board.harbors).toHaveLength(12);
+      for (const h of s.board.harbors) {
+        const tile = s.board.tiles[s.board.edges[h.edge].tiles[0]];
+        expect(s.fog).not.toContain(tile.id);
+        expect(['wasteland', 'gold']).not.toContain(tile.terrain);
+      }
+      expect(finishSetup(s).phase).toBe('roll');
+    }
+  });
+});
+
 describe('Gold', () => {
   const goldGame = (seed = 5) => {
     let s = createGame(people(4), settings({ mapId: 'goldRush', balancedDice: true }), seed, 0);
