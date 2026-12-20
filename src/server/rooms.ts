@@ -11,6 +11,8 @@ const DISCONNECTED_GRACE_MS = 30_000;
 export const AUTO_ROLL_MS = 5_000;
 /** Moving the Raider and picking whom to rob always has its own short timer, even with the turn timer off. */
 export const RAIDER_MS = 10_000;
+/** Any move made with less than this left on the turn timer tops it back up to this much. */
+export const LAST_MOVE_GRACE_MS = 10_000;
 /** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
 export const LOBBY_GRACE_MS = 30_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,6 +30,8 @@ export interface Room {
   /** Lobby players whose connection dropped, and the timer that removes them if they don't come back. */
   dropTimers: Map<string, NodeJS.Timeout>;
   deadline: number | null;
+  /** The turn timer pushed back by a last-second move, for the phase that started at `phaseStartedAt`. */
+  grace?: { phaseStartedAt: number; until: number } | null;
   lastActive: number;
   /** Every move of the current game, for the replay after it ends. */
   frames: ReplayFrame[];
@@ -267,8 +271,18 @@ export class RoomManager {
 
   act(room: Room, playerId: string, action: Action) {
     if (!room.game) throw new GameError('The game has not started');
+    const before = room.game;
     room.game = applyAction(room.game, playerId, action);
-    room.lastActive = Date.now();
+    const now = Date.now();
+    room.lastActive = now;
+    // A move in the last seconds (a build, an accepted trade, a card) gives everyone 10 more seconds,
+    // so the turn doesn't end the moment something happens.
+    const g = room.game;
+    const limit = room.settings.turnTimerSeconds * 1000;
+    if (limit && g.phase !== 'ended' && g.phase === before.phase && g.phaseStartedAt === before.phaseStartedAt) {
+      const due = Math.max(g.phaseStartedAt + limit, room.grace?.phaseStartedAt === g.phaseStartedAt ? room.grace.until : 0);
+      if (due - now < LAST_MOVE_GRACE_MS) room.grace = { phaseStartedAt: g.phaseStartedAt, until: now + LAST_MOVE_GRACE_MS };
+    }
     this.changed(room);
   }
 
@@ -381,6 +395,7 @@ export class RoomManager {
     const offline = acting.some((id) => !room.members.find((m) => m.id === id)?.connected);
     const limit = room.settings.turnTimerSeconds * 1000;
     let deadline: number | null = limit ? g.phaseStartedAt + limit : null;
+    if (deadline !== null && room.grace?.phaseStartedAt === g.phaseStartedAt) deadline = Math.max(deadline, room.grace.until);
     if (offline) deadline = Math.min(deadline ?? Infinity, Date.now() + DISCONNECTED_GRACE_MS);
     const autoRoll = g.phase === 'roll';
     if (autoRoll) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + AUTO_ROLL_MS);
