@@ -1,6 +1,6 @@
 // Map definitions. Each map is plain data, so new maps can be added without touching the engine.
 
-import type { FortuneType, MapId, Resource, TerrainType } from './types';
+import type { FortuneType, GameMode, MapId, Resource, TerrainType } from './types';
 
 export interface MapDef {
   id: MapId;
@@ -13,16 +13,30 @@ export interface MapDef {
    * The island's shape, drawn as text: one string per row of hexes, `o` for a land tile and any
    * other character for sea. Each hex takes two characters, and each row is shifted half a hex from
    * the one above, so land tiles in neighbouring rows sit one character apart (see the maps below).
+   * A letter from FIXED_TILES is a land tile whose terrain is always the same (no number yet).
    */
   layout: string[];
+  /** Terrain for the `o` tiles, shuffled each game. */
   terrain: Partial<Record<TerrainType, number>>;
   numbers: number[];
   harbors: (Resource | null)[]; // null = 3:1
   resourceCardsEach: number;
   fortunes: Record<FortuneType, number>;
+  /** Fog of war: every `o` tile starts hidden and is uncovered by the first road on one of its edges. */
+  fog?: boolean;
+  /** Harbors on the coast of an inner lake, as opposed to the outer coast (`harbors`). */
+  lakeHarbors?: (Resource | null)[];
+  /** Classic rules only (Frontier's tile effects don't mix with fog yet). */
+  classicOnly?: boolean;
+  /** Only when the host picks it: never chosen by "Random map". */
+  pickOnly?: boolean;
 }
 
-const repeat = (values: number[], times: number) => values.flatMap((v) => Array(times).fill(v));
+/** Layout letters for tiles whose terrain never changes. */
+export const FIXED_TILES: Record<string, TerrainType> = { f: 'forest', w: 'wasteland' };
+const isLand = (ch: string) => ch === 'o' || ch in FIXED_TILES;
+
+const repeat = <T,>(values: T[], times: number): T[] => values.flatMap((v) => Array(times).fill(v));
 
 /** A classic hexagon-ish island, written as tiles per row (each row centred under the last). */
 const centred = (rows: number[]) => {
@@ -172,12 +186,95 @@ export const MAPS: Record<MapId, MapDef> = {
       '        o o o o',
     ],
   },
+  mistwood: {
+    id: 'mistwood',
+    name: 'Mistwood',
+    blurb: 'Fog of war. Only the forests are known; build roads into the mist to uncover the rest.',
+    minPlayers: 4,
+    maxPlayers: 8,
+    // A forest ring (f) round a lake with a little desert island (w). Every o starts in fog.
+    layout: [
+      '    o o o o o',
+      '   o f o o f o',
+      '  o o f f f o o',
+      ' o o f . . f o o',
+      'o f f . w . f f o',
+      ' o o f . . f o o',
+      '  o o f f f o o',
+      '   o f o o f o',
+      '    o o o o o',
+    ],
+    // 36 tiles in the fog. With the 18 known forests that makes 20 forests, 8 of everything else,
+    // and one Gold tile hidden somewhere.
+    terrain: { forest: 2, hills: 8, pasture: 8, field: 8, mountain: 8, wasteland: 1, gold: 1 },
+    // 53 numbers for the 53 tiles that produce.
+    numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
+    harbors: [null, null, null, null, 'clay', 'wool', 'grain', 'ore'],
+    // Timber is all anyone has at first, so the lake shore trades it 2 for 1.
+    lakeHarbors: Array(6).fill('timber'),
+    resourceCardsEach: 25,
+    fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
+    fog: true,
+    classicOnly: true,
+    pickOnly: true,
+  },
+  desertCoves: {
+    id: 'desertCoves',
+    name: 'Desert Coves',
+    blurb: 'A ragged island wrapped round three deserts, with deep bays full of harbors.',
+    minPlayers: 5,
+    maxPlayers: 8,
+    layout: [
+      '      o',
+      '     o o o o o o',
+      'o   o o o o o',
+      ' o o o w   o o',
+      '  o o     w o o',
+      '   o o w   o o o',
+      '    o o o o o',
+      '   o o o o o',
+      '          o',
+      '         o',
+    ],
+    terrain: { forest: 8, hills: 8, pasture: 8, field: 8, mountain: 7 },
+    numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9], 5), ...repeat([10], 4)],
+    harbors: [null, null, 'timber', 'clay', 'clay', 'wool', 'wool', 'grain', 'grain', 'ore', 'ore'],
+    resourceCardsEach: 25,
+    fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
+  },
+  goldRush: {
+    id: 'goldRush',
+    name: 'Gold Rush',
+    blurb: 'A round island with one Gold tile: it pays any card you like.',
+    minPlayers: 4,
+    maxPlayers: 6,
+    layout: [
+      '    o o',
+      ' o o o o o',
+      'o o o o o o',
+      ' o o o o o',
+      'o o o o o o',
+      ' o o o o o',
+      '    o o',
+    ],
+    terrain: { gold: 1, forest: 6, hills: 6, pasture: 6, field: 6, mountain: 5, wasteland: 1 },
+    numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3), 5, 9],
+    harbors: [null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore'],
+    resourceCardsEach: 24,
+    fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
+    classicOnly: true,
+  },
 };
+
+/** The layout letter of each tile, in tile id order. */
+export function tileLetters(def: MapDef): string[] {
+  return def.layout.flatMap((line) => [...line].filter(isLand));
+}
 
 /** Centres of the land tiles, in hex units (a hex has radius 1), centred on 0,0. */
 export function tileCentres(def: MapDef): { x: number; y: number }[] {
   const cells: { col: number; row: number }[] = [];
-  def.layout.forEach((line, row) => [...line].forEach((ch, col) => ch === 'o' && cells.push({ col, row })));
+  def.layout.forEach((line, row) => [...line].forEach((ch, col) => isLand(ch) && cells.push({ col, row })));
   const minC = Math.min(...cells.map((c) => c.col));
   const maxC = Math.max(...cells.map((c) => c.col));
   const minR = Math.min(...cells.map((c) => c.row));
@@ -188,10 +285,15 @@ export function tileCentres(def: MapDef): { x: number; y: number }[] {
   }));
 }
 
-/** Maps that suit this many players, the classic one first. */
-export function mapsFor(playerCount: number): MapId[] {
-  return (Object.keys(MAPS) as MapId[]).filter((id) => playerCount >= MAPS[id].minPlayers && playerCount <= MAPS[id].maxPlayers);
+/** Maps that "Random map" can pick for this many players, the classic one first. */
+export function mapsFor(playerCount: number, mode: GameMode = 'classic'): MapId[] {
+  return (Object.keys(MAPS) as MapId[]).filter(
+    (id) => playerCount >= MAPS[id].minPlayers && playerCount <= MAPS[id].maxPlayers && !MAPS[id].pickOnly && mapAllows(id, mode),
+  );
 }
+
+/** Whether a map can be played in this mode. */
+export const mapAllows = (id: MapId, mode: GameMode) => mode === 'classic' || !MAPS[id].classicOnly;
 
 export function suggestedMap(playerCount: number): MapId {
   if (playerCount <= 4) return 'smallIsle';

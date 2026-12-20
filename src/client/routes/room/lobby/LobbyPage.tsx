@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
-import { MAPS, suggestedMap } from '@shared/maps';
+import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
 import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { playerId, socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
@@ -12,7 +12,7 @@ import { Toggle } from './Toggle';
 
 const TIMERS = [0, 30, 60, 90, 120, 180];
 const PLAYER_COUNTS = [2, 3, 4, 5, 6, 7, 8];
-const MAP_IDS = Object.keys(MAPS) as MapId[];
+const ALL_MAPS = Object.keys(MAPS) as MapId[];
 
 /** Room page before the game starts: seats and bots on the left, the host's settings on the right. */
 export function LobbyPage({ room }: { room: RoomInfo }) {
@@ -50,6 +50,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
 
   const open = Math.max(0, s.maxPlayers - room.members.length);
   const bestFit = suggestedMap(s.maxPlayers);
+  const MAP_IDS = ALL_MAPS.filter((id) => mapAllows(id, s.mode));
   const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
   const minPlayers = Math.max(2, room.members.length);
 

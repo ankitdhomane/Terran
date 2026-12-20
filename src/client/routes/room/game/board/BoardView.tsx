@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameView } from '@shared/engine';
 import { GUILDS, type TerrainType } from '@shared/types';
 import { GUILD_COLOR } from '@client/lib/resources';
 import { HarborBadge } from './HarborBadge';
-import { TERRAIN_GRAD, TerrainArt } from './TerrainArt';
+import { FOG_GRAD, TERRAIN_GRAD, TerrainArt } from './TerrainArt';
 
 const S = 60; // pixels per hex-size unit
 
@@ -43,6 +43,10 @@ export function BoardView(props: {
   const hexAt = (t: (typeof board.tiles)[number], k: number) =>
     t.vertices.map((v) => `${(t.x + (board.vertices[v].x - t.x) * k) * S},${(t.y + (board.vertices[v].y - t.y) * k) * S}`).join(' ');
 
+  // Fog maps: hidden tiles, and the ones a road has just uncovered (they get a short reveal animation).
+  const fog = useMemo(() => new Set(view.fog ?? []), [view.fog]);
+  const uncovered = useUncovered(fog);
+
   const hv = new Set(highlights.vertices ?? []);
   const he = new Set(highlights.edges ?? []);
   const ht = new Set(highlights.tiles ?? []);
@@ -53,10 +57,10 @@ export function BoardView(props: {
   return (
     <svg className="board" viewBox={box} preserveAspectRatio="xMidYMid meet">
       <defs>
-        {(Object.keys(TERRAIN_GRAD) as TerrainType[]).map((t) => (
+        {(Object.entries({ ...TERRAIN_GRAD, fog: FOG_GRAD }) as [TerrainType | 'fog', [string, string]][]).map(([t, [from, to]]) => (
           <linearGradient key={t} id={`g-${t}`} x1="0" y1="0" x2="0.3" y2="1">
-            <stop offset="0" stopColor={TERRAIN_GRAD[t][0]} />
-            <stop offset="1" stopColor={TERRAIN_GRAD[t][1]} />
+            <stop offset="0" stopColor={from} />
+            <stop offset="1" stopColor={to} />
           </linearGradient>
         ))}
         <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
@@ -113,14 +117,21 @@ export function BoardView(props: {
       {board.tiles.map((t) => {
         const pts = hexAt(t, 1);
         const clickable = ht.has(t.id);
+        const fogged = fog.has(t.id);
+        const terrain = fogged ? 'fog' : t.terrain;
         const hot = t.number === 6 || t.number === 8;
         const cx = t.x * S;
         const cy = t.y * S;
         return (
-          <g key={t.id} data-tile={t.id} className={clickable ? 'tile clickable' : 'tile'} onClick={clickable ? () => props.onTile?.(t.id) : undefined}>
-            <polygon points={pts} fill={`url(#g-${t.terrain})`} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={3} strokeLinejoin="round" filter="url(#tile-shadow)" />
+          <g
+            key={t.id}
+            data-tile={t.id}
+            className={['tile', clickable && 'clickable', fogged && 'fogged', uncovered.has(t.id) && 'uncovered'].filter(Boolean).join(' ')}
+            onClick={clickable ? () => props.onTile?.(t.id) : undefined}
+          >
+            <polygon points={pts} fill={`url(#g-${terrain})`} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={3} strokeLinejoin="round" filter="url(#tile-shadow)" />
             <g transform={`translate(${cx},${cy - (t.number !== null ? 26 : 4)}) scale(${t.number !== null ? 1 : 1.35})`} className="art">
-              <TerrainArt terrain={t.terrain} />
+              <TerrainArt terrain={terrain} />
             </g>
             {t.number !== null && (
               <g filter="url(#shadow)">
@@ -305,4 +316,19 @@ export function BoardView(props: {
         })}
     </svg>
   );
+}
+
+/** Tiles that were in fog on the last update and aren't any more. */
+function useUncovered(fog: Set<number>) {
+  const last = useRef(fog);
+  const [fresh, setFresh] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    const gone = [...last.current].filter((t) => !fog.has(t));
+    last.current = fog;
+    if (!gone.length) return;
+    setFresh(new Set(gone));
+    const id = setTimeout(() => setFresh(new Set()), 1200);
+    return () => clearTimeout(id);
+  }, [fog]);
+  return fresh;
 }

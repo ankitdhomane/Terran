@@ -13,7 +13,7 @@ import {
   totalPoints,
   viewFor,
 } from './engine';
-import { MAPS } from './maps';
+import { FIXED_TILES, MAPS, tileLetters } from './maps';
 import { Rng } from './rng';
 import { DEFAULT_SETTINGS, RESOURCES, countTotal, emptyCounts, type GameSettings, type GameState, type MapId } from './types';
 
@@ -33,30 +33,35 @@ describe('maps', () => {
   for (const id of Object.keys(MAPS) as MapId[]) {
     const def = MAPS[id];
     it(`${def.name} has consistent counts`, () => {
-      const tiles = def.layout.join('').split('o').length - 1;
+      const letters = tileLetters(def);
+      const tiles = letters.length;
+      const random = letters.filter((ch) => ch === 'o').length;
+      const fixedWaste = letters.filter((ch) => FIXED_TILES[ch] === 'wasteland').length;
       const terrain = Object.values(def.terrain).reduce((a, b) => a + (b ?? 0), 0);
-      expect(terrain).toBe(tiles);
-      expect(def.numbers.length).toBe(tiles - (def.terrain.wasteland ?? 0));
+      expect(terrain).toBe(random);
+      expect(def.numbers.length).toBe(tiles - (def.terrain.wasteland ?? 0) - fixedWaste);
       expect(def.numbers).not.toContain(7);
       expect(buildGeometry(def).tiles.length).toBe(tiles);
     });
 
     it(`${def.name} is one connected island drawn on a true hex grid`, () => {
-      const cells = def.layout.flatMap((line, row) => [...line].flatMap((ch, col) => (ch === 'o' ? [[row, col]] : [])));
+      const cells = def.layout.flatMap((line, row) => [...line].flatMap((ch, col) => (ch === 'o' || ch in FIXED_TILES ? [[row, col]] : [])));
       // Every land character sits on the same checkerboard, or the hexes would overlap.
       expect(new Set(cells.map(([r, c]) => (r + c) % 2)).size).toBe(1);
-      // Roads can't cross the sea, so all land must join up.
+      // Roads can't cross the sea, so all land must join up (a lone island tile, like Mistwood's, aside).
       const board = buildGeometry(def);
-      const seen = new Set([0]);
-      const todo = [0];
+      const lone = board.tiles.filter((t) => tileNeighbors(board, t.id).length === 0);
+      const start = board.tiles.find((t) => !lone.includes(t))!.vertices[0];
+      const seen = new Set([start]);
+      const todo = [start];
       while (todo.length) for (const n of board.vertices[todo.pop()!].neighbors) if (!seen.has(n)) seen.add(n), todo.push(n);
-      expect(seen.size).toBe(board.vertices.length);
+      expect(seen.size).toBe(board.vertices.length - lone.length * 6);
     });
 
     it(`${def.name} generates fair boards`, () => {
       for (let seed = 1; seed <= 20; seed++) {
         const b = generateBoard(id, new Rng(seed));
-        expect(b.harbors.length).toBe(def.harbors.length);
+        expect(b.harbors.length).toBe(def.harbors.length + (def.lakeHarbors?.length ?? 0));
         const harborVertices = b.harbors.flatMap((h) => [b.edges[h.edge].a, b.edges[h.edge].b]);
         expect(new Set(harborVertices).size).toBe(harborVertices.length);
         for (const t of b.tiles) {

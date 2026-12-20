@@ -2,7 +2,7 @@
 // calls applyAction for every player action, then sends each player a filtered view.
 
 import { generateBoard } from './board';
-import { MAPS, mapsFor, suggestedMap } from './maps';
+import { MAPS, mapAllows, mapsFor, suggestedMap, tileLetters } from './maps';
 import { GameError } from './errors';
 import { Rng } from './rng';
 import {
@@ -20,6 +20,8 @@ import {
   type GameSettings,
   type GameState,
   type MapId,
+  type TerrainType,
+  type Vertex,
   type Player,
   type Resource,
   type ResourceCounts,
@@ -84,8 +86,10 @@ export function chooseMap(settings: GameSettings, playerCount: number, rng: Rng)
   if (settings.mapId === 'auto') return suggestedMap(playerCount);
   if (settings.mapId === 'random') {
     // Any map made for this many players; failing that, any map big enough.
-    const sized = mapsFor(playerCount);
-    const fits = sized.length ? sized : (Object.keys(MAPS) as MapId[]).filter((id) => MAPS[id].maxPlayers >= playerCount);
+    const sized = mapsFor(playerCount, settings.mode);
+    const fits = sized.length
+      ? sized
+      : (Object.keys(MAPS) as MapId[]).filter((id) => MAPS[id].maxPlayers >= playerCount && !MAPS[id].pickOnly && mapAllows(id, settings.mode));
     return fits[rng.int(fits.length)];
   }
   return settings.mapId;
@@ -104,6 +108,7 @@ export function createGame(
   const rng = new Rng(seed);
   const mapId = reuseBoard?.mapId ?? chooseMap(settings, people.length, rng);
   const def = MAPS[mapId];
+  if (!mapAllows(mapId, settings.mode)) fail(`${def.name} is for Classic games only`);
   if (reuseBoard && (people.length < def.minPlayers || people.length > def.maxPlayers))
     fail(`${def.name} is for ${def.minPlayers} to ${def.maxPlayers} players`);
   // Replaying keeps the exact same tiles, numbers and harbors.
@@ -132,7 +137,9 @@ export function createGame(
   const bank = emptyCounts();
   for (const r of RESOURCES) bank[r] = def.resourceCardsEach;
 
-  const raiderTile = board.tiles.find((t) => t.terrain === 'wasteland')!.id;
+  // Fog maps: every tile drawn as `o` starts hidden. The Raider starts on a wasteland everyone can see.
+  const fog = def.fog ? tileLetters(def).flatMap((ch, i) => (ch === 'o' ? [i] : [])) : undefined;
+  const raiderTile = board.tiles.find((t) => t.terrain === 'wasteland' && !fog?.includes(t.id))!.id;
 
   return {
     settings,
@@ -172,7 +179,70 @@ export function createGame(
       endedAt: null,
     },
     ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length, rng) } : {}),
+    ...(fog ? { fog } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Fog and gold
+
+export const inFog = (s: GameState, tile: number) => !!s.fog?.includes(tile);
+
+/** A road uncovers the fogged tiles on either side of it. The builder gets one card from each new tile. */
+function uncoverFog(s: GameState, p: Player, edge: number, now: number) {
+  if (!s.fog?.length) return;
+  for (const t of s.board.edges[edge].tiles) {
+    if (!inFog(s, t)) continue;
+    s.fog = s.fog.filter((x) => x !== t);
+    const tile = s.board.tiles[t];
+    const r = TERRAIN_RESOURCE[tile.terrain];
+    const name = TERRAIN_NAME[tile.terrain];
+    const num = tile.number === null ? '' : ` (${tile.number})`;
+    if (tile.terrain === 'gold') {
+      addGold(s, p.id, 1);
+      log(s, now, `${p.name} uncovers ${name}${num} and picks a card of their choice.`, p.id);
+    } else if (r && fromBank(s, p, r, 1)) log(s, now, `${p.name} uncovers ${name}${num} and finds 1 ${r}.`, p.id);
+    else log(s, now, `${p.name} uncovers ${name}${num}.`, p.id);
+  }
+}
+
+const TERRAIN_NAME: Record<TerrainType, string> = {
+  forest: 'a forest',
+  hills: 'hills',
+  pasture: 'a pasture',
+  field: 'a field',
+  mountain: 'a mountain',
+  wasteland: 'a wasteland',
+  gold: 'a gold field',
+};
+
+function addGold(s: GameState, id: string, n: number) {
+  s.pendingGold ??= {};
+  s.pendingGold[id] = (s.pendingGold[id] ?? 0) + n;
+}
+
+/** The resource the bank holds most of: what Gold gives when a player runs out of time. */
+const bankFavourite = (s: GameState) => RESOURCES.reduce((a, b) => (s.bank[b] > s.bank[a] ? b : a));
+
+/** Takes one Gold card for a player. Returns false when the bank is empty (the pick is dropped). */
+function takeGold(s: GameState, p: Player, r: Resource, now: number) {
+  const left = (s.pendingGold?.[p.id] ?? 1) - 1;
+  if (left > 0) s.pendingGold![p.id] = left;
+  else delete s.pendingGold?.[p.id];
+  if (!RESOURCES.some((x) => s.bank[x] > 0)) {
+    log(s, now, 'The bank is empty, so Gold gives nothing.');
+    return;
+  }
+  if (s.bank[r] < 1) fail(`The bank has no ${r} left`);
+  fromBank(s, p, r, 1);
+  log(s, now, `${p.name} takes 1 ${r} from Gold.`, p.id);
+}
+
+/** Anyone who hasn't picked their Gold cards by the next roll gets what the bank holds most of. */
+function settleGold(s: GameState, now: number) {
+  for (const [id, n] of Object.entries(s.pendingGold ?? {}))
+    for (let i = 0; i < n; i++) takeGold(s, playerById(s, id)!, bankFavourite(s), now);
+  s.pendingGold = {};
 }
 
 /** The running stats for a player (games created before stats existed get a fresh record). */
@@ -203,9 +273,11 @@ export function legalVillageSpots(s: GameState, id: string): number[] {
   const p = playerById(s, id);
   if (!p || p.villagesLeft <= 0) return [];
   const setup = s.phase === 'setup';
+  // On a fog map an opening Village has to touch at least one tile you can see that produces.
+  const seen = (v: Vertex) => !s.fog || v.tiles.some((t) => !inFog(s, t) && s.board.tiles[t].number !== null);
   return s.board.vertices
     .filter((v) => isFree(s, v.id))
-    .filter((v) => setup || v.edges.some((e) => s.roads[e] === id))
+    .filter((v) => (setup ? seen(v) : v.edges.some((e) => s.roads[e] === id)))
     .map((v) => v.id);
 }
 
@@ -240,7 +312,7 @@ export function legalRoadSpots(s: GameState, id: string): number[] {
 
 export function legalRaiderTiles(s: GameState): number[] {
   const me = currentPlayer(s).id;
-  const all = s.board.tiles.map((t) => t.id).filter((t) => t !== s.raiderTile);
+  const all = s.board.tiles.map((t) => t.id).filter((t) => t !== s.raiderTile && !inFog(s, t));
   if (!s.settings.friendlyRaider) return all;
   const protectedIds = new Set(s.players.filter((p) => p.id !== me && publicPoints(s, p.id) <= 2).map((p) => p.id));
   const ok = all.filter((t) =>
@@ -342,10 +414,11 @@ function produce(s: GameState, roll: number, now: number) {
     grain: new Map(),
     ore: new Map(),
   };
+  const gold: Record<string, number> = {};
   for (const tile of s.board.tiles) {
-    if (tile.number !== roll) continue;
+    if (tile.number !== roll || inFog(s, tile.id)) continue;
     const r = TERRAIN_RESOURCE[tile.terrain];
-    if (!r) continue;
+    if (!r && tile.terrain !== 'gold') continue;
     if (tile.id === s.raiderTile) {
       for (const v of tile.vertices) {
         const b = s.buildings[v];
@@ -356,8 +429,14 @@ function produce(s: GameState, roll: number, now: number) {
     for (const v of tile.vertices) {
       const b = s.buildings[v];
       if (!b) continue;
-      owed[r].set(b.owner, (owed[r].get(b.owner) ?? 0) + (b.kind === 'town' ? 2 : 1));
+      const n = b.kind === 'town' ? 2 : 1;
+      if (r) owed[r].set(b.owner, (owed[r].get(b.owner) ?? 0) + n);
+      else gold[b.owner] = (gold[b.owner] ?? 0) + n;
     }
+  }
+  for (const [id, n] of Object.entries(gold)) {
+    addGold(s, id, n);
+    log(s, now, `${playerById(s, id)!.name} strikes Gold: ${n} card${n > 1 ? 's' : ''} of their choice.`, id);
   }
   const gains: string[] = [];
   for (const r of RESOURCES) {
@@ -551,6 +630,7 @@ function placeRoad(s: GameState, p: Player, edge: number, now: number) {
   s.roads[edge] = p.id;
   p.roadsLeft--;
   updateGrandRoute(s, now);
+  uncoverFog(s, p, edge, now);
 }
 
 function checkTradeTerms(give: ResourceCounts, get: ResourceCounts) {
@@ -635,6 +715,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     s.stats.dice[total]++;
     statsOf(s, me.id).rolls++;
     log(s, now, `${me.name} rolls ${total}.`, me.id);
+    if (Object.keys(s.pendingGold ?? {}).length) settleGold(s, now);
     if (isFrontier(s)) {
       const f = s.frontier!;
       if (f.pendingWellspring.length) settleWellspring(s, fctx);
@@ -695,8 +776,10 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       } else log(s, now, `${me.name} places a Village.`, me.id);
       if (s.setupStep.round === 1) {
         for (const t of s.board.vertices[action.vertex].tiles) {
+          if (inFog(s, t)) continue;
           const r = TERRAIN_RESOURCE[s.board.tiles[t].terrain];
           if (r) statsOf(s, me.id).starting += fromBank(s, me, r, 1);
+          else if (s.board.tiles[t].terrain === 'gold') addGold(s, me.id, 1);
         }
       }
       break;
@@ -981,6 +1064,12 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     }
 
     // ----- ending turns
+    case 'takeGold': {
+      // Like Wellspring, Gold never holds up the turn: pick any time before the next roll.
+      if (s.phase === 'ended' || !s.pendingGold?.[me.id]) fail('Gold has nothing for you right now');
+      takeGold(s, me, action.resource, now);
+      break;
+    }
     case 'endTurn': {
       requirePhase('main');
       requireTurn();
@@ -1210,6 +1299,8 @@ export function viewFor(s: GameState, playerId: string): GameView {
   });
   const { rng: _r, fortuneDeck, diceDeck: _d, bank, ...rest } = s;
   const view = structuredClone(rest);
+  // Tiles in fog stay secret until a road uncovers them (or the game ends).
+  if (s.fog && !revealAll) for (const t of s.fog) Object.assign(view.board.tiles[t], { terrain: 'wasteland', number: null });
   const decks = s.frontier?.decks;
   if (view.frontier) delete view.frontier.decks;
   return {

@@ -4,7 +4,8 @@ export const RESOURCES = ['timber', 'clay', 'wool', 'grain', 'ore'] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type ResourceCounts = Record<Resource, number>;
 
-export type TerrainType = 'forest' | 'hills' | 'pasture' | 'field' | 'mountain' | 'wasteland';
+/** Gold pays one resource of the player's choice per Village (two per Town). */
+export type TerrainType = 'forest' | 'hills' | 'pasture' | 'field' | 'mountain' | 'wasteland' | 'gold';
 
 export const TERRAIN_RESOURCE: Record<TerrainType, Resource | null> = {
   forest: 'timber',
@@ -13,6 +14,7 @@ export const TERRAIN_RESOURCE: Record<TerrainType, Resource | null> = {
   field: 'grain',
   mountain: 'ore',
   wasteland: null,
+  gold: null,
 };
 
 // ----- Frontier mode (optional expansion): goods, guilds, wardens and raids.
@@ -143,7 +145,10 @@ export type MapId =
   | 'hourglass'
   | 'greatArchipelago'
   | 'inlandSea'
-  | 'serpent';
+  | 'serpent'
+  | 'mistwood'
+  | 'desertCoves'
+  | 'goldRush';
 
 export interface GameSettings {
   mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
@@ -357,6 +362,10 @@ export interface GameState {
   stats: GameStats;
   /** Frontier mode only. */
   frontier?: FrontierState;
+  /** Fog maps only: tiles still hidden in fog. A road on any of a tile's edges uncovers it. */
+  fog?: number[];
+  /** Gold: cards of their choice each player may still take, by player. */
+  pendingGold?: Record<string, number>;
 }
 
 export type Action =
@@ -395,6 +404,7 @@ export type Action =
   | { type: 'buyGuildLevel'; guild: Guild }
   | { type: 'loseTown'; vertex: number }
   | { type: 'takeWellspring'; resource: Resource }
+  | { type: 'takeGold'; resource: Resource }
   | ({ type: 'playGuildCard'; card: GuildCardId } & CardParams)
   | { type: 'discardGuildCard'; card: GuildCardId }
   | { type: 'pickCards'; take: string[] }

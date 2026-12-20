@@ -431,6 +431,12 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .spot:hover .bubble { fill: rgba(255, 255, 255, .45); stroke: #ffffff; animation: none; }
 @keyframes bubble { from { opacity: .7; transform: scale(.92); } to { opacity: 1; transform: scale(1.05); } }
 .tile.clickable { cursor: pointer; }
+/* Fog maps: hidden tiles drift gently; a tile a road just uncovered pops in. */
+.tile.fogged .art > g { animation: fog-drift 4s ease-in-out infinite alternate; }
+.tile.uncovered { animation: uncover .9s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes fog-drift { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+@keyframes uncover { 0% { opacity: .2; transform: scale(.85); } 60% { opacity: 1; transform: scale(1.06); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .tile.fogged .art > g, .tile.uncovered { animation: none; } }
 
 /* tablets and phones */
 @media (max-width: 1100px) {

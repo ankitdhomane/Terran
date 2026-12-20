@@ -175,6 +175,7 @@ export function parseAction(input: unknown): Action {
     case 'buyGuildLevel':
       return { type: a.type, guild: guild(a.guild) };
     case 'takeWellspring':
+    case 'takeGold':
       return { type: a.type, resource: resource(a.resource, 'resource') };
     case 'playGuildCard':
       return { type: a.type, card: guildCard(a.card), ...cardParams(a) };
