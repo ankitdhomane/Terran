@@ -18,13 +18,14 @@ export function Die({ n, red }: { n: number | null; red?: boolean }) {
   );
 }
 
-/** The dice: in Frontier the smaller Omen die first, then red, then white. */
+/** The dice: two white dice in Classic; in Frontier the smaller Omen die, then red, then white. */
 export function Dice({ dice, rollKey, canRoll, onRoll, omen }: { dice: [number, number] | null; rollKey: string; canRoll: boolean; onRoll: () => void; omen?: OmenFace | null }) {
   return (
     <button className={`dice ${canRoll ? 'can-roll' : ''}`} disabled={!canRoll} onClick={onRoll} title={canRoll ? 'Roll the dice' : 'Last roll'}>
       <span className="dice-pair" key={dice ? rollKey : 'none'}>
         {omen !== undefined && <OmenDie face={dice ? omen : null} />}
-        <Die n={dice?.[1] ?? null} red />
+        {/* The red die only matters in Frontier (it decides Guild card draws); Classic rolls two white dice. */}
+        <Die n={dice?.[1] ?? null} red={omen !== undefined} />
         <Die n={dice?.[0] ?? null} />
       </span>
     </button>
