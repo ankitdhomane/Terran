@@ -833,3 +833,31 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .gt-cells i, .pcard.big .gt-cells i { width: 2px; height: 8px; border-radius: 1px; box-shadow: none; }
   .gt-cards { min-width: 8px; height: 11px; line-height: 11px; font-size: .52rem; border-width: 1px; padding: 0 1px; border-radius: 2px; }
 }
+
+/* Desktop: the raiders' fleet stands upright in the left rail */
+.fleet-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; padding: 8px 4px 10px; background: rgba(255,255,255,.96); border-radius: 14px; box-shadow: 0 6px 18px rgba(6,44,59,.3); font-family: var(--display); color: var(--ink); text-align: center; }
+.fleet-rail.close { box-shadow: 0 0 0 3px #f97316, 0 6px 18px rgba(6,44,59,.3); }
+.fr-label { font-size: .58rem; font-weight: 600; line-height: 1.1; color: #475569; }
+.fleet-rail .omen { width: 42px; height: 42px; }
+.fr-track { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0; }
+.fr-track .fleet-dot { width: 18px; height: 18px; }
+.fr-track .fleet-dot.past { background: #e2e8f0; }
+.fr-track .fleet-dot.land { width: 26px; height: 26px; }
+.fr-track .fleet-dot .ship { width: 38px; height: 38px; }
+.fr-left { font-size: .66rem; font-weight: 700; color: #c2410c; }
+.fr-score { display: flex; flex-direction: column; gap: 2px; font-size: .6rem; font-weight: 600; }
+.fr-score b { display: block; font-size: 1.15rem; line-height: 1.05; }
+.fr-score .bad { color: #c2410c; }
+.fr-score .good { color: #15803d; }
+@media (min-width: 821px) {
+  .stage .frontier-bar, .frontier-bar { display: none; }
+}
+@media (max-width: 820px) {
+  .fleet-rail { display: none; }
+}
+@media (min-width: 821px) and (max-height: 760px) {
+  .fr-track { gap: 4px; }
+  .fr-track .fleet-dot { width: 14px; height: 14px; }
+  .fr-track .fleet-dot .ship { width: 30px; height: 30px; }
+  .fleet-rail .omen { width: 34px; height: 34px; }
+}

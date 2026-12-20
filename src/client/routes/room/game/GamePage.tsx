@@ -29,7 +29,7 @@ import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
 import { useBoardHighlights } from './useBoardHighlights';
-import { FrontierBar } from './frontier/FrontierBar';
+import { FleetRail, FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
 import { WardenPanel } from './frontier/WardenPanel';
 import { WellspringModal } from './frontier/WellspringModal';
@@ -205,6 +205,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     <div className="game">
       <Rail code={room.code} onLeave={() => setModal('leave')}>
         <BankPanel v={shown} className="rail-bank" />
+        {shown.frontier && <FleetRail v={shown} />}
       </Rail>
 
       <main className="stage">
