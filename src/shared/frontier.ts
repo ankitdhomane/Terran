@@ -352,9 +352,8 @@ export function resolveRaid(s: GameState, ctx: Ctx): Player[] {
     if (exposed.length) {
       const low = Math.min(...exposed.map((p) => defenceOf(s, p.id)));
       for (const p of exposed.filter((x) => defenceOf(s, x.id) === low)) {
-        const towns = losableTowns(s, p.id);
-        if (towns.length === 1) loseTown(s, p, towns[0], ctx);
-        else f.pendingLoss.push(p.id);
+        // Every loser taps the town they give up, even with only one, so the loss never comes as a surprise.
+        f.pendingLoss.push(p.id);
       }
     }
     ctx.log('The island falls to the raiders.');

@@ -20,7 +20,13 @@ export type FxEvent =
   /** Grand Route (longest road) or Most Robbers (largest army) changed hands. */
   | { type: 'award'; player: string; kind: 'route' | 'robbers' }
   | { type: 'tradeDone'; from: string; with: string; give: Partial<Record<Resource, number>>; get: Partial<Record<Resource, number>> }
-  | { type: 'win'; winner: string };
+  | { type: 'win'; winner: string }
+  /** Frontier moments. */
+  | { type: 'warden'; player: string; kind: 'place' | 'activate' | 'promote' }
+  | { type: 'rampart'; player: string; vertex: number }
+  | { type: 'guildUp'; player: string }
+  | { type: 'raidLands' }
+  | { type: 'townLost'; player: string; vertex: number };
 
 /** Log lines added since the previous view. The log is capped, so match on the old last line, not on length. */
 function newLogText(prev: GameView, next: GameView): string[] {
@@ -121,6 +127,21 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
     } else if (rest.startsWith('buys a Fortune card')) out.push({ type: 'fortuneBuy', player: p.id });
     else if (rest.startsWith('plays ')) out.push({ type: 'fortunePlay', player: p.id });
     else if (/^trades \d+ \w+ with the bank/.test(rest)) out.push({ type: 'bank', player: p.id });
+    else if (/^places a (Scout|Guard|Champion)/.test(rest)) out.push({ type: 'warden', player: p.id, kind: 'place' });
+    else if (rest.startsWith('activates a ')) out.push({ type: 'warden', player: p.id, kind: 'activate' });
+    else if (rest.startsWith('promotes a warden')) out.push({ type: 'warden', player: p.id, kind: 'promote' });
+    else if (rest.startsWith('raises ')) out.push({ type: 'guildUp', player: p.id });
+  }
+  // Muster wakes every warden at once and Forge promotes up to two, without their own log lines.
+  if (fresh.some((l) => l.endsWith(' plays Muster.'))) out.push({ type: 'warden', player: next.players[next.current].id, kind: 'activate' });
+  if (fresh.some((l) => l.endsWith(' plays Forge.'))) out.push({ type: 'warden', player: next.players[next.current].id, kind: 'promote' });
+  if (fresh.includes("The raiders' fleet lands!")) out.push({ type: 'raidLands' });
+
+  // Ramparts (built or from Mason) and towns lost to a raid show up on the board.
+  for (const [v, owner] of Object.entries(next.frontier?.ramparts ?? {})) if (!prev.frontier?.ramparts[+v]) out.push({ type: 'rampart', player: owner, vertex: +v });
+  for (const [v, b] of Object.entries(prev.buildings)) {
+    const now = next.buildings[+v];
+    if (b.kind === 'town' && (now?.kind === 'village' || now?.kind === 'ruined') && now.owner === b.owner) out.push({ type: 'townLost', player: b.owner, vertex: +v });
   }
 
   if (next.phase === 'ended' && prev.phase !== 'ended' && next.winner) out.push({ type: 'win', winner: next.winner });

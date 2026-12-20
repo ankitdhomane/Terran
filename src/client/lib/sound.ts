@@ -26,7 +26,14 @@ export type SoundName =
   | 'fortunePlay'
   | 'award'
   | 'win'
-  | 'lose';
+  | 'lose'
+  | 'wardenPlace'
+  | 'wardenActivate'
+  | 'wardenPromote'
+  | 'rampart'
+  | 'guildUp'
+  | 'raidLands'
+  | 'townLost';
 
 export interface PlayOptions {
   /** 0..1 loudness; other players' actions play quieter so your own feel bigger. */
@@ -400,6 +407,55 @@ const SOUNDS: Record<SoundName, (o: Out, t: number, p: PlayOptions) => void> = {
     pad(o, s + 0.95, [N.C4, N.E4, N.G4, N.C5], 2.2, 0.05);
     tone(o, s + 0.95, 65.4, 1.2, 0.35, { send: 0.4 });
     [N.C6, N.E6, N.G6, N.C7].forEach((f, i) => glock(o, s + 1.0 + i * 0.09, f, 0.08, 1.4, i % 2 ? 0.4 : -0.4));
+  },
+  wardenPlace: (o, t, p) => {
+    // A warden steps onto the road: a boot on wood, then a short metal clink of armour.
+    knock(o, t, 300, 0.4);
+    tone(o, t + 0.07, 1850, 0.18, 0.09, { type: 'triangle', send: 0.3 });
+    tone(o, t + 0.09, 2470, 0.14, 0.06, { type: 'triangle', send: 0.3 });
+    if (p.mine) [N.G4, N.C5].forEach((f, i) => brass(o, t + 0.16 + i * 0.1, f, 0.22, 0.08));
+  },
+  wardenActivate: (o, t, p) => {
+    // A blade drawn: a bright rising swoosh and a ringing edge.
+    noise(o, t, 0.22, 0.2, 1200, { q: 2, sweep: 7000 });
+    tone(o, t + 0.12, 2350, 0.6, 0.07, { type: 'sine', send: 0.5 });
+    tone(o, t + 0.12, 3530, 0.45, 0.04, { type: 'sine', send: 0.5 });
+    if (p.mine) brass(o, t + 0.2, N.G4, 0.35, 0.07);
+  },
+  wardenPromote: (o, t, p) => {
+    // Rank up: an anvil strike and a short rising call.
+    tone(o, t, 1400, 0.4, 0.14, { type: 'triangle', send: 0.35 });
+    tone(o, t, 3100, 0.25, 0.07, { type: 'sine', send: 0.35 });
+    noise(o, t, 0.05, 0.3, 3000, { q: 2 });
+    if (p.mine) [N.C5, N.E5, N.G5].forEach((f, i) => brass(o, t + 0.14 + i * 0.09, f, 0.25, 0.08));
+  },
+  rampart: (o, t, p) => {
+    // Heavy stones set in place, with a little grit.
+    knock(o, t, 140, 0.6);
+    knock(o, t + 0.16, 120, 0.55);
+    noise(o, t + 0.02, 0.35, 0.18, 500, { q: 0.6, type: 'lowpass', sweep: 150 });
+    noise(o, t + 0.18, 0.3, 0.14, 700, { q: 0.6, type: 'lowpass', sweep: 180 });
+    if (p.mine) marimba(o, t + 0.36, N.C4, 0.24, 0.8);
+  },
+  guildUp: (o, t, p) => {
+    [N.C5, N.G5, N.C6].forEach((f, i) => glock(o, t + i * 0.07, f, p.mine ? 0.11 : 0.06, 0.7));
+    if (p.mine) pad(o, t + 0.1, [N.C4, N.G4, N.E5], 1, 0.035);
+  },
+  raidLands: (o, t) => {
+    // The fleet reaches the shore: war drums and a low horn.
+    [0, 0.18, 0.36].forEach((d, i) => {
+      tone(o, t + d, 90 - i * 6, 0.35, 0.55, { glide: 45, send: 0.35 });
+      noise(o, t + d, 0.18, 0.2, 180, { q: 0.7, type: 'lowpass', send: 0.3 });
+    });
+    brass(o, t + 0.5, N.C3, 1.3, 0.13);
+    brass(o, t + 0.5, N.G3, 1.3, 0.09);
+  },
+  townLost: (o, t, p) => {
+    // Walls give way: a crash, rubble sliding down, and a falling sigh.
+    noise(o, t, 0.6, p.mine ? 0.45 : 0.25, 1800, { q: 0.5, type: 'lowpass', sweep: 120, send: 0.35 });
+    tone(o, t, 120, 0.7, p.mine ? 0.5 : 0.3, { glide: 40, send: 0.3 });
+    [0.15, 0.28, 0.4, 0.55].forEach((d, i) => knock(o, t + d, 180 - i * 20, 0.25));
+    if (p.mine) [N.E4, N.D4, N.C4].forEach((f, i) => tone(o, t + 0.5 + i * 0.18, f, 0.45, 0.14, { type: 'triangle', glide: f * 0.94 }));
   },
   lose: (o, t) => {
     // Someone else won: a gentle, warm "good game", not a sad trombone.
