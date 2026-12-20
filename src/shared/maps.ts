@@ -209,27 +209,28 @@ export const MAPS: Record<MapId, MapDef> = {
     blurb: 'Fog of war. A great forest in plain view; build roads out into the mist to find everything else.',
     minPlayers: 4,
     maxPlayers: 8,
-    // A wide forest (f) round a lake with a little desert island (w), ringed by fog (x).
+    // A wide forest (f) round a lake with a little desert island (w). Everything else is fog (x),
+    // including the six corners of the forest's outer ring.
     layout: [
       '    x x x x x',
-      '   x f f f f x',
+      '   x x f f x x',
       '  x f f f f f x',
       ' x f f . . f f x',
-      'x f f . w . f f x',
+      'x x f . w . f x x',
       ' x f f . . f f x',
       '  x f f f f f x',
-      '   x f f f f x',
+      '   x x f f x x',
       '    x x x x x',
     ],
-    // The outer ring of 24 tiles is fog, and none of it is forest: the 30 forests are all in view.
+    // 30 tiles in fog, none of them forest: the 24 forests are all in view.
     // One Gold tile is hidden somewhere out there.
-    terrain: { hills: 6, pasture: 6, field: 5, mountain: 5, wasteland: 1, gold: 1 },
+    terrain: { hills: 7, pasture: 7, field: 7, mountain: 7, wasteland: 1, gold: 1 },
     // 53 numbers for the 53 tiles that produce.
     numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
     harbors: [null, null, null, null, 'clay', 'wool', 'grain', 'ore'],
     // Timber is all anyone has at first, so the lake shore trades it 2 for 1.
     lakeHarbors: Array(6).fill('timber'),
-    resourceCardsEach: 30, // 30 forests: a bigger bank so timber doesn't run dry
+    resourceCardsEach: 30, // 24 forests: a bigger bank so timber doesn't run dry
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     classicOnly: true,
     pickOnly: true,

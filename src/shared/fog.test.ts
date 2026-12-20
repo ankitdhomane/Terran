@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, autoAct, createGame, legalRaiderTiles, legalVillageSpots, viewFor } from './engine';
-import { DEFAULT_SETTINGS, RESOURCES, countTotal, type GameSettings, type GameState } from './types';
+import { DEFAULT_SETTINGS, RESOURCES, TERRAIN_RESOURCE, countTotal, type GameSettings, type GameState } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
 const settings = (over: Partial<GameSettings> = {}): GameSettings => ({ ...DEFAULT_SETTINGS, ...over });
@@ -20,9 +20,9 @@ function rollTotal(s: GameState, total: number): GameState {
 describe('Mistwood (fog of war)', () => {
   it('starts with only the forests and the desert island in view', () => {
     const s = mistwood();
-    expect(s.fog).toHaveLength(24);
+    expect(s.fog).toHaveLength(30);
     const seen = s.board.tiles.filter((t) => !s.fog!.includes(t.id));
-    expect(seen.filter((t) => t.terrain === 'forest')).toHaveLength(30);
+    expect(seen.filter((t) => t.terrain === 'forest')).toHaveLength(24);
     expect(seen.filter((t) => t.terrain === 'wasteland')).toHaveLength(1);
     expect(s.fog).not.toContain(s.raiderTile);
   });
@@ -34,7 +34,7 @@ describe('Mistwood (fog of war)', () => {
     // The hidden tiles hold a real mix, gold included.
     const hidden = s.fog!.map((t) => s.board.tiles[t].terrain);
     expect(hidden.filter((t) => t === 'gold')).toHaveLength(1);
-    expect(hidden.filter((t) => t === 'hills')).toHaveLength(6);
+    expect(hidden.filter((t) => t === 'hills')).toHaveLength(7);
     expect(hidden).not.toContain('forest');
     const ended = viewFor({ ...s, phase: 'ended' }, s.players[0].id);
     for (const t of s.fog!) expect(ended.board.tiles[t].terrain).toBe(s.board.tiles[t].terrain);
@@ -89,17 +89,15 @@ describe('Mistwood (fog of war)', () => {
 
   it('fogged tiles produce nothing and the Raider cannot go there', () => {
     let s = finishSetup(mistwood());
-    const fogged = s.fog![0];
+    const fogged = s.fog!.find((t) => TERRAIN_RESOURCE[s.board.tiles[t].terrain] && s.board.tiles[t].number !== null)!;
     const tile = s.board.tiles[fogged];
-    // Put a village on a fogged tile by hand and roll its number: nothing comes of it.
+    const r = TERRAIN_RESOURCE[tile.terrain]!;
+    // Put a village on the fogged tile by hand and roll its number: it pays only once uncovered.
     const v = tile.vertices[0];
     s = { ...s, buildings: { ...s.buildings, [v]: { owner: s.players[1].id, kind: 'village' } } };
-    if (tile.number !== null && tile.number !== 7) {
-      const handBefore = { ...s.players[1].hand };
-      const t = rollTotal(s, tile.number);
-      const other = s.board.vertices[v].tiles.filter((x) => x !== fogged && !s.fog!.includes(x) && s.board.tiles[x].number === tile.number);
-      if (!other.length) expect(t.players[1].hand).toEqual(handBefore);
-    }
+    const hidden = rollTotal(s, tile.number!);
+    const shown = rollTotal({ ...s, fog: s.fog!.filter((t) => t !== fogged) }, tile.number!);
+    expect(shown.players[1].hand[r]).toBe(hidden.players[1].hand[r] + 1);
     s = { ...s, phase: 'moveRaider' };
     expect(legalRaiderTiles(s).some((t) => s.fog!.includes(t))).toBe(false);
   });
@@ -108,7 +106,7 @@ describe('Mistwood (fog of war)', () => {
     const s = finishSetup(mistwood(11));
     expect(s.phase).toBe('roll');
     expect(Object.keys(s.roads)).toHaveLength(8);
-    expect(s.fog!.length).toBeLessThanOrEqual(24);
+    expect(s.fog!.length).toBeLessThanOrEqual(30);
   });
 
   it('is Classic only', () => {
