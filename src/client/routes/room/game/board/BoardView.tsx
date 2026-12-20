@@ -172,6 +172,16 @@ export function BoardView(props: {
         const y1 = a.y * S + (b.y - a.y) * S * 0.17;
         const x2 = b.x * S - (b.x - a.x) * S * 0.17;
         const y2 = b.y * S - (b.y - a.y) * S * 0.17;
+        if (owner && he.has(e.id))
+          // A built road that a card can remove (Envoy): draw it with a tap ring.
+          return (
+            <g key={e.id} data-edge={e.id} className="spot" onClick={() => props.onEdge?.(e.id)}>
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1d1a14" strokeWidth={11} strokeLinecap="round" />
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colorOf[owner]} strokeWidth={7.5} strokeLinecap="round" />
+              <line x1={a.x * S} y1={a.y * S} x2={b.x * S} y2={b.y * S} stroke="transparent" strokeWidth={22} />
+              <circle cx={(a.x + b.x) * S / 2} cy={(a.y + b.y) * S / 2} r={12} className="bubble edge-bubble" />
+            </g>
+          );
         if (owner)
           return (
             // No SVG filter here: a vertical road has a zero-width bounding box, and a filter sized from that box

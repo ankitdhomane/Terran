@@ -14,6 +14,7 @@ import {
   countTotal,
   emptyCounts,
   type Action,
+  type Card,
   type FortuneType,
   type Guild,
   type GameSettings,
@@ -62,6 +63,7 @@ import {
   defaultPick,
   discardCard,
   answerCard,
+  CARD_GUILD,
   askForDecks,
   defaultAnswer,
   drawForOmen,
@@ -245,6 +247,11 @@ export function legalRaiderTiles(s: GameState): number[] {
     s.board.tiles[t].vertices.every((v) => !s.buildings[v] || !protectedIds.has(s.buildings[v].owner)),
   );
   return ok.length ? ok : all;
+}
+
+/** What it costs to trade a card away to the bank, with harbors, Counting House, Caravan and the Trader. */
+export function tradeRate(s: GameState, id: string, c: Card): number {
+  return isGood(c) ? goodRate(s, id, c) : Math.min(bankRate(s, id, c), cardRateBonus(s, id, c) ?? 4);
 }
 
 export function bankRate(s: GameState, id: string, r: Resource): number {
@@ -877,7 +884,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (action.give === action.get) fail('Pick two different cards');
       const { give, get } = action;
       if ((isGood(give) || isGood(get)) && !me.frontier) fail('Goods are a Frontier rule');
-      const rate = isGood(give) ? goodRate(s, me.id, give) : Math.min(bankRate(s, me.id, give), cardRateBonus(s, me.id, give) ?? 4);
+      const rate = tradeRate(s, me.id, give);
       const have = isGood(give) ? me.frontier!.goods[give] : me.hand[give];
       if (have < rate) fail(`You need ${rate} ${give}`);
       const left = isGood(get) ? s.frontier!.goodsBank[get] : s.bank[get];
@@ -1167,6 +1174,8 @@ export interface GameView extends Omit<GameState, 'rng' | 'fortuneDeck' | 'diceD
   points: Record<string, number>; // public points (your own includes hidden cards)
   /** Frontier: how many Guild cards each player holds (point cards not included). */
   guildCardCounts: Record<string, number>;
+  /** Frontier: how many of each player's Guild cards come from each deck (the card backs are public). */
+  guildCardDecks: Record<string, Record<Guild, number>>;
   /** Frontier: cards left in each Guild deck. */
   deckCounts: Record<Guild, number> | null;
 }
@@ -1176,6 +1185,7 @@ export function viewFor(s: GameState, playerId: string): GameView {
   const fortuneCounts: Record<string, number> = {};
   const points: Record<string, number> = {};
   const guildCardCounts: Record<string, number> = {};
+  const guildCardDecks: Record<string, Record<Guild, number>> = {};
   const revealAll = s.phase === 'ended';
   // Broker and Informant let their player look at one opponent's cards while they pick.
   const pick = s.frontier?.cardPick;
@@ -1183,6 +1193,8 @@ export function viewFor(s: GameState, playerId: string): GameView {
   const players = s.players.map((p) => {
     handCounts[p.id] = handSize(p);
     guildCardCounts[p.id] = p.frontier?.cards?.length ?? 0;
+    guildCardDecks[p.id] = { learning: 0, commerce: 0, order: 0 };
+    for (const c of p.frontier?.cards ?? []) guildCardDecks[p.id][CARD_GUILD[c]]++;
     fortuneCounts[p.id] = p.fortunes.length + p.newFortunes.length;
     points[p.id] = p.id === playerId || revealAll ? totalPoints(s, p.id) : publicPoints(s, p.id);
     if (p.id === playerId || revealAll) return structuredClone(p);
@@ -1210,6 +1222,7 @@ export function viewFor(s: GameState, playerId: string): GameView {
     fortuneCounts,
     points,
     guildCardCounts,
+    guildCardDecks,
     deckCounts: decks ? { learning: decks.learning.length, commerce: decks.commerce.length, order: decks.order.length } : null,
   };
 }

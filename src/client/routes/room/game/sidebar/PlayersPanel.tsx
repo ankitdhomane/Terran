@@ -5,6 +5,7 @@ import { Avatar } from '@client/components/Avatar';
 import { Icon } from '@client/components/Icon';
 import { defenceOf } from '@shared/frontier';
 import { asState } from '../state';
+import { GuildTrack } from '../frontier/GuildTrack';
 
 type Members = RoomInfo['members'];
 
@@ -82,6 +83,7 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
           </span>
         </div>
       </div>
+      {v.frontier && <GuildTrack v={v} p={p} />}
     </li>
   );
 }

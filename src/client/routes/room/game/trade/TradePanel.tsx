@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { bankRate, type GameView } from '@shared/engine';
-import { goodRate } from '@shared/frontier';
-import { GOODS, RESOURCES, countTotal, emptyCounts, isGood, type Card, type Player, type Resource } from '@shared/types';
+import { tradeRate, type GameView } from '@shared/engine';
+import { GOODS, RESOURCES, countTotal, emptyCounts, isGood, type Card, type Player } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { ResCard } from '@client/components/ResCard';
 import { RES_NAME } from '@client/lib/resources';
@@ -20,7 +19,7 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
   const others = v.players.filter((p) => p.id !== me.id);
   const [to, setTo] = useState<string[]>(others.map((p) => p.id));
   const s = asState(v);
-  const rate = Object.fromEntries(cards.map((c) => [c, isGood(c) ? goodRate(s, me.id) : bankRate(s, me.id, c as Resource)])) as Record<Card, number>;
+  const rate = Object.fromEntries(cards.map((c) => [c, tradeRate(s, me.id, c)])) as Record<Card, number>;
 
   // A bank trade is "rate x one resource" for "1 x another".
   const giveKinds = cards.filter((r) => give[r] > 0);

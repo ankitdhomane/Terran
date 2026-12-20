@@ -309,6 +309,10 @@ export function cardBlocker(s: GameState, id: string, card: GuildCardId): string
   const me = (x: Player) => x.id === id;
   const others = s.players.filter((x) => !me(x));
   const pts = (x: string) => publicPointsOf(s, x);
+  // In a player's view, rivals' hands and Guild cards are hidden: only their counts are known.
+  const view = s as GameState & { handCounts?: Record<string, number>; guildCardCounts?: Record<string, number> };
+  const cardCount = (x: Player) => view.handCounts?.[x.id] ?? pool(x).length;
+  const guildCount = (x: Player) => view.guildCardCounts?.[x.id] ?? cardsOf(x).length;
   switch (card) {
     case 'scaffolding':
       return s.frontier.turnEffects?.scaffolding ? 'One Scaffolding per turn' : null;
@@ -325,7 +329,7 @@ export function cardBlocker(s: GameState, id: string, card: GuildCardId): string
     case 'trader':
       return traderTiles(s, id).length ? null : 'You need a building next to a land tile';
     case 'broker':
-      return others.some((x) => pts(x.id) > pts(id) && pool(x).length) ? null : 'Nobody with more points has cards';
+      return others.some((x) => pts(x.id) > pts(id) && cardCount(x)) ? null : 'Nobody with more points has cards';
     case 'magistrate':
       return s.frontier.raids === 0 ? 'The Robber waits until the raiders first land' : null;
     case 'defector':
@@ -335,7 +339,7 @@ export function cardBlocker(s: GameState, id: string, card: GuildCardId): string
     case 'scheme':
       return schemeTargets(s, id).length ? null : "No rival warden touches your roads";
     case 'informant':
-      return others.some((x) => cardsOf(x).length) ? null : 'No opponent holds Guild cards';
+      return others.some((x) => guildCount(x)) ? null : 'No opponent holds Guild cards';
     case 'muster':
       return wardensOf(s, id).some(([, w]) => !w.active) ? null : 'All your wardens are already active';
     case 'feast':
