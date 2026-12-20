@@ -25,16 +25,28 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
         <span className="vp" title="Victory points">
           {v.points[p.id]}
         </span>
-        {v.frontier?.trader?.owner === p.id && (
-          // Whoever holds the Trader shows it beside their picture, like a card on the table.
-          <span className="trader-badge" title="Holds the Trader (+1 point, 2:1 trades for its tile)">
-            <svg viewBox="-12 -13 24 24" aria-hidden="true">
-              <path d="M-10,-2 L0,-11 L10,-2 Z" fill="#fff" />
-              <rect x={-7.5} y={-2} width={15} height={11} rx={1.5} fill="#fff" />
-              <rect x={-3} y={3} width={6} height={6} fill="#c98a14" />
-            </svg>
-          </span>
-        )}
+        {/* Point-giving pieces a player holds sit beside their picture, like cards on the table. */}
+        <span className="pbadges">
+          {v.frontier?.trader?.owner === p.id && (
+            <span className="pbadge trader" title="Holds the Trader (+1 point, 2:1 trades for its tile)">
+              <svg viewBox="-12 -13 24 24" aria-hidden="true">
+                <path d="M-10,-2 L0,-11 L10,-2 Z" fill="#fff" />
+                <rect x={-7.5} y={-2} width={15} height={11} rx={1.5} fill="#fff" />
+                <rect x={-3} y={3} width={6} height={6} fill="#c98a14" />
+              </svg>
+            </span>
+          )}
+          {v.grandRoute === p.id && (
+            <span className="pbadge route" title="Grand Route (+2 points)">
+              <Icon name="route" small />
+            </span>
+          )}
+          {v.strongestGuard === p.id && (
+            <span className="pbadge robbers" title="Most Robbers (+2 points)">
+              <Icon name="shield" small />
+            </span>
+          )}
+        </span>
       </div>
       <div className="pcard-main">
         <div className="pname">
