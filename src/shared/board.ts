@@ -113,9 +113,17 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
   // across the five resources, and prefer boards where equal numbers don't sit side by side.
   const neighbors = board.tiles.map((t) => tileNeighbors(board, t.id));
   const isRed = (v: number) => v === 6 || v === 8;
-  const reds = def.numbers.filter(isRed);
-  const nonReds = def.numbers.filter((v) => !isRed(v));
-  // Gold never gets a 6 or an 8: a card of your choice that often would be too strong.
+  // A map can fix the Gold tile's number (Gold Basin's is always 6); those come out of the pool first.
+  const goldCount = def.goldNumber ? terrains.filter((t) => t === 'gold').length : 0;
+  const free = [...def.numbers];
+  for (let i = 0; i < goldCount; i++) {
+    const at = free.indexOf(def.goldNumber!);
+    if (at < 0) throw new Error(`Map ${mapId}: no ${def.goldNumber} left for the Gold tile`);
+    free.splice(at, 1);
+  }
+  const reds = free.filter(isRed);
+  const nonReds = free.filter((v) => !isRed(v));
+  // Otherwise Gold never gets a 6 or an 8: a card of your choice that often would be too strong.
   const redKinds = terrains.filter((t) => t !== 'wasteland' && t !== 'gold');
   const producingKinds = [...new Set(redKinds)];
   // Each terrain's fair share of reds; a map with lots of one terrain (Mistwood's forests) allows more.
@@ -132,18 +140,23 @@ export function generateBoard(mapId: MapId, rng: Rng): Board {
     const numbers: (number | null)[] = layout.map(() => null);
     const producing = rng.shuffle(board.tiles.filter((t) => layout[t.id] !== 'wasteland').map((t) => t.id));
 
+    // A fixed Gold number goes on first (and, if it's a 6 or 8, keeps other reds away from it).
+    const goldTiles = goldCount ? producing.filter((t) => layout[t] === 'gold') : [];
+    for (const t of goldTiles) numbers[t] = def.goldNumber!;
+    const preset = isRed(def.goldNumber ?? 0) ? goldTiles : [];
+
     // Place the reds on tiles that don't touch each other and spread them across terrains.
     const redCount: Partial<Record<TerrainType, number>> = {};
-    const redTiles: number[] = [];
+    const redTiles: number[] = [...preset];
     for (const t of producing) {
-      if (redTiles.length === reds.length) break;
+      if (redTiles.length === reds.length + preset.length) break;
       if (neighbors[t].some((n) => redTiles.includes(n))) continue;
       if (layout[t] === 'gold' || (redCount[layout[t]] ?? 0) >= maxReds(layout[t])) continue;
       redTiles.push(t);
       redCount[layout[t]] = (redCount[layout[t]] ?? 0) + 1;
     }
-    if (redTiles.length < reds.length) continue;
-    redTiles.forEach((t, i) => (numbers[t] = reds[i]));
+    if (redTiles.length < reds.length + preset.length) continue;
+    redTiles.slice(preset.length).forEach((t, i) => (numbers[t] = reds[i]));
     const rest = rng.shuffle([...nonReds]);
     for (const t of producing) if (numbers[t] === null) numbers[t] = rest.pop()!;
     valid++;

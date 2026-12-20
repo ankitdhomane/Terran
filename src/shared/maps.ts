@@ -20,6 +20,8 @@ export interface MapDef {
   layout: string[];
   /** Terrain for the `o` tiles (and `x` tiles, unless fogTerrain is given), shuffled each game. */
   terrain: Partial<Record<TerrainType, number>>;
+  /** The Gold tile's number, when it's always the same. Otherwise Gold never gets a 6 or 8. */
+  goldNumber?: number;
   /** Terrain for the `x` (fog) tiles only, shuffled each game. */
   fogTerrain?: Partial<Record<TerrainType, number>>;
   numbers: number[];
@@ -261,6 +263,7 @@ export const MAPS: Record<MapId, MapDef> = {
     // Ore is all out in the basin, so the coasts trade for it 2 for 1.
     harbors: [null, null, null, null, null, null, null, null, 'ore', 'ore', 'ore', 'ore'],
     harborsOnOpenCoast: true,
+    goldNumber: 6, // as in Ankit's reference
     resourceCardsEach: 30,
     fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     classicOnly: true,
