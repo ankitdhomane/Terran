@@ -259,3 +259,11 @@ describe('points to win', () => {
     expect(clampSettings({ pointsToWin: 14 }).pointsToWin).toBe(14);
   });
 });
+
+describe('maps by player count', () => {
+  it('drops a map that does not fit the room size back to the best fit', () => {
+    expect(clampSettings({ mapId: 'smallIsle', maxPlayers: 8 }).mapId).toBe('auto');
+    expect(clampSettings({ mapId: 'smallIsle', maxPlayers: 4 }).mapId).toBe('smallIsle');
+    expect(clampSettings({ mapId: 'greatArchipelago', maxPlayers: 6 }).mapId).toBe('auto');
+  });
+});

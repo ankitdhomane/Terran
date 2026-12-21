@@ -169,9 +169,11 @@ describe('random games never break the rules or get stuck', () => {
     it(`${n} players`, { timeout: 600_000 }, () => {
       for (let g = 0; g < GAMES; g++) {
         const rng = new Rng(n * 100 + g);
+        // Only maps made for this many players.
+        const sized = maps.filter((id) => !(id in MAPS) || (n >= MAPS[id as MapId].minPlayers && n <= MAPS[id as MapId].maxPlayers));
         const settings: GameSettings = {
           ...DEFAULT_SETTINGS,
-          mapId: maps[rng.int(maps.length)],
+          mapId: sized[rng.int(sized.length)],
           maxPlayers: 8,
           pointsToWin: 5 + rng.int(8),
           discardLimit: 5 + rng.int(5),
@@ -187,12 +189,14 @@ describe('random games never break the rules or get stuck', () => {
 
   it('the turn timer alone can finish a game on every map and player count', { timeout: 120_000 }, () => {
     for (const mapId of Object.keys(MAPS) as MapId[]) {
-      for (let n = 2; n <= 8; n++) {
+      for (let n = MAPS[mapId].minPlayers; n <= MAPS[mapId].maxPlayers; n++) {
         let s = createGame(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), { ...DEFAULT_SETTINGS, mapId }, n * 7, 0);
         for (let i = 0; i < 400 && s.phase === 'setup'; i++) s = autoAct(s, i + 1);
         expect(s.phase, `${mapId} with ${n} players finishes setup`).not.toBe('setup');
         for (let i = 0; i < 300; i++) s = autoAct(s, 1000 + i);
       }
+      const outside = MAPS[mapId].maxPlayers + 1;
+      if (outside <= 8) expect(() => createGame(Array.from({ length: outside }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), { ...DEFAULT_SETTINGS, mapId }, 1, 0)).toThrow(/players/);
     }
   });
 });

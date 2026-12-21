@@ -85,12 +85,9 @@ const fail = (msg: string): never => {
 export function chooseMap(settings: GameSettings, playerCount: number, rng: Rng): MapId {
   if (settings.mapId === 'auto') return suggestedMap(playerCount);
   if (settings.mapId === 'random') {
-    // Any map made for this many players; failing that, any map big enough.
-    const sized = mapsFor(playerCount, settings.mode);
-    const fits = sized.length
-      ? sized
-      : (Object.keys(MAPS) as MapId[]).filter((id) => MAPS[id].maxPlayers >= playerCount && !MAPS[id].pickOnly && mapAllows(id, settings.mode));
-    return fits[rng.int(fits.length)];
+    // Any map made for this many players.
+    const fits = mapsFor(playerCount, settings.mode);
+    return fits.length ? fits[rng.int(fits.length)] : suggestedMap(playerCount);
   }
   return settings.mapId;
 }
@@ -111,7 +108,8 @@ export function createGame(
   const mapId = reuseBoard?.mapId ?? chooseMap(settings, people.length, rng);
   const def = MAPS[mapId];
   if (!mapAllows(mapId, settings.mode)) fail(`${def.name} is for Classic games only`);
-  if (reuseBoard && (people.length < def.minPlayers || people.length > def.maxPlayers))
+  // Every map is only played by its own player range (Ankit: 8 players on a small map never ends).
+  if (people.length < def.minPlayers || people.length > def.maxPlayers)
     fail(`${def.name} is for ${def.minPlayers} to ${def.maxPlayers} players`);
   // Replaying keeps the exact same tiles, numbers and harbors.
   const board = reuseBoard ? structuredClone(reuseBoard) : generateBoard(mapId, rng);

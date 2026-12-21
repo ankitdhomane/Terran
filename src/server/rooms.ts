@@ -90,9 +90,13 @@ export function clampSettings(input: unknown): GameSettings {
   const clamp = (v: number, lo: number, hi: number, d: number) =>
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   const mode = s.mode === 'frontier' ? 'frontier' : 'classic';
+  const maxPlayers = clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[mode], 4);
+  // A map is only offered for its own player range; outside it the room falls back to the best fit.
+  const map = Object.hasOwn(MAPS, s.mapId) ? MAPS[s.mapId as MapId] : null;
+  const mapOk = map && mapAllows(map.id, mode) && maxPlayers >= map.minPlayers && maxPlayers <= map.maxPlayers;
   return {
-    mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
-    maxPlayers: clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[s.mode === 'frontier' ? 'frontier' : 'classic'], 4),
+    mapId: s.mapId === 'random' || mapOk ? s.mapId : 'auto',
+    maxPlayers,
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, POINTS_RANGE.min, POINTS_RANGE.max, 10),
     discardLimit: clamp(s.discardLimit, 5, 20, 7),

@@ -54,6 +54,9 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const MAP_IDS = ALL_MAPS.filter((id) => mapAllows(id, s.mode));
   const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
   const minPlayers = Math.max(2, room.members.length);
+  // A chosen map is only played by its own player range, so a 5-6 player map waits for 5 people.
+  const chosen = s.mapId in MAPS ? MAPS[s.mapId as MapId] : null;
+  const mapTooBig = chosen && room.members.length < chosen.minPlayers ? chosen : null;
 
   // Maps sit in one row that slides sideways with the ‹ › buttons, so the rules stay in view.
   const mapRow = useRef<HTMLDivElement>(null);
@@ -168,9 +171,9 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 type="button"
                 key={id}
                 className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
-                disabled={locked}
+                disabled={locked || !fits(id)}
                 onClick={() => set({ mapId: id })}
-                title={MAPS[id].blurb}
+                title={fits(id) ? MAPS[id].blurb : `Only for ${MAPS[id].minPlayers}–${MAPS[id].maxPlayers} players`}
               >
                 <span className="choice-art">
                   <MapThumb mapId={id} />
@@ -241,8 +244,12 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         <footer className="room-foot">
           {error && <div className="error">{error}</div>}
           {isHost ? (
-            <button className="primary big" onClick={start} disabled={room.members.length < 2}>
-              {room.members.length < 2 ? 'Add a bot or wait for a friend to start' : `Start game with ${room.members.length} players`}
+            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapTooBig}>
+              {room.members.length < 2
+                ? 'Add a bot or wait for a friend to start'
+                : mapTooBig
+                  ? `${mapTooBig.name} needs ${mapTooBig.minPlayers} players: add a bot or pick another map`
+                  : `Start game with ${room.members.length} players`}
             </button>
           ) : (
             <p className="muted waiting">Waiting for the host to start…</p>
