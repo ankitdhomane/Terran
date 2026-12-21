@@ -4,7 +4,8 @@ import { GameError, actingPlayers, applyAction, autoAct, bankRate, createGame, n
 import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
 import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
-import { MAPS, fogTiles, mapAllows } from '../shared/maps';
+import { MAPS, mapAllows } from '../shared/maps';
+import { decodeCustom } from '../shared/customMap';
 import { isFrontier } from '../shared/frontier';
 import { redealFog } from '../shared/board';
 import { Rng } from '../shared/rng';
@@ -115,8 +116,11 @@ export function clampSettings(input: unknown): GameSettings {
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   const mode = s.mode === 'frontier' ? 'frontier' : 'classic';
   const maxPlayers = clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[mode], 4);
+  // A map maker map only needs a code that reads; the engine checks the rest when the game starts.
+  const custom = s.mapId === 'custom' && !!decodeCustom(typeof s.customMap === 'string' ? s.customMap : null);
   return {
-    mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
+    mapId: custom ? 'custom' : s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
+    ...(custom ? { customMap: typeof s.customMap === 'string' ? s.customMap : '' } : {}),
     maxPlayers,
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, POINTS_RANGE.min, POINTS_RANGE.max, 10),
@@ -126,6 +130,7 @@ export function clampSettings(input: unknown): GameSettings {
     hideBankCards: !!s.hideBankCards,
     friendlyRaider: !!s.friendlyRaider,
     balancedDice: !!s.balancedDice,
+    catchUpCard: !!s.catchUpCard,
     mode,
   };
 }
@@ -377,7 +382,7 @@ export class RoomManager {
     const seed = Math.floor(Math.random() * 2 ** 31);
     // On a fog map everyone saw the hidden tiles when the last game ended, so those are dealt again.
     const last = room.startBoard ?? old.board;
-    const board = sameMap ? redealFog(last, fogTiles(MAPS[last.mapId]), new Rng(seed)) : undefined;
+    const board = sameMap ? redealFog(last, old.startFog ?? [], new Rng(seed)) : undefined;
     room.game = createGame(room.members, room.settings, seed, Date.now(), board, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
     room.wishes?.clear();

@@ -3,7 +3,7 @@
 
 import type { GameView } from '@shared/engine';
 import type { ReplayFrame } from '@shared/protocol';
-import { MAPS } from '@shared/maps';
+import { mapName } from '@shared/maps';
 import { emptyPlayerStats, type PlayerStats } from '@shared/types';
 import { TERRAIN_GRAD } from '../board/TerrainArt';
 
@@ -164,7 +164,7 @@ export async function makeShareCard(v: GameView, frames: ReplayFrame[] | null): 
   c.font = `500 32px ${FONT}`;
   c.fillStyle = 'rgba(255,255,255,.85)';
   const mode = v.frontier ? 'Frontier' : 'Classic';
-  c.fillText(`${MAPS[v.board.mapId]?.name ?? 'Terran'} · ${mode} · ${v.turnNumber} turns · ${v.settings.pointsToWin} points to win`, 60, 220, W - 120);
+  c.fillText(`${mapName(v.board)} · ${mode} · ${v.turnNumber} turns · ${v.settings.pointsToWin} points to win`, 60, 220, W - 120);
 
   // Board on a white card.
   c.fillStyle = 'rgba(255,255,255,.12)';

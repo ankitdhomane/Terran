@@ -87,7 +87,8 @@ export function recordGame(room: string, v: GameView, frames: ReplayFrame[] | nu
     if (won) r.wins++;
     r.streak = won ? r.streak + 1 : 0;
     r.bestPoints = Math.max(r.bestPoints, v.points[v.you] ?? 0);
-    r.maps[v.board.mapId] = (r.maps[v.board.mapId] ?? 0) + 1;
+    const map = v.board.mapId;
+    if (map !== 'custom') r.maps[map] = (r.maps[map] ?? 0) + 1;
     const st = v.stats?.players[v.you];
     unlock('firstWin', won);
     unlock('hatTrick', r.streak >= 3);

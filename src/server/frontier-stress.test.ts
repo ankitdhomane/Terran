@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { GameError, actingPlayers, applyAction, autoAct, createGame, legalRoadSpots, legalTownSpots, legalVillageSpots, longestRoadFor, totalPoints, publicPoints } from '../shared/engine';
 import { capitalAt, losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '../shared/frontier';
 import { MAPS } from '../shared/maps';
+import type { MapId } from '../shared/types';
 import { Rng } from '../shared/rng';
 import { DEFAULT_SETTINGS, GOODS, GUILDS, RESOURCES, emptyCounts, emptyGoods, type Action, type GameSettings, type GameState } from '../shared/types';
 import { botAction } from './bot';
@@ -17,7 +18,7 @@ const GAMES = Number(process.env.STRESS_GAMES ?? 0);
 const REPORT = process.env.STRESS_REPORT;
 
 function check(s: GameState, goodsTotal: number) {
-  const def = MAPS[s.board.mapId];
+  const def = MAPS[s.board.mapId as MapId];
   const f = s.frontier!;
   for (const r of RESOURCES) expect(s.bank[r] + s.players.reduce((n, p) => n + p.hand[r], 0), `total ${r}`).toBe(def.resourceCardsEach);
   for (const g of GOODS) {

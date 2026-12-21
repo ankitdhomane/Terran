@@ -152,7 +152,9 @@ export type MapId =
   | 'goldBasin';
 
 export interface GameSettings {
-  mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
+  mapId: MapId | 'auto' | 'random' | 'custom'; // auto = suggested from player count, custom = customMap
+  /** A map from the map maker, as its share code. Used when mapId is 'custom'. */
+  customMap?: string;
   maxPlayers: number; // 2..8
   privateGame: boolean;
   pointsToWin: number; // POINTS_RANGE: 10..20
@@ -162,6 +164,8 @@ export interface GameSettings {
   hideBankCards: boolean;
   friendlyRaider: boolean;
   balancedDice: boolean;
+  /** 5+ players: whoever places their first Village last gets 1 card of their choice after the opening. */
+  catchUpCard: boolean;
   /** Classic rules, or the Frontier expansion. */
   mode: GameMode;
 }
@@ -177,6 +181,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hideBankCards: false,
   friendlyRaider: false,
   balancedDice: false,
+  catchUpCard: true,
   mode: 'classic',
 };
 
@@ -220,8 +225,13 @@ export interface Harbor {
   edge: number;
 }
 
+/** A built-in map, or one made in the map maker. */
+export type BoardMapId = MapId | 'custom';
+
 export interface Board {
-  mapId: MapId;
+  mapId: BoardMapId;
+  /** Map maker maps: the map's name. */
+  mapName?: string;
   tiles: Tile[];
   vertices: Vertex[];
   edges: Edge[];
@@ -392,6 +402,10 @@ export interface GameState {
   frontier?: FrontierState;
   /** Fog maps only: tiles still hidden in fog. A road on any of a tile's edges uncovers it. */
   fog?: number[];
+  /** Fog maps only: the tiles that were in fog when the game started. */
+  startFog?: number[];
+  /** The player owed the catch-up card (5+ players, placed last), until they pick it. */
+  catchUp?: string | null;
   /** Gold: cards of their choice each player may still take, by player. */
   pendingGold?: Record<string, number>;
 }

@@ -2,6 +2,7 @@
 // calls applyAction for every player action, then sends each player a filtered view.
 
 import { generateBoard } from './board';
+import { checkCustom, customDef, decodeCustom, generateCustomBoard } from './customMap';
 import { MAPS, fogTiles, mapAllows, mapsFor, suggestedMap } from './maps';
 import { GameError } from './errors';
 import { Rng } from './rng';
@@ -92,7 +93,7 @@ export function chooseMap(settings: GameSettings, playerCount: number, rng: Rng)
     const fits = mapsFor(playerCount, settings.mode);
     return fits.length ? fits[rng.int(fits.length)] : suggestedMap(playerCount);
   }
-  return settings.mapId;
+  return settings.mapId === 'custom' ? suggestedMap(playerCount) : settings.mapId;
 }
 
 export function createGame(
@@ -108,14 +109,16 @@ export function createGame(
   if (settings.mode === 'frontier' && people.length > MODE_MAX_PLAYERS.frontier)
     fail(`Frontier is for up to ${MODE_MAX_PLAYERS.frontier} players`);
   const rng = new Rng(seed);
-  const mapId = reuseBoard?.mapId ?? chooseMap(settings, people.length, rng);
-  const def = MAPS[mapId];
-  if (!mapAllows(mapId, settings.mode)) fail(`${def.name} is for Classic games only`);
+  const custom = settings.mapId === 'custom' || reuseBoard?.mapId === 'custom' ? decodeCustom(settings.customMap) : null;
+  const mapId = reuseBoard?.mapId ?? (settings.mapId === 'custom' ? 'custom' : chooseMap(settings, people.length, rng));
+  if (mapId === 'custom' && (!custom || checkCustom(custom).length)) fail('That map code doesn’t work. Make it again in the map maker.');
+  const def = mapId === 'custom' ? customDef(custom!) : MAPS[mapId];
+  if (mapId !== 'custom' && !mapAllows(mapId, settings.mode)) fail(`${def.name} is for Classic games only`);
   // Every map is only played by its own player range (Ankit: 8 players on a small map never ends).
   if (people.length < def.minPlayers || people.length > def.maxPlayers)
     fail(`${def.name} is for ${def.minPlayers} to ${def.maxPlayers} players`);
   // Replaying keeps the exact same tiles, numbers and harbors.
-  const board = reuseBoard ? structuredClone(reuseBoard) : generateBoard(mapId, rng);
+  const board = reuseBoard ? structuredClone(reuseBoard) : mapId === 'custom' ? generateCustomBoard(custom!, rng) : generateBoard(mapId, rng);
   const seats = rng.shuffle([...people]);
 
   const players: Player[] = seats.map((p, i) => ({
@@ -183,7 +186,7 @@ export function createGame(
       endedAt: null,
     },
     ...(settings.mode === 'frontier' ? { frontier: newFrontierState(players.length, rng) } : {}),
-    ...(fog ? { fog } : {}),
+    ...(fog ? { fog, startFog: [...fog] } : {}),
   };
 }
 
@@ -234,13 +237,15 @@ function takeGold(s: GameState, p: Player, r: Resource, now: number) {
   const left = (s.pendingGold?.[p.id] ?? 1) - 1;
   if (left > 0) s.pendingGold![p.id] = left;
   else delete s.pendingGold?.[p.id];
+  const why = s.catchUp === p.id ? 'as their catch-up card' : 'from Gold';
+  if (left <= 0 && s.catchUp === p.id) s.catchUp = null;
   if (!RESOURCES.some((x) => s.bank[x] > 0)) {
-    log(s, now, 'The bank is empty, so Gold gives nothing.');
+    log(s, now, `The bank is empty, so ${why === 'from Gold' ? 'Gold' : 'the catch-up card'} gives nothing.`);
     return;
   }
   if (s.bank[r] < 1) fail(`The bank has no ${r} left`);
   fromBank(s, p, r, 1);
-  log(s, now, `${p.name} takes 1 ${r} from Gold.`, p.id);
+  log(s, now, `${p.name} takes 1 ${r} ${why}.`, p.id);
 }
 
 /** Anyone who hasn't picked their Gold cards by the next roll gets what the bank holds most of. */
@@ -280,7 +285,7 @@ export function legalVillageSpots(s: GameState, id: string): number[] {
   const setup = s.phase === 'setup';
   // Fog maps (Ankit's rule): an opening Village sits only on tiles that were in view when the game
   // started, never touching fog or a tile some opening road has uncovered since. It has to touch a tile that produces.
-  const startFog = s.fog ? new Set(fogTiles(MAPS[s.board.mapId])) : null;
+  const startFog = s.fog ? new Set(s.startFog ?? (s.board.mapId === 'custom' ? [] : fogTiles(MAPS[s.board.mapId]))) : null;
   const seen = (v: Vertex) =>
     !startFog ||
     (v.tiles.some((t) => s.board.tiles[t].number !== null) && v.tiles.every((t) => !startFog.has(t)));
@@ -871,6 +876,13 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       } else {
         s.setupStep = null;
         log(s, now, 'Opening placement done. Let the game begin!');
+        // With 5+ players, whoever placed their first Village last had the poorest pick: 1 card of their choice.
+        if (n >= 5 && s.settings.catchUpCard) {
+          const last = s.players[n - 1];
+          addGold(s, last.id, 1);
+          s.catchUp = last.id;
+          log(s, now, `${last.name} placed last, so they get 1 card of their choice.`, last.id);
+        }
         startTurn(s, 0, now);
         break;
       }
