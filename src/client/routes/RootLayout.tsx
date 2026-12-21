@@ -20,6 +20,8 @@ export function RootLayout() {
 
   useEffect(prefetchGame, []);
   useEffect(() => {
+    // The map maker can be open while you sit in a room (to make a map for it): stay there.
+    if (pathname === '/maker') return;
     if (room) {
       wasInRoom.current = true;
       const path = `/r/${room.code}`;

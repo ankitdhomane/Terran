@@ -11,6 +11,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: HomePage },
       { path: 'r/:code', Component: RoomPage },
+      // The map maker is its own chunk: most people never open it.
+      { path: 'maker', lazy: () => import('./routes/maker/MapMakerPage').then((m) => ({ Component: m.MapMakerPage })) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

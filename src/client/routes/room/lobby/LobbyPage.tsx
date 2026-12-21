@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { checkCustom, customDef, decodeCustom } from '@shared/customMap';
+import { deleteRules, loadMaps, loadRules, saveRules, type HouseRules } from '@client/lib/saved';
 import { BOT_LEVELS, type BotLevel, type RoomInfo } from '@shared/protocol';
 import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
 import { MODE_MAX_PLAYERS, MODE_POINTS, POINTS_RANGE, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
@@ -45,6 +48,24 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const nextLevel = (level: BotLevel = 'normal') => BOT_LEVELS[(BOT_LEVELS.indexOf(level) + 1) % BOT_LEVELS.length];
   const setBotLevel = (id: string, level: BotLevel) => socket.emit('setBotLevel', id, level, (r) => setError(r.ok ? '' : r.error));
   const leave = () => socket.emit('leaveRoom'); // the root layout takes you home once you're out
+  const navigate = useNavigate();
+
+  // Map maker maps: the host pastes a code, or picks one they saved in this browser.
+  const [pasting, setPasting] = useState(false);
+  const [paste, setPaste] = useState('');
+  const myMaps = useMemo(loadMaps, [pasting]);
+  const pickCode = (code: string) => {
+    if (!decodeCustom(code)) return setError('That isn’t a Terran map code.');
+    set({ mapId: 'custom', customMap: code.trim() });
+    setPasting(false);
+    setPaste('');
+  };
+
+  // House rules: the host's named sets of settings, kept in this browser.
+  const [rules, setRules] = useState<HouseRules[]>(loadRules);
+  const [naming, setNaming] = useState(false);
+  const [ruleName, setRuleName] = useState('');
+  const applyRules = (r: HouseRules) => set({ ...r.settings, maxPlayers: Math.max(r.settings.maxPlayers, room.members.length) });
 
   const copy = async () => {
     await navigator.clipboard?.writeText(link).catch(() => {});
@@ -62,11 +83,15 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const minPlayers = Math.max(2, room.members.length);
   // A map is only played by its own player range. The host may still pick any map; the lobby warns,
   // and the game can't start until the players sitting down fit the map.
-  const chosen = s.mapId in MAPS ? MAPS[s.mapId as MapId] : null;
+  const custom = useMemo(() => (s.mapId === 'custom' ? decodeCustom(s.customMap) : null), [s.mapId, s.customMap]);
+  const customProblems = custom ? checkCustom(custom) : [];
+  const chosen = s.mapId in MAPS ? MAPS[s.mapId as MapId] : custom ? customDef(custom) : null;
   const mapMisfit = chosen && (room.members.length < chosen.minPlayers || room.members.length > chosen.maxPlayers) ? chosen : null;
   const mapWarning = !chosen
     ? null
-    : mapMisfit
+    : customProblems.length
+      ? `${chosen.name} can't be played yet: ${customProblems[0]}`
+      : mapMisfit
       ? `${chosen.name} is made for ${chosen.minPlayers}–${chosen.maxPlayers} players. With ${room.members.length} the game can't start: pick Best fit or another map.`
       : s.maxPlayers > chosen.maxPlayers
         ? `${chosen.name} is made for up to ${chosen.maxPlayers} players. If more join, you'll need another map.`
@@ -178,6 +203,47 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
 
         <div className="settings-scroll">
           {locked && <p className="host-note">The host chooses the settings. You'll see changes here as they make them.</p>}
+          {!locked && (
+            <div className="house-rules">
+              <h3 className="set-title">House rules</h3>
+              <div className="pill-row">
+                {rules.map((r) => (
+                  <span key={r.name} className="pill rule-pill">
+                    <button className="link" title="Use these settings" onClick={() => applyRules(r)}>
+                      {r.name}
+                    </button>
+                    <button className="pill-x" aria-label={`Delete ${r.name}`} onClick={() => setRules(deleteRules(r.name))}>
+                      ✕
+                    </button>
+                  </span>
+                ))}
+                {naming ? (
+                  <form
+                    className="rule-name"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!ruleName.trim()) return;
+                      setRules(saveRules(ruleName.trim(), s));
+                      setNaming(false);
+                      setRuleName('');
+                    }}
+                  >
+                    <input autoFocus value={ruleName} maxLength={24} onChange={(e) => setRuleName(e.target.value)} placeholder="e.g. Friday rules" aria-label="Name for these settings" />
+                    <button className="primary" type="submit" disabled={!ruleName.trim()}>
+                      Save
+                    </button>
+                    <button type="button" onClick={() => setNaming(false)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <button className="pill add" onClick={() => setNaming(true)}>
+                    <Icon name="plus" small /> Save these settings
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="set-title-row">
             <h3 className="set-title">Map</h3>
@@ -225,7 +291,37 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <b>Random</b>
               <small>Any map that fits</small>
             </button>
+            <button type="button" className={`choice maker-choice${s.mapId === 'custom' ? ' on' : ''}`} disabled={locked} onClick={() => setPasting((v) => !v)}>
+              <span className="choice-art">
+                {custom ? <MapThumb mapId="smallIsle" custom={custom} /> : <span className="maker-plus"><Icon name="map" /></span>}
+              </span>
+              <b>{custom ? chosen!.name : 'Map maker'}</b>
+              <small>{custom ? `${chosen!.minPlayers}–${chosen!.maxPlayers} players · your map` : 'Paste a map code'}</small>
+            </button>
           </div>
+          {pasting && !locked && (
+            <div className="custom-panel">
+              <div className="row">
+                <input value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Paste a map code (T1.…)" aria-label="Map code" />
+                <button className="primary" disabled={!paste.trim()} onClick={() => pickCode(paste)}>
+                  Use
+                </button>
+              </div>
+              {myMaps.length > 0 && (
+                <div className="pill-row">
+                  <span className="muted small">Your maps:</span>
+                  {myMaps.map((m) => (
+                    <button key={m.name} className="pill" onClick={() => pickCode(m.code)}>
+                      {m.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button className="link" onClick={() => navigate(custom ? `/maker?code=${encodeURIComponent(s.customMap ?? '')}` : '/maker')}>
+                {custom ? 'Edit this map in the map maker ›' : 'Open the map maker ›'}
+              </button>
+            </div>
+          )}
           {mapWarning && <small className="setting-note map-note" role="status">⚠ {mapWarning}</small>}
 
           <h3 className="set-title">Game mode</h3>
@@ -249,6 +345,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
             <Toggle label="Friendly Raider" hint="Can't target players with 2 or fewer points" icon={<Icon name="heart" />} value={s.friendlyRaider} disabled={locked} onChange={(v) => set({ friendlyRaider: v })} />
             <Toggle label="Balanced dice" hint="Rolls even out over a few games, never fully predictable" icon={<Icon name="dice" />} value={s.balancedDice} disabled={locked} onChange={(v) => set({ balancedDice: v })} />
             <Toggle label="Special build phase" hint="5+ players: raise a flag to build after a turn" icon={<Icon name="flag" />} value={s.extraBuildPhase} disabled={locked} onChange={(v) => set({ extraBuildPhase: v })} />
+            <Toggle label="Catch-up card" hint="5+ players: the last to place gets 1 card of their choice" icon={<Icon name="plus" />} value={s.catchUpCard} disabled={locked} onChange={(v) => set({ catchUpCard: v })} />
           </div>
 
           <h3 className="set-title">Game settings</h3>
@@ -279,7 +376,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         <footer className="room-foot">
           {error && <div className="error">{error}</div>}
           {isHost ? (
-            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapMisfit}>
+            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapMisfit || customProblems.length > 0}>
               {room.members.length < 2
                 ? 'Add a bot or wait for a friend to start'
                 : mapMisfit

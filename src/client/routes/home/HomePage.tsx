@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { PublicRoom } from '@shared/protocol';
 import { playerId, saveName, savedName, socket } from '@client/lib/socket';
 import { LogoMark } from '@client/components/ArtIcon';
+import { Icon } from '@client/components/Icon';
+import { Link } from 'react-router';
 import { RecordCard } from './RecordCard';
 
 // Once the server seats you in a room, the root layout moves you to /r/<code>.
@@ -86,6 +88,9 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         <button className="big ghost-learn" onClick={learn}>
           New here? Learn to play (5 min)
         </button>
+        <Link className="big-link" to="/maker">
+          <Icon name="map" small /> Make your own map
+        </Link>
         <div className="or">or join with a code</div>
         <div className="row">
           <input
