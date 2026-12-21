@@ -459,16 +459,14 @@ describe('playtest fixes 2026-12-20', () => {
     expect(s.trades).toEqual([]); // nobody answered
   });
 
-  it('refuses an offer nobody it goes to could accept', () => {
+  it('sends an offer out even if nobody it goes to could accept (a refusal would reveal their hands)', () => {
     let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
     const [a, b, d] = s.players;
     a.hand = c({ timber: 1 });
     b.hand = c({ ore: 1 });
     d.hand = c({});
-    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ wool: 1 }), to: null }, 2000)).toThrow(/No one has/);
-    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [d.id] }, 2000)).toThrow(/None of them/);
-    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
-    expect(s.trades).toHaveLength(1);
+    expect(applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ wool: 1 }), to: null }, 2000).trades).toHaveLength(1);
+    expect(applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [d.id] }, 2000).trades).toHaveLength(1);
   });
 
   it('moves the Raider towards the leader when time runs out, never onto your own buildings', () => {

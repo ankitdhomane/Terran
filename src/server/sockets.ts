@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { GameError } from '../shared/errors';
-import type { ClientToServer, ServerToClient } from '../shared/protocol';
+import type { ClientToServer, ReactionKey, ServerToClient } from '../shared/protocol';
 import { RoomManager, type Room } from './rooms';
 
 type AckFn = (r: { ok: false; error: string } | ({ ok: true } & object)) => void;
@@ -73,6 +73,9 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
         if (seat.room !== room.code) continue;
         io.to(sid).emit('game', rooms.update(room, seat.playerId));
       }
+    },
+    onReaction(room, reaction) {
+      io.to(room.code).emit('reaction', reaction);
     },
   });
 
@@ -199,6 +202,27 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
         const [room, id] = seatedRoom();
         rooms.act(room, id, action);
       }, ack),
+    );
+
+    socket.on('holdRoll', (on) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.holdRoll(room, id, !!on);
+      }, undefined),
+    );
+
+    socket.on('pause', (paused, ack) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.pause(room, id, !!paused);
+      }, ack),
+    );
+
+    socket.on('react', (key) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.react(room, id, String(key) as ReactionKey);
+      }, undefined),
     );
 
     socket.on('disconnect', () => attempt(() => leave(false), undefined));

@@ -24,6 +24,17 @@ export interface GameUpdate {
   view: GameView;
   deadline: number | null; // ms timestamp when the turn timer runs out
   serverNow: number;
+  /** The host has paused the game: no timers, no moves. */
+  paused?: boolean;
+}
+
+/** Quick reactions a player can pop over their picture (instead of chat). */
+export const REACTIONS = ['nice', 'ouch', 'trade', 'gg', 'laugh', 'wow'] as const;
+export type ReactionKey = (typeof REACTIONS)[number];
+export interface Reaction {
+  player: string;
+  key: ReactionKey;
+  at: number;
 }
 
 export interface PublicRoom {
@@ -65,9 +76,15 @@ export interface ClientToServer {
   newGame: (ack: Ack) => void;
   rematch: (sameMap: boolean, ack: Ack) => void;
   getReplay: (ack: Ack<{ frames: ReplayFrame[] }>) => void;
+  /** Hold the dice while you look at a card before rolling (true), or let them roll again soon (false). */
+  holdRoll: (on: boolean) => void;
+  /** Host only: pause or resume the game. */
+  pause: (paused: boolean, ack: Ack) => void;
+  react: (key: ReactionKey) => void;
 }
 
 export interface ServerToClient {
   room: (room: RoomInfo | null) => void;
   game: (update: GameUpdate | null) => void;
+  reaction: (r: Reaction) => void;
 }

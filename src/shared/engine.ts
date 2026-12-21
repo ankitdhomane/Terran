@@ -274,17 +274,22 @@ export function legalVillageSpots(s: GameState, id: string): number[] {
   const p = playerById(s, id);
   if (!p || p.villagesLeft <= 0) return [];
   const setup = s.phase === 'setup';
-  // Fog maps: an opening Village has to touch a tile that was in view from the start and produces.
-  // It can sit beside fog, but not beside a tile another player's opening road has just uncovered.
+  // Fog maps (Ankit's rule): an opening Village sits only on tiles that were in view when the game
+  // started, never touching fog or a tile some opening road has uncovered since. It has to touch a tile that produces.
   const startFog = s.fog ? new Set(fogTiles(MAPS[s.board.mapId])) : null;
   const seen = (v: Vertex) =>
     !startFog ||
-    (v.tiles.some((t) => !startFog.has(t) && s.board.tiles[t].number !== null) &&
-      v.tiles.every((t) => !startFog.has(t) || inFog(s, t)));
-  return s.board.vertices
-    .filter((v) => isFree(s, v.id))
-    .filter((v) => (setup ? seen(v) : v.edges.some((e) => s.roads[e] === id)))
-    .map((v) => v.id);
+    (v.tiles.some((t) => s.board.tiles[t].number !== null) && v.tiles.every((t) => !startFog.has(t)));
+  // Only if the clear spots run out (Mistwood with 7-8 players can fill its forest), an opening Village
+  // may also sit at the edge of fog that is still covered, as long as it touches a visible tile that produces.
+  const edgeOfFog = (v: Vertex) =>
+    !!startFog &&
+    v.tiles.some((t) => !startFog.has(t) && s.board.tiles[t].number !== null) &&
+    v.tiles.every((t) => !startFog.has(t) || inFog(s, t));
+  const free = s.board.vertices.filter((v) => isFree(s, v.id));
+  if (!setup) return free.filter((v) => v.edges.some((e) => s.roads[e] === id)).map((v) => v.id);
+  const clear = free.filter(seen);
+  return (clear.length ? clear : free.filter(edgeOfFog)).map((v) => v.id);
 }
 
 export function legalTownSpots(s: GameState, id: string): number[] {
@@ -1017,8 +1022,6 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       if (!canAfford(me, action.give)) fail('You do not have those cards');
       const to = action.to?.filter((id) => id !== me.id && playerById(s, id)) ?? null;
       if (to && !to.length) fail('Pick at least one player to trade with');
-      const targets = s.players.filter((p) => p.id !== me.id && (!to || to.includes(p.id)));
-      if (!targets.some((p) => canAfford(p, action.get))) fail(to ? 'None of them has the cards you want' : 'No one has the cards you want');
       if (s.trades.filter((t) => t.from === me.id).length >= MAX_OPEN_TRADES) fail(`You can have ${MAX_OPEN_TRADES} offers open at once`);
       s.trades.push({
         id: s.nextTradeId++,

@@ -6,10 +6,16 @@ import type { Act, ModalKind } from '../types';
 
 export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act; openModal: (m: ModalKind) => void }) {
   const { v, me } = p;
-  const all: { card: FortuneType; fresh: boolean }[] = [
-    ...me.fortunes.map((card) => ({ card, fresh: false })),
-    ...me.newFortunes.map((card) => ({ card, fresh: true })),
-  ];
+  // Cards of one kind stack into one card with a count, like resource cards. Cards bought this turn
+  // stack separately, since they can't be played yet.
+  const all: { card: FortuneType; fresh: boolean; count: number }[] = [];
+  const add = (card: FortuneType, fresh: boolean) => {
+    const same = all.find((x) => x.card === card && x.fresh === fresh);
+    if (same) same.count++;
+    else all.push({ card, fresh, count: 1 });
+  };
+  me.fortunes.forEach((c) => add(c, false));
+  me.newFortunes.forEach((c) => add(c, true));
   if (!all.length) return null;
   const canPlay = (card: FortuneType, fresh: boolean) => {
     if (fresh || !p.myTurn || v.fortunePlayedThisTurn || card === 'victoryPoint') return false;
@@ -22,9 +28,9 @@ export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act
   };
   return (
     <div className="fortunes">
-      {all.map(({ card, fresh }, i) => (
+      {all.map(({ card, fresh, count }) => (
         <button
-          key={i}
+          key={`${card}-${fresh}`}
           className={`fortune ${fresh ? 'fresh' : ''}`}
           disabled={!canPlay(card, fresh)}
           onClick={() => play(card)}
@@ -35,6 +41,7 @@ export function Fortunes(p: { v: GameView; me: Player; myTurn: boolean; act: Act
           </span>
           <small>{FORTUNE_INFO[card].name}</small>
           {fresh && <em>new</em>}
+          <span className="rc-count">{count}</span>
         </button>
       ))}
     </div>

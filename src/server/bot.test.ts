@@ -90,3 +90,29 @@ describe('bots', () => {
     vi.useRealTimers();
   });
 });
+
+describe('fog rematch', () => {
+  it('deals the fogged tiles again on a same-map rematch, keeping the visible ones', () => {
+    vi.useFakeTimers();
+    const rooms = new RoomManager({ onRoom() {}, onGame() {} });
+    const room = rooms.create('host', 'Ankit');
+    rooms.updateSettings(room, 'host', { ...room.settings, maxPlayers: 5, mapId: 'mistwood' });
+    for (let i = 0; i < 4; i++) rooms.addBot(room, 'host');
+    rooms.start(room, 'host');
+    const before = structuredClone(room.game!.board);
+    const fog = [...room.game!.fog!];
+    let moved = false;
+    for (let i = 0; i < 5 && !moved; i++) {
+      room.game!.phase = 'ended';
+      rooms.rematch(room, 'host', true);
+      const after = room.game!.board;
+      for (const t of after.tiles) if (!fog.includes(t.id)) expect(t).toEqual(before.tiles[t.id]);
+      moved = fog.some((t) => after.tiles[t].terrain !== before.tiles[t].terrain || after.tiles[t].number !== before.tiles[t].number);
+      const gold = after.tiles.find((t) => t.terrain === 'gold')!;
+      expect(gold.number).toBe(6);
+    }
+    expect(moved).toBe(true);
+    rooms.remove(room);
+    vi.useRealTimers();
+  });
+});

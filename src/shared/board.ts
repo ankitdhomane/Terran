@@ -300,3 +300,22 @@ function spreadHarbors(board: Board, all: Edge[], harbors: (Resource | null)[], 
   }
   return chosen.map((edge, i) => ({ edge, resource: types[i] }));
 }
+
+/**
+ * The same map again, but with its fogged tiles dealt again among themselves (each tile keeps its
+ * number, so Gold stays a 6), so players who saw them at the end of the last game don't know where
+ * anything is. 6s and 8s still never touch.
+ */
+export function redealFog(board: Board, fog: number[], rng: Rng): Board {
+  const out = structuredClone(board);
+  if (fog.length < 2) return out;
+  const neighbors = out.tiles.map((t) => tileNeighbors(out, t.id));
+  const isRed = (n: number | null) => n === 6 || n === 8;
+  const pairs = fog.map((t) => ({ terrain: board.tiles[t].terrain, number: board.tiles[t].number }));
+  for (let tries = 0; tries < 300; tries++) {
+    const deal = rng.shuffle([...pairs]);
+    fog.forEach((t, i) => Object.assign(out.tiles[t], deal[i]));
+    if (!fog.some((t) => isRed(out.tiles[t].number) && neighbors[t].some((n) => isRed(out.tiles[n].number)))) return out;
+  }
+  return structuredClone(board);
+}

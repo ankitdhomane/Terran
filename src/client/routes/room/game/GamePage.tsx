@@ -37,6 +37,8 @@ import { GoldModal } from './modals/GoldModal';
 import { RobberNotice } from './frontier/RobberNotice';
 import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
+import { ReactionButton, ReactionLayer } from './hud/Reactions';
+import { useScrollFade } from '@client/lib/useScrollFade';
 import { discardLimitFor } from '@shared/frontier';
 import { CardChoiceModal } from './frontier/CardChoiceModal';
 import { CardPickModal } from './frontier/CardPickModal';
@@ -52,6 +54,10 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const myTurn = current.id === v.you;
   const acting = actingPlayers(asState(v));
   const myBuildWindow = (v.phase === 'main' && myTurn) || (v.phase === 'extraBuild' && v.extraBuilder !== null && v.players[v.extraBuilder].id === v.you);
+
+  const isHost = room.hostId === v.you;
+  const cardsRow = useScrollFade<HTMLDivElement>();
+  const hostHere = room.members.find((m) => m.id === room.hostId)?.connected ?? false;
 
   const [mode, setMode] = useState<Mode>(null);
   /** Frontier: the warden you tapped, if any. */
@@ -110,6 +116,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   useEffect(() => {
     if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
   }, [v, selected, me.id]);
+
+  // Looking at a card before you roll holds the dice, so the 8-second auto-roll doesn't beat you to it.
+  const lookingBeforeRoll = v.phase === 'roll' && myTurn && (!!modal || !!cardModal);
+  const held = useRef(false);
+  useEffect(() => {
+    if (lookingBeforeRoll === held.current) return;
+    held.current = lookingBeforeRoll;
+    socket.emit('holdRoll', lookingBeforeRoll);
+  }, [lookingBeforeRoll]);
 
   useEffect(() => {
     if (!error) return;
@@ -206,6 +221,13 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   return (
     <div className="game">
       <Rail code={room.code} onLeave={() => setModal('leave')}>
+        {!ended && <ReactionButton />}
+        {!ended && (isHost || (update.paused && !hostHere)) && (
+          <button className={`rail-btn ${update.paused ? 'on' : ''}`} title={update.paused ? 'Resume the game' : 'Pause the game for everyone'} onClick={() => socket.emit('pause', !update.paused, (r) => !r.ok && setError(r.error))}>
+            <Icon name={update.paused ? 'play' : 'pause'} />
+            <span>{update.paused ? 'Resume' : 'Pause'}</span>
+          </button>
+        )}
         <BankPanel v={shown} className="rail-bank" />
         {shown.frontier && <FleetRail v={shown} />}
       </Rail>
@@ -306,7 +328,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
 
       <footer className={`dock ${replay ? 'in-replay' : ''}`}>
-        <div className="dock-cards">
+        <div className="dock-cards scroll-fade" ref={cardsRow}>
           <Hand me={me} limit={discardLimitFor(asState(v), me.id)} />
           {v.frontier ? (
             <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
@@ -354,6 +376,14 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
           onHide={() => setResultsHidden(true)}
         />
+      )}
+      <ReactionLayer />
+      {update.paused && !ended && (
+        <div className="paused-banner" role="status">
+          <Icon name="pause" />
+          <b>Game paused</b>
+          <small>{isHost ? 'Tap Resume on the left when everyone is back.' : 'The host will resume it.'}</small>
+        </div>
       )}
     </div>
   );

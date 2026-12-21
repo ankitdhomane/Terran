@@ -1,14 +1,20 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
 import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
-import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
+import { REACTIONS, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
 import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, POINTS_RANGE, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
-import { MAPS, mapAllows } from '../shared/maps';
+import { MAPS, fogTiles, mapAllows } from '../shared/maps';
+import { redealFog } from '../shared/board';
+import { Rng } from '../shared/rng';
 
 const DISCONNECTED_GRACE_MS = 30_000;
 /** The dice roll themselves if the player hasn't rolled this long after their turn starts. */
-export const AUTO_ROLL_MS = 5_000;
+export const AUTO_ROLL_MS = 8_000;
+/** Opening a card before rolling holds the dice this long at most. */
+export const ROLL_HOLD_MS = 30_000;
+/** Shortest gap between two quick reactions from one player. */
+const REACTION_GAP_MS = 1_500;
 /** Moving the Raider and picking whom to rob always has its own short timer, even with the turn timer off. */
 export const RAIDER_MS = 10_000;
 /** Any move made with less than this left on the turn timer tops it back up to this much. */
@@ -41,6 +47,12 @@ export interface Room {
   diceShoe?: number[];
   /** The board as it was dealt at the start of the current game, before any Surveyor swaps, for a same-map rematch. */
   startBoard?: GameState['board'];
+  /** The player looking at a card before rolling holds the dice until `until`. */
+  rollHold?: { phaseStartedAt: number; until: number } | null;
+  /** When the host paused the game, or null while it runs. */
+  pausedAt?: number | null;
+  /** When each player last sent a quick reaction. */
+  lastReaction?: Map<string, number>;
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -81,6 +93,7 @@ export function frameOf(g: GameState, prev: GameState | null): ReplayFrame {
 export interface RoomEvents {
   onRoom(room: Room): void;
   onGame(room: Room): void;
+  onReaction?(room: Room, reaction: Reaction): void;
 }
 
 /** Turns untrusted settings from a client into valid ones, falling back to defaults. */
@@ -91,11 +104,8 @@ export function clampSettings(input: unknown): GameSettings {
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   const mode = s.mode === 'frontier' ? 'frontier' : 'classic';
   const maxPlayers = clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[mode], 4);
-  // A map is only offered for its own player range; outside it the room falls back to the best fit.
-  const map = Object.hasOwn(MAPS, s.mapId) ? MAPS[s.mapId as MapId] : null;
-  const mapOk = map && mapAllows(map.id, mode) && maxPlayers >= map.minPlayers && maxPlayers <= map.maxPlayers;
   return {
-    mapId: s.mapId === 'random' || mapOk ? s.mapId : 'auto',
+    mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
     maxPlayers,
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, POINTS_RANGE.min, POINTS_RANGE.max, 10),
@@ -277,7 +287,11 @@ export class RoomManager {
     room.members = room.members.filter((m) => m.connected);
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
     room.diceShoe = old.diceDeck;
-    room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), sameMap ? room.startBoard ?? old.board : undefined, room.diceShoe);
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    // On a fog map everyone saw the hidden tiles when the last game ended, so those are dealt again.
+    const last = room.startBoard ?? old.board;
+    const board = sameMap ? redealFog(last, fogTiles(MAPS[last.mapId]), new Rng(seed)) : undefined;
+    room.game = createGame(room.members, room.settings, seed, Date.now(), board, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
     room.lastActive = Date.now();
     this.events.onRoom(room);
@@ -286,6 +300,7 @@ export class RoomManager {
 
   act(room: Room, playerId: string, action: Action) {
     if (!room.game) throw new GameError('The game has not started');
+    if (room.pausedAt) throw new GameError('The host has paused the game');
     const before = room.game;
     room.game = applyAction(room.game, playerId, action);
     const now = Date.now();
@@ -303,7 +318,55 @@ export class RoomManager {
 
   update(room: Room, playerId: string): GameUpdate | null {
     if (!room.game) return null;
-    return { view: viewFor(room.game, playerId), deadline: room.deadline, serverNow: Date.now() };
+    return { view: viewFor(room.game, playerId), deadline: room.deadline, serverNow: Date.now(), ...(room.pausedAt ? { paused: true } : {}) };
+  }
+
+  /** The player about to roll opened a card: hold the dice for a while, or let them roll soon after closing it. */
+  holdRoll(room: Room, playerId: string, on: boolean) {
+    const g = room.game;
+    if (!g || g.phase !== 'roll' || g.players[g.current].id !== playerId || room.pausedAt) return;
+    const now = Date.now();
+    room.rollHold = { phaseStartedAt: g.phaseStartedAt, until: on ? Math.min(now + ROLL_HOLD_MS, g.phaseStartedAt + 2 * ROLL_HOLD_MS) : now + 3_000 };
+    this.schedule(room);
+    this.events.onGame(room);
+  }
+
+  /** The host pauses or resumes the game. Timers stop while paused and pick up where they were. */
+  pause(room: Room, playerId: string, paused: boolean) {
+    // If the host is gone, anyone still at the table may resume, so a paused game is never stuck.
+    const hostHere = room.members.find((m) => m.id === room.hostId)?.connected;
+    if (playerId !== room.hostId && (paused || hostHere)) throw new GameError('Only the host can pause the game');
+    const g = room.game;
+    if (!g || g.phase === 'ended') throw new GameError('There is no game running');
+    if (paused === !!room.pausedAt) return;
+    const now = Date.now();
+    if (paused) {
+      room.pausedAt = now;
+      this.clearTimer(room);
+      if (room.botTimer) clearTimeout(room.botTimer);
+      room.botTimer = null;
+      this.events.onGame(room);
+      return;
+    }
+    const gap = now - room.pausedAt!;
+    room.pausedAt = null;
+    room.game = { ...g, phaseStartedAt: g.phaseStartedAt + gap, trades: g.trades.map((t) => ({ ...t, expiresAt: t.expiresAt + gap })) };
+    if (room.grace?.phaseStartedAt === g.phaseStartedAt) room.grace = { phaseStartedAt: g.phaseStartedAt + gap, until: room.grace.until + gap };
+    if (room.rollHold?.phaseStartedAt === g.phaseStartedAt) room.rollHold = { phaseStartedAt: g.phaseStartedAt + gap, until: room.rollHold.until + gap };
+    this.lastRecorded.set(room, room.game);
+    this.schedule(room);
+    this.events.onGame(room);
+    this.scheduleBots(room);
+  }
+
+  /** A quick reaction over a player's picture. A little spacing stops anyone flooding the table. */
+  react(room: Room, playerId: string, key: ReactionKey) {
+    if (!REACTIONS.includes(key) || !room.members.some((m) => m.id === playerId)) return;
+    const now = Date.now();
+    room.lastReaction ??= new Map();
+    if (now - (room.lastReaction.get(playerId) ?? 0) < REACTION_GAP_MS) return;
+    room.lastReaction.set(playerId, now);
+    this.events.onReaction?.(room, { player: playerId, key, at: now });
   }
 
   info(room: Room): RoomInfo {
@@ -358,14 +421,14 @@ export class RoomManager {
     if (room.botTimer) clearTimeout(room.botTimer);
     room.botTimer = null;
     const g = room.game;
-    if (!g || g.phase === 'ended' || !room.members.some((m) => m.bot) || !humansOnline(room)) return;
+    if (!g || g.phase === 'ended' || !room.members.some((m) => m.bot) || !humansOnline(room) || room.pausedAt) return;
     room.botTimer = setTimeout(() => this.runBots(room), delay);
   }
 
   private runBots(room: Room) {
     room.botTimer = null;
     const g = room.game;
-    if (!g || g.phase === 'ended' || !this.rooms.has(room.code) || !humansOnline(room)) return;
+    if (!g || g.phase === 'ended' || !this.rooms.has(room.code) || !humansOnline(room) || room.pausedAt) return;
     for (const m of room.members) {
       if (!m.bot) continue;
       const action = botAction(g, m.id);
@@ -403,7 +466,7 @@ export class RoomManager {
     this.clearTimer(room);
     const g = room.game;
     // Nobody is watching: pause the game rather than letting timers and bots play it out alone.
-    if (!g || g.phase === 'ended' || !humansOnline(room)) return;
+    if (!g || g.phase === 'ended' || !humansOnline(room) || room.pausedAt) return;
     const tradeDue = nextTradeDeadline(g);
     if (tradeDue !== null) room.tradeTimer = setTimeout(() => this.tradeTimeout(room), Math.max(0, tradeDue - Date.now()));
     const acting = actingPlayers(g);
@@ -413,7 +476,8 @@ export class RoomManager {
     if (deadline !== null && room.grace?.phaseStartedAt === g.phaseStartedAt) deadline = Math.max(deadline, room.grace.until);
     if (offline) deadline = Math.min(deadline ?? Infinity, Date.now() + DISCONNECTED_GRACE_MS);
     const autoRoll = g.phase === 'roll';
-    if (autoRoll) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + AUTO_ROLL_MS);
+    const held = room.rollHold?.phaseStartedAt === g.phaseStartedAt ? room.rollHold.until : 0;
+    if (autoRoll) deadline = Math.min(deadline ?? Infinity, Math.max(g.phaseStartedAt + AUTO_ROLL_MS, held));
     const raider = g.phase === 'moveRaider' || g.phase === 'steal';
     if (raider) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + RAIDER_MS);
     if (deadline === null) return;
@@ -431,7 +495,7 @@ export class RoomManager {
   }
 
   private timeout(room: Room) {
-    if (!room.game) return;
+    if (!room.game || room.pausedAt) return;
     try {
       room.game = autoAct(room.game);
     } catch (e) {

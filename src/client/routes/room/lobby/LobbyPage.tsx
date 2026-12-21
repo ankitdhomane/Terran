@@ -50,20 +50,35 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const share = () => navigator.share?.({ title: 'Join my Terran game', url: link }).catch(() => {});
 
   const open = Math.max(0, s.maxPlayers - room.members.length);
-  const bestFit = suggestedMap(s.maxPlayers);
+  // Best fit follows the people actually sitting down, so it changes as players join or leave.
+  const seated = Math.max(2, room.members.length);
+  const bestFit = suggestedMap(seated);
   const MAP_IDS = ALL_MAPS.filter((id) => mapAllows(id, s.mode));
-  const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
+  const fits = (id: MapId) => seated >= MAPS[id].minPlayers && seated <= MAPS[id].maxPlayers;
   const minPlayers = Math.max(2, room.members.length);
-  // A chosen map is only played by its own player range, so a 5-6 player map waits for 5 people.
+  // A map is only played by its own player range. The host may still pick any map; the lobby warns,
+  // and the game can't start until the players sitting down fit the map.
   const chosen = s.mapId in MAPS ? MAPS[s.mapId as MapId] : null;
-  const mapTooBig = chosen && room.members.length < chosen.minPlayers ? chosen : null;
+  const mapMisfit = chosen && (room.members.length < chosen.minPlayers || room.members.length > chosen.maxPlayers) ? chosen : null;
+  const mapWarning = !chosen
+    ? null
+    : mapMisfit
+      ? `${chosen.name} is made for ${chosen.minPlayers}–${chosen.maxPlayers} players. With ${room.members.length} the game can't start: pick Best fit or another map.`
+      : s.maxPlayers > chosen.maxPlayers
+        ? `${chosen.name} is made for up to ${chosen.maxPlayers} players. If more join, you'll need another map.`
+        : null;
 
   // Maps sit in one row that slides sideways with the ‹ › buttons, so the rules stay in view.
   const mapRow = useRef<HTMLDivElement>(null);
   const [ends, setEnds] = useState({ start: true, end: false });
   const checkEnds = () => {
     const el = mapRow.current;
-    if (el) setEnds({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    if (!el) return;
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEnds({ start, end });
+    el.classList.toggle('fade-start', !start);
+    el.classList.toggle('fade-end', !end);
   };
   const slide = (dir: number) => mapRow.current?.scrollBy({ left: dir * mapRow.current.clientWidth * 0.8, behavior: 'smooth' });
   useEffect(() => {
@@ -157,29 +172,30 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               </button>
             </div>
           </div>
-          <div className="choice-grid map-row" ref={mapRow} onScroll={checkEnds}>
+          <div className="choice-grid map-row scroll-fade" ref={mapRow} onScroll={checkEnds}>
             <button type="button" className={`choice${s.mapId === 'auto' ? ' on' : ''}`} disabled={locked} onClick={() => set({ mapId: 'auto' })}>
               <span className="choice-art">
                 <MapThumb mapId={bestFit} />
                 <span className="choice-badge"><Icon name="sparkle" small />Best fit</span>
               </span>
               <b>Best fit</b>
-              <small>{MAPS[bestFit].name} for {s.maxPlayers} players</small>
+              <small>{MAPS[bestFit].name} for {seated} players</small>
             </button>
             {[...MAP_IDS.filter(fits), ...MAP_IDS.filter((id) => !fits(id))].map((id) => (
               <button
                 type="button"
                 key={id}
                 className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
-                disabled={locked || !fits(id)}
+                disabled={locked}
                 onClick={() => set({ mapId: id })}
-                title={fits(id) ? MAPS[id].blurb : `Only for ${MAPS[id].minPlayers}–${MAPS[id].maxPlayers} players`}
+                title={fits(id) ? MAPS[id].blurb : `Made for ${MAPS[id].minPlayers}–${MAPS[id].maxPlayers} players, not ${seated}`}
               >
                 <span className="choice-art">
                   <MapThumb mapId={id} />
                 </span>
                 <b>{MAPS[id].name}</b>
                 <small>
+                  {!fits(id) && <span className="map-warn" aria-label="Doesn't fit this many players">⚠ </span>}
                   {MAPS[id].minPlayers}–{MAPS[id].maxPlayers} players
                 </small>
               </button>
@@ -192,6 +208,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <small>Any map that fits</small>
             </button>
           </div>
+          {mapWarning && <small className="setting-note map-note" role="status">⚠ {mapWarning}</small>}
 
           <h3 className="set-title">Game mode</h3>
           <div className="mode-grid">
@@ -244,11 +261,11 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         <footer className="room-foot">
           {error && <div className="error">{error}</div>}
           {isHost ? (
-            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapTooBig}>
+            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapMisfit}>
               {room.members.length < 2
                 ? 'Add a bot or wait for a friend to start'
-                : mapTooBig
-                  ? `${mapTooBig.name} needs ${mapTooBig.minPlayers} players: add a bot or pick another map`
+                : mapMisfit
+                  ? `${mapMisfit.name} needs ${mapMisfit.minPlayers}–${mapMisfit.maxPlayers} players`
                   : `Start game with ${room.members.length} players`}
             </button>
           ) : (
