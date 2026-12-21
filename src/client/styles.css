@@ -990,3 +990,11 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .coach p { margin: 0; line-height: 1.4; font-size: .92rem; }
 .coach button { pointer-events: auto; align-self: flex-end; min-height: 32px; padding: 4px 14px; }
 @media (max-width: 820px) { .coach { top: auto; bottom: 200px; } }
+@media (max-width: 820px) {
+  /* Sits under the trade panel and dialogs, and stays small so the board stays usable. */
+  .coach { z-index: 12; bottom: 190px; padding: 8px 12px; }
+  .coach p { font-size: .82rem; }
+  .wish-bubble { top: 0; left: auto; right: 0; transform: none; padding: 1px 4px; animation: none; }
+  .wish-bubble small, .wish-bubble::after { display: none; }
+  .wish-bubble .res-svg { width: 16px; height: 16px; }
+}

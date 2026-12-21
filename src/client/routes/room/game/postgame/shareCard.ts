@@ -29,9 +29,9 @@ export function highlights(v: GameView): Highlight[] {
     out.push({ title: 'Biggest steal', who: thief.name, color: thief.color, detail: `${t.monopolyBest} cards with one Monopoly` });
   else if (t.stole > 0) out.push({ title: 'Biggest steal', who: thief.name, color: thief.color, detail: `${t.stole} card${t.stole === 1 ? '' : 's'} stolen` });
   const lucky = top((s) => s.bestRoll);
-  if (st(lucky.id).bestRoll > 0) out.push({ title: 'Luckiest roll', who: lucky.name, color: lucky.color, detail: `${st(lucky.id).bestRoll} cards from one roll` });
+  if (st(lucky.id).bestRoll > 0) out.push({ title: 'Luckiest roll', who: lucky.name, color: lucky.color, detail: `${st(lucky.id).bestRoll} card${st(lucky.id).bestRoll === 1 ? '' : 's'} from one roll` });
   const dry = top((s) => s.longestDrought);
-  if (st(dry.id).longestDrought > 0) out.push({ title: 'Longest drought', who: dry.name, color: dry.color, detail: `${st(dry.id).longestDrought} rolls with nothing` });
+  if (st(dry.id).longestDrought > 0) out.push({ title: 'Longest drought', who: dry.name, color: dry.color, detail: `${st(dry.id).longestDrought} roll${st(dry.id).longestDrought === 1 ? '' : 's'} with nothing` });
   return out;
 }
 
@@ -174,6 +174,8 @@ export async function makeShareCard(v: GameView, frames: ReplayFrame[] | null): 
 
   // Final scores beside the chart.
   const ranked = [...v.players].sort((a, b) => v.points[b.id] - v.points[a.id]);
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
   c.font = `600 28px ${FONT}`;
   ranked.slice(0, 8).forEach((p, i) => {
     const yy = 830 + i * 40;

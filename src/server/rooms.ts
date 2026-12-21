@@ -1,6 +1,6 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
-import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
+import { GameError, actingPlayers, applyAction, autoAct, bankRate, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
 import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
 import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
@@ -330,9 +330,10 @@ export class RoomManager {
       p.hand[r] += give;
     };
     if (!st.bankTrades) {
-      // Enough of one card to try a 4:1 bank trade.
+      // Enough of one card to try a bank trade at that card's rate (4:1, or less with a harbor).
       const most = RESOURCES.reduce((a, b) => (p.hand[b] > p.hand[a] ? b : a));
-      if (p.hand[most] < 4) gift(most, 4 - p.hand[most]);
+      const rate = bankRate(g, p.id, most);
+      if (p.hand[most] < rate) gift(most, rate - p.hand[most]);
     } else if (!st.roadsBuilt) {
       // And what a road needs.
       if (!p.hand.timber) gift('timber', 1);

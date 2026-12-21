@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, clampSettings } from './rooms';
-import { TRADE_ANSWER_MS, applyAction, autoAct, legalRoadSpots } from '../shared/engine';
+import { TRADE_ANSWER_MS, applyAction, autoAct, bankRate, legalRoadSpots } from '../shared/engine';
 import { countTotal, emptyCounts } from '../shared/types';
 import { WISH_MS } from '../shared/protocol';
 
@@ -413,7 +413,7 @@ describe('guided first game', () => {
     // Four of one card for a bank trade.
     const hand = g().players[0].hand;
     const most = (Object.keys(hand) as (keyof typeof hand)[]).reduce((a, b) => (hand[b] > hand[a] ? b : a));
-    expect(hand[most]).toBeGreaterThanOrEqual(4);
+    expect(hand[most]).toBeGreaterThanOrEqual(bankRate(g(), 'me', most));
     rooms.act(room, 'me', { type: 'bankTrade', give: most, get: most === 'timber' ? 'clay' : 'timber' });
     // Then what a road needs.
     expect(g().players[0].hand.timber).toBeGreaterThan(0);
