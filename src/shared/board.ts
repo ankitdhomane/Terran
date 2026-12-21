@@ -300,3 +300,34 @@ function spreadHarbors(board: Board, all: Edge[], harbors: (Resource | null)[], 
   }
   return chosen.map((edge, i) => ({ edge, resource: types[i] }));
 }
+
+/**
+ * The same map again, but with its fogged tiles dealt again among themselves (each tile keeps its
+ * number, so Gold stays a 6), so players who saw them at the end of the last game don't know where
+ * anything is. 6s and 8s still never touch.
+ */
+export function redealFog(board: Board, fog: number[], rng: Rng): Board {
+  const out = structuredClone(board);
+  if (fog.length < 2) return out;
+  const neighbors = out.tiles.map((t) => tileNeighbors(out, t.id));
+  const isRed = (n: number | null) => n === 6 || n === 8;
+  const pairs = fog.map((t) => ({ terrain: board.tiles[t].terrain, number: board.tiles[t].number }));
+  const clashes = (t: number) => isRed(out.tiles[t].number) && neighbors[t].some((n) => isRed(out.tiles[n].number));
+  for (let tries = 0; tries < 100; tries++) {
+    const deal = rng.shuffle([...pairs]);
+    fog.forEach((t, i) => Object.assign(out.tiles[t], deal[i]));
+    // Move a clashing 6/8 to a fogged tile with no red neighbour, a few times, before dealing again.
+    for (let step = 0; step < 40; step++) {
+      const bad = fog.filter(clashes);
+      if (!bad.length) return out;
+      const t = bad[rng.int(bad.length)];
+      const spots = fog.filter((u) => !isRed(out.tiles[u].number) && !neighbors[u].some((n) => n !== t && isRed(out.tiles[n].number)));
+      if (!spots.length) break;
+      const u = spots[rng.int(spots.length)];
+      const a = { terrain: out.tiles[t].terrain, number: out.tiles[t].number };
+      Object.assign(out.tiles[t], { terrain: out.tiles[u].terrain, number: out.tiles[u].number });
+      Object.assign(out.tiles[u], a);
+    }
+  }
+  return structuredClone(board);
+}

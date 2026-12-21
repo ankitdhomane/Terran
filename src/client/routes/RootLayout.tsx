@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { prefetchGame } from '@client/lib/prefetch';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { ConnectionBanner } from '@client/components/ConnectionBanner';
 import { useServer, type ServerState } from '@client/lib/socket';
@@ -17,6 +18,7 @@ export function RootLayout() {
   const { pathname } = useLocation();
   const wasInRoom = useRef(false);
 
+  useEffect(prefetchGame, []);
   useEffect(() => {
     if (room) {
       wasInRoom.current = true;

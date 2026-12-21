@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { tradeRate, type GameView } from '@shared/engine';
-import { GOODS, RESOURCES, countTotal, emptyCounts, isGood, type Card, type Player } from '@shared/types';
+import { GOODS, RESOURCES, isGood, type Card, type Player } from '@shared/types';
+import { splitCards } from './cards';
 import { Avatar } from '@client/components/Avatar';
 import { ResCard } from '@client/components/ResCard';
 import { RES_NAME } from '@client/lib/resources';
@@ -9,7 +10,7 @@ import type { Act } from '../types';
 import { Icon } from '@client/components/Icon';
 
 export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act: Act; close: () => void }) {
-  // Frontier adds goods to both rows. Goods can go to the bank; player offers stay resources only for now.
+  // Frontier adds goods to both rows, for the bank and for other players.
   const cards: Card[] = me.frontier ? [...RESOURCES, ...GOODS] : [...RESOURCES];
   const none = () => Object.fromEntries(cards.map((c) => [c, 0])) as Record<Card, number>;
   const [give, setGive] = useState(none);
@@ -31,13 +32,16 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
     give[giveKinds[0]] === rate[giveKinds[0]] &&
     get[getKinds[0]] === 1 &&
     bankHas(getKinds[0]) >= 1;
-  const hasGoods = GOODS.some((g) => give[g] || get[g]);
-  const resOnly = (c: Record<Card, number>) => {
-    const out = emptyCounts();
-    for (const r of RESOURCES) out[r] = c[r];
-    return out;
+  const total = (c: Record<Card, number>) => cards.reduce((n, k) => n + c[k], 0);
+  const offerOk = total(give) > 0 && total(get) > 0 && to.length > 0 && !cards.some((r) => give[r] && get[r]);
+  const offer = () => {
+    const g = splitCards(give);
+    const w = splitCards(get);
+    act(
+      { type: 'offerTrade', give: g.res, get: w.res, ...(g.goods && { giveGoods: g.goods }), ...(w.goods && { getGoods: w.goods }), to: to.length === others.length ? null : to },
+      () => (reset(), close()),
+    );
   };
-  const offerOk = !hasGoods && countTotal(resOnly(give)) > 0 && countTotal(resOnly(get)) > 0 && to.length > 0 && !RESOURCES.some((r) => give[r] && get[r]);
   const reset = () => {
     setGive(none());
     setGet(none());
@@ -95,8 +99,7 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
         <button
           className="primary grow"
           disabled={!offerOk}
-          title={hasGoods ? 'Goods can only be traded with the bank for now' : undefined}
-          onClick={() => act({ type: 'offerTrade', give: resOnly(give), get: resOnly(get), to: to.length === others.length ? null : to }, () => (reset(), close()))}
+          onClick={offer}
         >
           <Icon name="handshake" small /> Offer to {to.length === others.length ? 'everyone' : `${to.length} player${to.length === 1 ? '' : 's'}`}
         </button>

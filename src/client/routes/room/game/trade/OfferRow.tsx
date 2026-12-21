@@ -1,8 +1,10 @@
-import { RESOURCES, type Player, type ResourceCounts } from '@shared/types';
+import type { Player } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { ResCard } from '@client/components/ResCard';
 
-export function OfferRow({ who, dir, counts }: { who: Player; dir: 'in' | 'out'; counts: ResourceCounts }) {
+import { tradeCards, type CardCounts } from './cards';
+
+export function OfferRow({ who, dir, counts }: { who: Player; dir: 'in' | 'out'; counts: CardCounts }) {
   return (
     <div className="offer-row">
       <Avatar name={who.name} color={who.color} size={34} />
@@ -10,7 +12,7 @@ export function OfferRow({ who, dir, counts }: { who: Player; dir: 'in' | 'out';
         {dir === 'in' ? '⬇' : '⬆'}
       </span>
       <span className="offer-cards">
-        {RESOURCES.filter((r) => counts[r] > 0).map((r) => (
+        {tradeCards(true).filter((r) => counts[r] > 0).map((r) => (
           <ResCard key={r} r={r} small count={counts[r]} />
         ))}
       </span>

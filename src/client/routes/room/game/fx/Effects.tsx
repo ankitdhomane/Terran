@@ -58,7 +58,7 @@ function fly(layer: HTMLElement, r: Resource, from: { x: number; y: number }, to
 
 type Award = { player: string; kind: 'route' | 'robbers'; key: number };
 
-function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: (text: string) => void, showAward: (a: Award) => void) {
+function run(events: FxEvent[], view: GameView, layer: HTMLElement, showAward: (a: Award) => void) {
   const still = reducedMotion();
   const board = document.querySelector('svg.board');
   let soundAt = 0;
@@ -117,7 +117,8 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
       case 'yourTurn':
         later(soundAt + 200, () => {
           play('yourTurn');
-          showBanner(view.phase === 'setup' ? 'Your turn to place' : 'Your turn');
+          // The turn pill at the top grows and pulses instead of a big banner over the board.
+          flash(document.querySelector('.prompt'), 'fx-turn', 1800);
         });
         break;
       case 'offer':
@@ -205,13 +206,12 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showBanner: 
 export function Effects({ view }: { view: GameView }) {
   const prev = useRef<GameView | null>(null);
   const layer = useRef<HTMLDivElement>(null);
-  const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
   const [award, setAward] = useState<Award | null>(null);
 
   useEffect(() => {
     const events = diffViews(prev.current, view);
     prev.current = view;
-    if (events.length && layer.current) run(events, view, layer.current, (text) => setBanner({ text, key: Date.now() }), setAward);
+    if (events.length && layer.current) run(events, view, layer.current, setAward);
   }, [view]);
 
   useEffect(() => {
@@ -220,19 +220,8 @@ export function Effects({ view }: { view: GameView }) {
     return () => clearTimeout(t);
   }, [award]);
 
-  useEffect(() => {
-    if (!banner) return;
-    const t = setTimeout(() => setBanner(null), 1500);
-    return () => clearTimeout(t);
-  }, [banner]);
-
   return (
     <div className="fx-layer" ref={layer} aria-hidden>
-      {banner && (
-        <div className="fx-banner" key={banner.key}>
-          {banner.text}
-        </div>
-      )}
       {award && <AwardPopup key={award.key} view={view} award={award} />}
     </div>
   );

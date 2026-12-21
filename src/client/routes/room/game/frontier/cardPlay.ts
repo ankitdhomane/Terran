@@ -58,8 +58,12 @@ export function aimHighlights(v: GameView, me: string, aim: CardAim): Highlights
       return { vertices: schemeTargets(s, me) };
     case 'vertices':
       return { vertices: wardensOf(s, me).filter(([v]) => !promoteBlocker(s, me, v) && !(aim.params.vertices ?? []).includes(v)).map(([v]) => v) };
-    case 'tiles':
-      return { tiles: surveyorTiles(s).filter((t) => !((aim.params.tiles ?? []) as number[]).includes(t)) };
+    case 'tiles': {
+      // After the first token, only tokens with a different number get a bubble: swapping a 4 for a 4 does nothing.
+      const picked = (aim.params.tiles ?? []) as number[];
+      const first = picked.length ? s.board.tiles[picked[0]].number : null;
+      return { tiles: surveyorTiles(s).filter((t) => !picked.includes(t) && (first === null || s.board.tiles[t].number !== first)) };
+    }
     case 'tile':
       return { tiles: aim.card === 'trader' ? traderTiles(s, me) : legalRaiderTiles(s) };
     case 'edge':

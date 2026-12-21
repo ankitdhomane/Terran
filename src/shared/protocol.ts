@@ -3,11 +3,17 @@
 import type { GameView } from './engine';
 import type { Action, GameSettings, GameState, Phase } from './types';
 
+/** How well a bot plays (Ankit's ask). */
+export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
 export interface Member {
   id: string;
   name: string;
   connected: boolean;
   bot?: boolean;
+  /** Bots only; Normal when missing. */
+  level?: BotLevel;
 }
 
 export interface RoomInfo {
@@ -16,12 +22,25 @@ export interface RoomInfo {
   members: Member[];
   settings: GameSettings;
   started: boolean;
+  /** Your own seat's id (each player gets their own copy of the room info). */
+  you?: string;
 }
 
 export interface GameUpdate {
   view: GameView;
   deadline: number | null; // ms timestamp when the turn timer runs out
   serverNow: number;
+  /** The host has paused the game: no timers, no moves. */
+  paused?: boolean;
+}
+
+/** Quick reactions a player can pop over their picture (instead of chat). */
+export const REACTIONS = ['nice', 'ouch', 'trade', 'gg', 'laugh', 'wow'] as const;
+export type ReactionKey = (typeof REACTIONS)[number];
+export interface Reaction {
+  player: string;
+  key: ReactionKey;
+  at: number;
 }
 
 export interface PublicRoom {
@@ -59,13 +78,20 @@ export interface ClientToServer {
   startGame: (ack: Ack) => void;
   addBot: (ack: Ack) => void;
   removeBot: (botId: string, ack: Ack) => void;
+  setBotLevel: (botId: string, level: BotLevel, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
   rematch: (sameMap: boolean, ack: Ack) => void;
   getReplay: (ack: Ack<{ frames: ReplayFrame[] }>) => void;
+  /** Hold the dice while you look at a card before rolling (true), or let them roll again soon (false). */
+  holdRoll: (on: boolean) => void;
+  /** Host only: pause or resume the game. */
+  pause: (paused: boolean, ack: Ack) => void;
+  react: (key: ReactionKey) => void;
 }
 
 export interface ServerToClient {
   room: (room: RoomInfo | null) => void;
   game: (update: GameUpdate | null) => void;
+  reaction: (r: Reaction) => void;
 }

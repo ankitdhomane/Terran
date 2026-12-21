@@ -57,3 +57,36 @@ describe('socket server', () => {
     expect(await call(good, 'action', { type: 'buildRoad', edge: 'x' })).toMatchObject({ ok: false, error: expect.stringContaining('Bad action') });
   });
 });
+
+describe('seats', () => {
+  it('never lets someone sit in another player\u2019s seat by copying their id', async () => {
+    const alice = await client();
+    const bob = await client();
+    const created = await call(alice, 'createRoom', { playerId: 'alice-secret', name: 'Alice' });
+    let room: any = null;
+    bob.on('room', (r) => (room = r));
+    expect(await call(bob, 'joinRoom', { code: created.code, playerId: 'bob-secret', name: 'Bob' })).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 100));
+    // Bob is told which seat is his, and nobody's secret shows up in the room.
+    const bobSeat = room.members.find((m: any) => m.name === 'Bob').id;
+    const aliceSeat = room.members.find((m: any) => m.name === 'Alice').id;
+    expect(room.you).toBe(bobSeat);
+    expect(JSON.stringify(room)).not.toMatch(/secret/);
+    // Someone who copies Alice's public id gets a seat of their own, not Alice's.
+    const mallory = await client();
+    let malloryRoom: any = null;
+    mallory.on('room', (r) => (malloryRoom = r));
+    expect(await call(mallory, 'joinRoom', { code: created.code, playerId: aliceSeat, name: 'Mallory' })).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(malloryRoom.you).not.toBe(aliceSeat);
+    expect(malloryRoom.members).toHaveLength(3);
+    // And Alice, reloading with her own key, is back in her seat.
+    const alice2 = await client();
+    let aliceRoom: any = null;
+    alice2.on('room', (r) => (aliceRoom = r));
+    expect(await call(alice2, 'joinRoom', { code: created.code, playerId: 'alice-secret', name: 'Alice' })).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(aliceRoom.you).toBe(aliceSeat);
+    expect(aliceRoom.hostId).toBe(aliceSeat);
+  });
+});

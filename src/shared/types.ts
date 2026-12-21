@@ -155,7 +155,7 @@ export interface GameSettings {
   mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
   maxPlayers: number; // 2..8
   privateGame: boolean;
-  pointsToWin: number; // 3..20
+  pointsToWin: number; // POINTS_RANGE: 10..20
   discardLimit: number; // 5..20
   turnTimerSeconds: number; // 0 = off
   extraBuildPhase: boolean; // only used with 5+ players
@@ -181,6 +181,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 /** Default points to win for each mode. */
+/** Points to win a host can pick (Ankit: never less than 10). */
+export const POINTS_RANGE = { min: 10, max: 20 } as const;
 export const MODE_POINTS: Record<GameMode, number> = { classic: 10, frontier: 13 };
 /** Frontier is for up to 6 players; Classic goes to 8. */
 export const MODE_MAX_PLAYERS: Record<GameMode, number> = { classic: 8, frontier: 6 };
@@ -242,17 +244,28 @@ export interface Player {
   frontier?: PlayerFrontier;
 }
 
+/** One side's view of a deal: what they give and get, resources and (Frontier) goods. */
+export interface TradeTerms {
+  give: ResourceCounts;
+  get: ResourceCounts;
+  giveGoods?: GoodsCounts;
+  getGoods?: GoodsCounts;
+}
+
 export interface TradeOffer {
   id: number;
   from: string;
   give: ResourceCounts; // what the offerer gives
   get: ResourceCounts; // what the offerer wants
+  /** Frontier: goods in the deal, on the same sides as give/get. */
+  giveGoods?: GoodsCounts;
+  getGoods?: GoodsCounts;
   to: string[] | null; // null = everyone
   responses: Record<string, 'accept' | 'reject' | 'counter'>;
   /** When players who haven't answered are counted as declining (ms timestamp). */
   expiresAt: number;
   /** Counter-offers, by player, in the offerer's terms: what the offerer would give and get. */
-  counters?: Record<string, { give: ResourceCounts; get: ResourceCounts }>;
+  counters?: Record<string, TradeTerms>;
 }
 
 export type Phase =
@@ -385,9 +398,9 @@ export type Action =
   | { type: 'playWindfall'; resources: [Resource, Resource] }
   | { type: 'playMonopoly'; resource: Resource }
   | { type: 'bankTrade'; give: Card; get: Card }
-  | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; to: string[] | null }
+  | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; giveGoods?: GoodsCounts; getGoods?: GoodsCounts; to: string[] | null }
   | { type: 'respondTrade'; trade: number; response: 'accept' | 'reject' }
-  | { type: 'counterTrade'; trade: number; give: ResourceCounts; get: ResourceCounts } // give/get from the countering player's side
+  | { type: 'counterTrade'; trade: number; give: ResourceCounts; get: ResourceCounts; giveGoods?: GoodsCounts; getGoods?: GoodsCounts } // give/get from the countering player's side
   | { type: 'confirmTrade'; trade: number; with: string }
   | { type: 'cancelTrade'; trade?: number } // no trade id: withdraw all your offers
   | { type: 'endTurn' }

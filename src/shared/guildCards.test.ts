@@ -146,12 +146,16 @@ describe('playing guild cards', () => {
     expect(t.frontier!.ramparts[town]).toBe(me.id);
   });
 
-  it('Surveyor swaps two tokens but never a 2, 6, 8 or 12', () => {
+  it('Surveyor swaps two different numbers, never a 2, 6, 8 or 12', () => {
     const s = toMain(ready());
     give(s, cur(s).id, 'surveyor');
     const six = s.board.tiles.find((t) => t.number === 6)!.id;
-    const [a, b] = surveyorTiles(s);
+    const ok = surveyorTiles(s);
+    const a = ok[0];
+    const b = ok.find((t) => s.board.tiles[t].number !== s.board.tiles[a].number)!;
+    const same = ok.find((t) => t !== a && s.board.tiles[t].number === s.board.tiles[a].number)!;
     expect(() => play(s, 'surveyor', { tiles: [six, a] })).toThrow(/not 2, 6, 8 or 12/);
+    expect(() => play(s, 'surveyor', { tiles: [a, same] })).toThrow(/different numbers/);
     const t = play(s, 'surveyor', { tiles: [a, b] });
     expect(t.board.tiles[a].number).toBe(s.board.tiles[b].number);
     expect(t.board.tiles[b].number).toBe(s.board.tiles[a].number);

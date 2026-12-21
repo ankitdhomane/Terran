@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_ROLL_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager } from './rooms';
+import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, clampSettings } from './rooms';
 import { TRADE_ANSWER_MS, applyAction } from '../shared/engine';
 import { emptyCounts } from '../shared/types';
 
@@ -70,7 +70,7 @@ describe('auto roll', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('rolls the dice for a player who has not rolled within 5 seconds', () => {
+  it('rolls the dice for a player who has not rolled within 8 seconds', () => {
     const rooms = manager();
     const room = rooms.create('p1', 'Host');
     rooms.join(room, 'p2', 'Guest');
@@ -141,7 +141,8 @@ describe('replays', () => {
     const room = rooms.create('p1', 'Host');
     rooms.addBot(room, 'p1');
     rooms.addBot(room, 'p1');
-    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 30, pointsToWin: 4 });
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 30 });
+    room.settings.pointsToWin = 4; // below the lobby minimum, just to keep the test short
     rooms.start(room, 'p1');
     expect(room.frames.length).toBe(1);
     expect(() => rooms.replay(room)).toThrow(/ends/);
@@ -246,6 +247,92 @@ describe('last-second moves', () => {
     expect(room.game!.phaseStartedAt).toBe(started);
     vi.advanceTimersByTime(1_100);
     expect(room.game!.phaseStartedAt).not.toBe(started);
+    rooms.remove(room);
+  });
+});
+
+describe('points to win', () => {
+  it('never goes below 10 or above 20', () => {
+    expect(clampSettings({ pointsToWin: 3 }).pointsToWin).toBe(10);
+    expect(clampSettings({ mode: 'frontier', pointsToWin: 6 }).pointsToWin).toBe(10);
+    expect(clampSettings({ pointsToWin: 25 }).pointsToWin).toBe(20);
+    expect(clampSettings({ pointsToWin: 14 }).pointsToWin).toBe(14);
+  });
+});
+
+
+describe('holding the dice, pausing and reactions', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const atRoll = (rooms: RoomManager) => {
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 0 });
+    rooms.start(room, 'p1');
+    for (let i = 0; i < 20 && room.game!.phase === 'setup'; i++) {
+      room.game!.phaseStartedAt = Date.now();
+      (rooms as any).timeout(room);
+    }
+    expect(room.game!.phase).toBe('roll');
+    return room;
+  };
+
+  it('holds the dice while the player looks at a card before rolling', () => {
+    const rooms = manager();
+    const room = atRoll(rooms);
+    const me = room.game!.players[room.game!.current].id;
+    rooms.holdRoll(room, room.game!.players.find((p) => p.id !== me)!.id, true); // not their turn: ignored
+    rooms.holdRoll(room, me, true);
+    vi.advanceTimersByTime(AUTO_ROLL_MS + 1000);
+    expect(room.game!.phase).toBe('roll');
+    rooms.holdRoll(room, me, false); // closed the card: roll soon
+    vi.advanceTimersByTime(3_100);
+    expect(room.game!.phase).not.toBe('roll');
+    expect(ROLL_HOLD_MS).toBeGreaterThan(AUTO_ROLL_MS);
+    rooms.remove(room);
+  });
+
+  it('pauses everything for the host and picks the timer up where it was', () => {
+    const rooms = manager();
+    const room = atRoll(rooms);
+    expect(() => rooms.pause(room, 'p2', true)).toThrow(/host/);
+    vi.advanceTimersByTime(3_000);
+    rooms.pause(room, 'p1', true);
+    expect(rooms.update(room, 'p1')!.paused).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(room.game!.phase).toBe('roll');
+    const me = room.game!.players[room.game!.current].id;
+    expect(() => rooms.act(room, me, { type: 'rollDice' })).toThrow(/paused/);
+    rooms.pause(room, 'p1', false);
+    vi.advanceTimersByTime(AUTO_ROLL_MS - 3_000 - 200);
+    expect(room.game!.phase).toBe('roll');
+    vi.advanceTimersByTime(400);
+    expect(room.game!.phase).not.toBe('roll');
+    rooms.remove(room);
+  });
+
+  it('lets a guest resume if the host has gone', () => {
+    const rooms = manager();
+    const room = atRoll(rooms);
+    rooms.pause(room, 'p1', true);
+    rooms.disconnect(room, 'p1');
+    rooms.pause(room, 'p2', false);
+    expect(room.pausedAt).toBeNull();
+    rooms.remove(room);
+  });
+
+  it('passes on quick reactions, a few at a time', () => {
+    const seen: string[] = [];
+    const rooms = new RoomManager({ onRoom: () => {}, onGame: () => {}, onReaction: (_r, x) => seen.push(`${x.player}:${x.key}`) });
+    const room = rooms.create('p1', 'Host');
+    rooms.react(room, 'p1', 'gg');
+    rooms.react(room, 'p1', 'nice'); // too soon
+    rooms.react(room, 'p1', 'nope' as any);
+    rooms.react(room, 'stranger', 'gg');
+    vi.advanceTimersByTime(2_000);
+    rooms.react(room, 'p1', 'wow');
+    expect(seen).toEqual(['p1:gg', 'p1:wow']);
     rooms.remove(room);
   });
 });

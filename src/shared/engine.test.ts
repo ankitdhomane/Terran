@@ -372,12 +372,12 @@ describe('fixes from the 2026-12-19 audit', () => {
     const me = s.players[0];
     me.hand = { timber: 2, clay: 1, wool: 0, grain: 0, ore: 0 };
     const c = (x: Partial<typeof me.hand>) => ({ ...emptyCounts(), ...x });
-    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same resource/);
+    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same card/);
     expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [me.id] })).toThrow(/at least one/);
     const other = s.players[1];
     other.hand = c({ ore: 1, wool: 1 });
     s = applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null });
-    expect(() => applyAction(s, other.id, { type: 'counterTrade', trade: s.trades[0].id, give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same resource/);
+    expect(() => applyAction(s, other.id, { type: 'counterTrade', trade: s.trades[0].id, give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same card/);
   });
 
   it('does not let a trade go through while the Raider is being moved', () => {
@@ -459,16 +459,14 @@ describe('playtest fixes 2026-12-20', () => {
     expect(s.trades).toEqual([]); // nobody answered
   });
 
-  it('refuses an offer nobody it goes to could accept', () => {
+  it('sends an offer out even if nobody it goes to could accept (a refusal would reveal their hands)', () => {
     let s = toMain(finishSetup(createGame(people(3), settings(), 21)));
     const [a, b, d] = s.players;
     a.hand = c({ timber: 1 });
     b.hand = c({ ore: 1 });
     d.hand = c({});
-    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ wool: 1 }), to: null }, 2000)).toThrow(/No one has/);
-    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [d.id] }, 2000)).toThrow(/None of them/);
-    s = applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null }, 2000);
-    expect(s.trades).toHaveLength(1);
+    expect(applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ wool: 1 }), to: null }, 2000).trades).toHaveLength(1);
+    expect(applyAction(s, a.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [d.id] }, 2000).trades).toHaveLength(1);
   });
 
   it('moves the Raider towards the leader when time runs out, never onto your own buildings', () => {

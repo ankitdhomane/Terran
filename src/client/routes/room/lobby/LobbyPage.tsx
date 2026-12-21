@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RoomInfo } from '@shared/protocol';
+import { BOT_LEVELS, type BotLevel, type RoomInfo } from '@shared/protocol';
 import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
-import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
-import { playerId, socket } from '@client/lib/socket';
+import { MODE_MAX_PLAYERS, MODE_POINTS, POINTS_RANGE, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
+import { socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
 import { Avatar } from '@client/components/Avatar';
 import { MapThumb } from './MapThumb';
@@ -10,13 +10,16 @@ import { Stepper } from './Stepper';
 import { Slider } from './Slider';
 import { Toggle } from './Toggle';
 
+const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+
 const TIMERS = [0, 30, 60, 90, 120, 180];
 const PLAYER_COUNTS = [2, 3, 4, 5, 6, 7, 8];
 const ALL_MAPS = Object.keys(MAPS) as MapId[];
 
 /** Room page before the game starts: seats and bots on the left, the host's settings on the right. */
 export function LobbyPage({ room }: { room: RoomInfo }) {
-  const isHost = room.hostId === playerId;
+  const me = room.you;
+  const isHost = !!me && room.hostId === me;
   const s = room.settings;
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -33,12 +36,14 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
       maxPlayers: Math.min(s.maxPlayers, MODE_MAX_PLAYERS[mode]),
     });
   const maxSeats = MODE_MAX_PLAYERS[s.mode];
-  // Without Guild cards, Frontier points mostly come from buildings, so very high targets drag on.
+  // Frontier points come slowly (buildings, shields, Capitals), so very high targets drag on.
   const FRONTIER_LONG_GAME = 16;
   const tooManyForFrontier = room.members.length > MODE_MAX_PLAYERS.frontier;
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
   const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
   const removeBot = (id: string) => socket.emit('removeBot', id, (r) => setError(r.ok ? '' : r.error));
+  const nextLevel = (level: BotLevel = 'normal') => BOT_LEVELS[(BOT_LEVELS.indexOf(level) + 1) % BOT_LEVELS.length];
+  const setBotLevel = (id: string, level: BotLevel) => socket.emit('setBotLevel', id, level, (r) => setError(r.ok ? '' : r.error));
   const leave = () => socket.emit('leaveRoom'); // the root layout takes you home once you're out
 
   const copy = async () => {
@@ -49,17 +54,35 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const share = () => navigator.share?.({ title: 'Join my Terran game', url: link }).catch(() => {});
 
   const open = Math.max(0, s.maxPlayers - room.members.length);
-  const bestFit = suggestedMap(s.maxPlayers);
+  // Best fit follows the people actually sitting down, so it changes as players join or leave.
+  const seated = Math.max(2, room.members.length);
+  const bestFit = suggestedMap(seated);
   const MAP_IDS = ALL_MAPS.filter((id) => mapAllows(id, s.mode));
-  const fits = (id: MapId) => s.maxPlayers >= MAPS[id].minPlayers && s.maxPlayers <= MAPS[id].maxPlayers;
+  const fits = (id: MapId) => seated >= MAPS[id].minPlayers && seated <= MAPS[id].maxPlayers;
   const minPlayers = Math.max(2, room.members.length);
+  // A map is only played by its own player range. The host may still pick any map; the lobby warns,
+  // and the game can't start until the players sitting down fit the map.
+  const chosen = s.mapId in MAPS ? MAPS[s.mapId as MapId] : null;
+  const mapMisfit = chosen && (room.members.length < chosen.minPlayers || room.members.length > chosen.maxPlayers) ? chosen : null;
+  const mapWarning = !chosen
+    ? null
+    : mapMisfit
+      ? `${chosen.name} is made for ${chosen.minPlayers}–${chosen.maxPlayers} players. With ${room.members.length} the game can't start: pick Best fit or another map.`
+      : s.maxPlayers > chosen.maxPlayers
+        ? `${chosen.name} is made for up to ${chosen.maxPlayers} players. If more join, you'll need another map.`
+        : null;
 
   // Maps sit in one row that slides sideways with the ‹ › buttons, so the rules stay in view.
   const mapRow = useRef<HTMLDivElement>(null);
   const [ends, setEnds] = useState({ start: true, end: false });
   const checkEnds = () => {
     const el = mapRow.current;
-    if (el) setEnds({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    if (!el) return;
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEnds({ start, end });
+    el.classList.toggle('fade-start', !start);
+    el.classList.toggle('fade-end', !end);
   };
   const slide = (dir: number) => mapRow.current?.scrollBy({ left: dir * mapRow.current.clientWidth * 0.8, behavior: 'smooth' });
   useEffect(() => {
@@ -88,11 +111,25 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                   {m.bot && <Icon name="bot" small />}
                   {m.name}
                 </b>
-                <small>
-                  {[m.id === playerId && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
-                    .filter(Boolean)
-                    .join(' · ') || 'Ready'}
-                </small>
+                {m.bot ? (
+                  isHost ? (
+                    <button
+                      className={`bot-level ${m.level ?? 'normal'}`}
+                      title="How well this bot plays. Tap to change."
+                      onClick={() => setBotLevel(m.id, nextLevel(m.level))}
+                    >
+                      {LEVEL_NAMES[m.level ?? 'normal']} ▾
+                    </button>
+                  ) : (
+                    <small>Bot · {LEVEL_NAMES[m.level ?? 'normal']}</small>
+                  )
+                ) : (
+                  <small>
+                    {[m.id === me && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
+                      .filter(Boolean)
+                      .join(' · ') || 'Ready'}
+                  </small>
+                )}
               </span>
               {m.bot && isHost ? (
                 <button className="seat-x" title="Remove this bot" aria-label={`Remove ${m.name}`} onClick={() => removeBot(m.id)}>
@@ -153,14 +190,14 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               </button>
             </div>
           </div>
-          <div className="choice-grid map-row" ref={mapRow} onScroll={checkEnds}>
+          <div className="choice-grid map-row scroll-fade" ref={mapRow} onScroll={checkEnds}>
             <button type="button" className={`choice${s.mapId === 'auto' ? ' on' : ''}`} disabled={locked} onClick={() => set({ mapId: 'auto' })}>
               <span className="choice-art">
                 <MapThumb mapId={bestFit} />
                 <span className="choice-badge"><Icon name="sparkle" small />Best fit</span>
               </span>
               <b>Best fit</b>
-              <small>{MAPS[bestFit].name} for {s.maxPlayers} players</small>
+              <small>{MAPS[bestFit].name} for {seated} players</small>
             </button>
             {[...MAP_IDS.filter(fits), ...MAP_IDS.filter((id) => !fits(id))].map((id) => (
               <button
@@ -169,13 +206,14 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 className={`choice${s.mapId === id ? ' on' : ''}${fits(id) ? '' : ' dim'}`}
                 disabled={locked}
                 onClick={() => set({ mapId: id })}
-                title={MAPS[id].blurb}
+                title={fits(id) ? MAPS[id].blurb : `Made for ${MAPS[id].minPlayers}–${MAPS[id].maxPlayers} players, not ${seated}`}
               >
                 <span className="choice-art">
                   <MapThumb mapId={id} />
                 </span>
                 <b>{MAPS[id].name}</b>
                 <small>
+                  {!fits(id) && <span className="map-warn" aria-label="Doesn't fit this many players">⚠ </span>}
                   {MAPS[id].minPlayers}–{MAPS[id].maxPlayers} players
                 </small>
               </button>
@@ -188,6 +226,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               <small>Any map that fits</small>
             </button>
           </div>
+          {mapWarning && <small className="setting-note map-note" role="status">⚠ {mapWarning}</small>}
 
           <h3 className="set-title">Game mode</h3>
           <div className="mode-grid">
@@ -232,7 +271,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               disabled={locked}
               onChange={(v) => set({ maxPlayers: v })}
             />
-            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
+            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={POINTS_RANGE.min} max={POINTS_RANGE.max} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
             <Slider label="Discard limit on a 7" icon={<Icon name="cards" small />} value={s.discardLimit} min={5} max={20} disabled={locked} onChange={(v) => set({ discardLimit: v })} />
           </div>
         </div>
@@ -240,8 +279,12 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
         <footer className="room-foot">
           {error && <div className="error">{error}</div>}
           {isHost ? (
-            <button className="primary big" onClick={start} disabled={room.members.length < 2}>
-              {room.members.length < 2 ? 'Add a bot or wait for a friend to start' : `Start game with ${room.members.length} players`}
+            <button className="primary big" onClick={start} disabled={room.members.length < 2 || !!mapMisfit}>
+              {room.members.length < 2
+                ? 'Add a bot or wait for a friend to start'
+                : mapMisfit
+                  ? `${mapMisfit.name} needs ${mapMisfit.minPlayers}–${mapMisfit.maxPlayers} players`
+                  : `Start game with ${room.members.length} players`}
             </button>
           ) : (
             <p className="muted waiting">Waiting for the host to start…</p>

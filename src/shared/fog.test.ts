@@ -49,18 +49,9 @@ describe('Mistwood (fog of war)', () => {
       expect(s.board.vertices[v].tiles.some((t) => !s.fog!.includes(t) && s.board.tiles[t].number !== null)).toBe(true);
   });
 
-  it("keeps opening villages off tiles another player's opening road just uncovered", () => {
+  it('only lets opening villages sit on tiles in view from the start, never touching fog', () => {
     let s = mistwood();
-    const me = s.players[0];
-    const pick = legalVillageSpots(s, me.id)
-      .flatMap((v) => s.board.vertices[v].edges.map((e) => ({ v, e })))
-      .find(({ e }) => s.board.edges[e].tiles.some((t) => s.fog!.includes(t)))!;
-    const uncovered = s.board.edges[pick.e].tiles.filter((t) => s.fog!.includes(t));
-    s = applyAction(s, me.id, { type: 'placeVillage', vertex: pick.v }, 1000);
-    s = applyAction(s, me.id, { type: 'placeRoad', edge: pick.e }, 1000);
-    const next = s.players[s.current].id;
-    for (const v of legalVillageSpots(s, next)) for (const t of uncovered) expect(s.board.vertices[v].tiles).not.toContain(t);
-    // Once the opening is over, uncovered tiles are fair game like any other.
+    for (const v of legalVillageSpots(s, s.players[0].id)) for (const t of s.board.vertices[v].tiles) expect(s.fog).not.toContain(t);
     s = finishSetup(s);
     expect(s.phase).toBe('roll');
   });
@@ -72,19 +63,18 @@ describe('Mistwood (fog of war)', () => {
   });
 
   it('uncovers the tiles on either side of a new road and pays a card for each', () => {
-    let s = mistwood();
-    const me = s.players[0];
-    // Find an opening spot with a road that leads into the fog.
-    const pick = legalVillageSpots(s, me.id)
-      .flatMap((v) => s.board.vertices[v].edges.map((e) => ({ v, e })))
-      .find(({ e }) => s.board.edges[e].tiles.some((t) => s.fog!.includes(t)))!;
-    s = applyAction(s, me.id, { type: 'placeVillage', vertex: pick.v }, 1000);
-    const before = countTotal(s.players[0].hand);
-    const hidden = s.board.edges[pick.e].tiles.filter((t) => s.fog!.includes(t));
-    s = applyAction(s, me.id, { type: 'placeRoad', edge: pick.e }, 1000);
+    let s = finishSetup(mistwood());
+    const me = s.players[s.current];
+    // Give the current player a village beside the fog and the cards for a road into it.
+    const e = s.board.edges.find((x) => x.tiles.some((t) => s.fog!.includes(t)) && [x.a, x.b].every((v) => !s.buildings[v] && !Object.keys(s.buildings).some((b) => s.board.vertices[v].neighbors.includes(+b))) && !s.roads[x.id])!;
+    s = { ...s, phase: 'main', buildings: { ...s.buildings, [e.a]: { owner: me.id, kind: 'village' } } };
+    s.players[s.current].hand = { ...s.players[s.current].hand, timber: 1, clay: 1 };
+    const before = countTotal(s.players[s.current].hand) - 2;
+    const hidden = e.tiles.filter((t) => s.fog!.includes(t));
+    s = applyAction(s, me.id, { type: 'buildRoad', edge: e.id }, 2000);
     for (const t of hidden) expect(s.fog).not.toContain(t);
     const paying = hidden.filter((t) => !['wasteland', 'gold'].includes(s.board.tiles[t].terrain)).length;
-    expect(countTotal(s.players[0].hand)).toBe(before + paying);
+    expect(countTotal(s.players[s.current].hand)).toBe(before + paying);
     expect(s.log.some((l) => l.text.includes('uncovers'))).toBe(true);
   });
 
@@ -110,8 +100,25 @@ describe('Mistwood (fog of war)', () => {
     expect(s.fog!.length).toBeLessThanOrEqual(30);
   });
 
-  it('is Classic only', () => {
-    expect(() => createGame(people(4), settings({ mapId: 'mistwood', mode: 'frontier' }), 1)).toThrow(/Classic/);
+  it('plays in Frontier too: fog pays nothing, Gold pays cards of choice', () => {
+    let s = createGame(people(4), settings({ mapId: 'mistwood', mode: 'frontier', pointsToWin: 13, balancedDice: true }), 1, 0);
+    s = finishSetup(s);
+    expect(s.phase).toBe('roll');
+    // A fogged tile with a village pays nothing; once uncovered it pays.
+    const fogged = s.fog!.find((t) => TERRAIN_RESOURCE[s.board.tiles[t].terrain] && s.board.tiles[t].number !== null && s.board.tiles[t].number !== 7)!;
+    const tile = s.board.tiles[fogged];
+    const r = TERRAIN_RESOURCE[tile.terrain]!;
+    const v = tile.vertices.find((x) => !s.buildings[x])!;
+    s = { ...s, buildings: { ...s.buildings, [v]: { owner: s.players[1].id, kind: 'village' } } };
+    const hidden = rollTotal(s, tile.number!);
+    const shown = rollTotal({ ...s, fog: s.fog!.filter((t) => t !== fogged) }, tile.number!);
+    expect(shown.players[1].hand[r]).toBeGreaterThan(hidden.players[1].hand[r]);
+    // Gold, once in view, owes the player a card of their choice.
+    const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
+    const gv = gold.vertices.find((x) => !s.buildings[x])!;
+    const g = { ...s, fog: s.fog!.filter((t) => t !== gold.id), buildings: { ...s.buildings, [gv]: { owner: s.players[2].id, kind: 'town' as const } } };
+    const paid = rollTotal(g, 6);
+    expect(paid.pendingGold?.[s.players[2].id]).toBeGreaterThanOrEqual(2);
   });
 });
 
