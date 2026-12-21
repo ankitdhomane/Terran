@@ -38,6 +38,8 @@ import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
 import { ReactionButton, ReactionLayer } from './hud/Reactions';
 import { RoomExtrasContext, type RoomExtras } from './roomContext';
+import { RulesCard } from './hud/RulesCard';
+import { recordGame, type AchievementId } from '@client/lib/record';
 import { useScrollFade } from '@client/lib/useScrollFade';
 import { discardLimitFor } from '@shared/frontier';
 import { CardChoiceModal } from './frontier/CardChoiceModal';
@@ -63,6 +65,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const hostHere = room.members.find((m) => m.id === room.hostId)?.connected ?? false;
 
   const [mode, setMode] = useState<Mode>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   // Server time minus ours, measured when each update arrives, so wishes run out on time.
   const skew = useMemo(() => update.serverNow - Date.now(), [update]);
   // Re-render when the next trade wish runs out, so its bubble goes away.
@@ -108,6 +111,13 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     }
     socket.emit('getReplay', (r) => setFrames(r.ok ? r.frames : []));
   }, [ended]);
+  // Your record and achievements, kept in this browser. Comeback needs the replay, so check again when it arrives.
+  const [unlocked, setUnlocked] = useState<AchievementId[]>([]);
+  useEffect(() => {
+    if (!ended) return setUnlocked([]);
+    const fresh = recordGame(room.code, v, frames);
+    if (fresh.length) setUnlocked((u) => [...u, ...fresh]);
+  }, [ended, frames]);
   const closeReplay = useCallback(() => {
     setReplay(null);
     setResultsHidden(false);
@@ -236,6 +246,10 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     <RoomExtrasContext.Provider value={extras}>
       <div className="game">
         <Rail code={room.code} onLeave={() => setModal('leave')}>
+          <button className={`rail-btn ${rulesOpen ? 'on' : ''}`} title="Rules at a glance" onClick={() => setRulesOpen(true)}>
+            <Icon name="help" />
+            <span>Rules</span>
+          </button>
           {!ended && (
             <ReactionButton
               cards={v.frontier ? [...RESOURCES, ...GOODS] : [...RESOURCES]}
@@ -396,10 +410,12 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
               frames={frames}
               onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
               onHide={() => setResultsHidden(true)}
+              unlocked={unlocked}
             />
           </Suspense>
         )}
         <ReactionLayer />
+        {rulesOpen && <RulesCard v={v} close={() => setRulesOpen(false)} />}
         {update.paused && !ended && (
           <div className="paused-banner" role="status">
             <Icon name="pause" />

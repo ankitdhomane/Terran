@@ -7,7 +7,7 @@ import { CostDots } from '../dock/ActionBar';
 import { affords, asState } from '../state';
 import type { Act, Mode } from '../types';
 
-const PERK_TEXT: Record<Guild, string> = {
+export const PERK_TEXT: Record<Guild, string> = {
   learning: 'When a roll gives you nothing, take 1 resource of your choice.',
   commerce: 'Trade goods with the bank at 2:1.',
   order: 'Promote Guards to Champions.',

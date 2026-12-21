@@ -316,6 +316,8 @@ export interface PlayerStats {
   longestDrought: number;
   /** Fogged tiles this player's roads uncovered. */
   uncovered: number;
+  /** Most cards taken by one Monopoly. */
+  monopolyBest: number;
 }
 
 export interface GameStats {
@@ -348,6 +350,7 @@ export const emptyPlayerStats = (): PlayerStats => ({
   drought: 0,
   longestDrought: 0,
   uncovered: 0,
+  monopolyBest: 0,
 });
 
 export interface GameState {

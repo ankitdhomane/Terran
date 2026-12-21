@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PublicRoom } from '@shared/protocol';
 import { playerId, saveName, savedName, socket } from '@client/lib/socket';
 import { LogoMark } from '@client/components/ArtIcon';
+import { RecordCard } from './RecordCard';
 
 // Once the server seats you in a room, the root layout moves you to /r/<code>.
 
@@ -88,6 +89,7 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         </div>
         {error && <div className="error">{error}</div>}
       </div>
+      <RecordCard />
       {rooms.length > 0 && (
         <div className="card">
           <h3>Open games</h3>

@@ -198,7 +198,7 @@ function uncoverFog(s: GameState, p: Player, edge: number, now: number) {
   for (const t of s.board.edges[edge].tiles) {
     if (!inFog(s, t)) continue;
     s.fog = s.fog.filter((x) => x !== t);
-    statsOf(s, p.id).uncovered++;
+    statsOf(s, p.id).uncovered = (statsOf(s, p.id).uncovered ?? 0) + 1;
     const tile = s.board.tiles[t];
     const r = TERRAIN_RESOURCE[tile.terrain];
     const name = TERRAIN_NAME[tile.terrain];
@@ -697,9 +697,12 @@ function continueRoll(s: GameState, total: number, ctx: { now: number; rng: Rng;
     const st = statsOf(s, p.id);
     const got = cardsHeld(s, p) - before.get(p.id)!;
     if (total !== 7 && got > 0) {
-      st.bestRoll = Math.max(st.bestRoll, got);
+      st.bestRoll = Math.max(st.bestRoll ?? 0, got);
       st.drought = 0;
-    } else st.longestDrought = Math.max(st.longestDrought, ++st.drought);
+    } else {
+      st.drought = (st.drought ?? 0) + 1;
+      st.longestDrought = Math.max(st.longestDrought ?? 0, st.drought);
+    }
   }
 }
 
@@ -1024,6 +1027,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         p.hand[action.resource] = 0;
       }
       statsOf(s, me.id).monopolyTaken += taken;
+      statsOf(s, me.id).monopolyBest = Math.max(statsOf(s, me.id).monopolyBest ?? 0, taken);
       log(s, now, `${me.name} plays Monopoly on ${action.resource} and takes ${taken}.`, me.id);
       break;
     }

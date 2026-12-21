@@ -10,6 +10,7 @@ import { socket } from '@client/lib/socket';
 import { FORTUNE_INFO, RES_COLOR, RES_NAME } from '@client/lib/resources';
 import { LogText } from '@client/components/LogText';
 import { BarChart, PointsChart } from './charts';
+import { ACHIEVEMENTS, type AchievementId } from '@client/lib/record';
 
 type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity' | 'log';
 const TABS: { key: Tab; label: string }[] = [
@@ -32,7 +33,7 @@ export function duration(ms: number) {
 }
 
 /** The end-of-game screen: who won, the stats in tabs, and the way to the next game or the replay. */
-export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[] | null; onReplay: () => void; onHide: () => void }) {
+export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[] | null; onReplay: () => void; onHide: () => void; unlocked?: AchievementId[] }) {
   const { v, room } = p;
   const [tab, setTab] = useState<Tab>('overview');
   const [error, setError] = useState('');
@@ -75,6 +76,15 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
               Time {duration(endedAt - startedAt)} · {v.turnNumber} turns · first to {v.settings.pointsToWin} points
             </p>
             {room.series && room.series.games > 1 && <SeriesLine series={room.series} />}
+            {!!p.unlocked?.length && (
+              <p className="pg-unlocked">
+                {p.unlocked.map((a) => (
+                  <span key={a} className="ach-chip" title={ACHIEVEMENTS[a].how}>
+                    <Icon name="award" small /> {ACHIEVEMENTS[a].name}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <button className="x" onClick={p.onHide} title="Look at the board">
             ✕
