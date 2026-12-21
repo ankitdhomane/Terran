@@ -620,6 +620,8 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .pg-body { padding: 14px 20px; overflow: auto; flex: 1; min-height: 220px; display: flex; flex-direction: column; gap: 12px; }
 .pg-body h4 { margin: 4px 0 0; }
 .pg-body > p { margin: 0; }
+/* Tables keep their full height; the body scrolls instead of squashing them. */
+.pg-body > * { flex-shrink: 0; }
 .pg-table-wrap { overflow-x: auto; }
 .pg-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .pg-table th { font-size: .78rem; font-weight: 600; color: var(--muted); text-align: center; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -1082,3 +1084,17 @@ button.link { border: 0; background: none; padding: 0; min-height: 0; color: var
   .tool { min-width: 58px; flex: none; }
   .maker-canvas { padding: 2px; }
 }
+
+/* Results: where the points came from, the raiders' fleet, Guild cards. */
+.pg-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+.pg-points td small { display: block; font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.pg-points td b { font-family: var(--display); }
+.pg-points td.pg-zero b, .pg-cards td.pg-zero { color: #cbd5e1; }
+.pg-split { display: flex; width: 64px; height: 6px; margin: 3px auto 0; border-radius: 3px; overflow: hidden; background: var(--line); }
+.pg-split i { display: block; height: 100%; }
+.pg-fleet { margin: 4px 0 0; font-size: .9rem; color: var(--muted); }
+.pg-fleet .pirate-ship { width: 22px; height: 22px; vertical-align: -5px; margin-right: 6px; }
+.pg-fleet b { color: var(--ink); }
+.pg-guild { display: inline-flex; width: 26px; height: 26px; }
+.pg-guild .fortune-svg { width: 100%; height: 100%; }
+.pg-cards td:first-child { white-space: nowrap; }

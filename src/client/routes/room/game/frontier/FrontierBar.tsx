@@ -109,7 +109,7 @@ function GuildMark() {
 }
 
 /** The Omen die's ship face: the raiders' black-sailed ship, one step closer. */
-function PirateShip() {
+export function PirateShip() {
   return (
     <svg viewBox="-12 -12 24 24" className="pirate-ship" aria-hidden="true">
       <path d="M-11,9 Q0,11.5 11,9" stroke="#0e7fa6" strokeWidth={1.4} fill="none" strokeLinecap="round" />

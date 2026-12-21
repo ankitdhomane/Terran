@@ -11,6 +11,7 @@ import {
   RESOURCES,
   TERRAIN_RESOURCE,
   isGood,
+  statsOf,
   type Action,
   type Card,
   type CardChoice,
@@ -129,6 +130,8 @@ export function drawCard(s: GameState, p: Player, g: Guild, ctx: Ctx): boolean {
   if (!deck?.length) return false;
   const card = deck.pop()!;
   const pf = p.frontier!;
+  const st = statsOf(s, p.id);
+  (st.guildDrawn ??= { learning: 0, commerce: 0, order: 0 })[g]++;
   if (isPointCard(card)) {
     (pf.pointCards ??= []).push(card);
     ctx.log(`${p.name} draws ${CARD_NAMES[card]}: +1 point!`, p.id);
@@ -373,6 +376,8 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
   const spend = () => {
     hand.splice(hand.indexOf(card), 1);
     returnCard(s, card);
+    const played = (statsOf(s, me.id).guildPlayed ??= {});
+    played[card] = (played[card] ?? 0) + 1;
     c.log(`${me.name} plays ${CARD_NAMES[card]}.`, me.id);
   };
 
