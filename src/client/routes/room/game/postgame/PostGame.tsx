@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameView } from '@shared/engine';
-import type { ReplayFrame, RoomInfo } from '@shared/protocol';
+import type { ReplayFrame, RoomInfo, Series } from '@shared/protocol';
 import { RESOURCES, emptyPlayerStats, type FortuneType, type PlayerStats } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { FortuneIcon } from '@client/components/ArtIcon';
@@ -10,6 +10,8 @@ import { socket } from '@client/lib/socket';
 import { FORTUNE_INFO, RES_COLOR, RES_NAME } from '@client/lib/resources';
 import { LogText } from '@client/components/LogText';
 import { BarChart, PointsChart } from './charts';
+import { ACHIEVEMENTS, type AchievementId } from '@client/lib/record';
+import { highlights, shareCard } from './shareCard';
 
 type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity' | 'log';
 const TABS: { key: Tab; label: string }[] = [
@@ -32,7 +34,7 @@ export function duration(ms: number) {
 }
 
 /** The end-of-game screen: who won, the stats in tabs, and the way to the next game or the replay. */
-export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[] | null; onReplay: () => void; onHide: () => void }) {
+export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[] | null; onReplay: () => void; onHide: () => void; unlocked?: AchievementId[] }) {
   const { v, room } = p;
   const [tab, setTab] = useState<Tab>('overview');
   const [error, setError] = useState('');
@@ -44,6 +46,13 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
   const startedAt = v.stats?.startedAt ?? v.log[0]?.t ?? 0;
   const endedAt = v.stats?.endedAt ?? v.log[v.log.length - 1]?.t ?? startedAt;
   const reply = (r: { ok: boolean; error?: string }) => setError(r.ok ? '' : (r.error ?? 'Something went wrong'));
+  const [sharing, setSharing] = useState(false);
+  const share = () => {
+    setSharing(true);
+    shareCard(v, p.frames)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setSharing(false));
+  };
 
   const playerCell = (id: string) => {
     const pl = v.players.find((x) => x.id === id)!;
@@ -74,6 +83,16 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
             <p className="muted">
               Time {duration(endedAt - startedAt)} · {v.turnNumber} turns · first to {v.settings.pointsToWin} points
             </p>
+            {room.series && room.series.games > 1 && <SeriesLine series={room.series} />}
+            {!!p.unlocked?.length && (
+              <p className="pg-unlocked">
+                {p.unlocked.map((a) => (
+                  <span key={a} className="ach-chip" title={ACHIEVEMENTS[a].how}>
+                    <Icon name="award" small /> {ACHIEVEMENTS[a].name}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <button className="x" onClick={p.onHide} title="Look at the board">
             ✕
@@ -118,6 +137,15 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="pg-highlights">
+                {highlights(v).map((h) => (
+                  <div key={h.title} className="pg-hl">
+                    <small>{h.title}</small>
+                    <b style={{ '--pc': h.color } as React.CSSProperties}>{h.who}</b>
+                    <span>{h.detail}</span>
+                  </div>
+                ))}
               </div>
               <h4>Points over the game</h4>
               {p.frames ? <PointsChart frames={p.frames} players={v.players} /> : <p className="muted">Loading…</p>}
@@ -291,6 +319,9 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
           <button className="big" onClick={p.onReplay} disabled={!p.frames?.length}>
             <Icon name="map" small /> Watch the replay
           </button>
+          <button className="big" onClick={share} disabled={sharing}>
+            <Icon name="share" small /> {sharing ? 'Drawing…' : 'Share result'}
+          </button>
           {isHost ? (
             <>
               <button className="primary big" onClick={() => socket.emit('rematch', false, reply)}>
@@ -352,5 +383,23 @@ function FullLog({ v, frames }: { v: GameView; frames: ReplayFrame[] | null }) {
         );
       })}
     </div>
+  );
+}
+
+/** The room's running score after more than one game: "Room after 3 games: Ankit 2 · Riya 1". */
+function SeriesLine({ series }: { series: Series }) {
+  const ranked = Object.entries(series.wins).sort((a, b) => b[1] - a[1]);
+  const lead = ranked[0][1] > (ranked[1]?.[1] ?? 0) ? ranked[0][0] : null;
+  return (
+    <p className="pg-series">
+      <b>Room after {series.games} games:</b>{' '}
+      {ranked.map(([id, wins], i) => (
+        <span key={id}>
+          {i > 0 && ' · '}
+          {id === lead && <Icon name="crown" small />}
+          {series.names[id]} {wins}
+        </span>
+      ))}
+    </p>
   );
 }

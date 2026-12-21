@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import type { PublicRoom } from '@shared/protocol';
 import { playerId, saveName, savedName, socket } from '@client/lib/socket';
 import { LogoMark } from '@client/components/ArtIcon';
+import { Icon } from '@client/components/Icon';
+import { Link } from 'react-router';
+import { RecordCard } from './RecordCard';
 
 // Once the server seats you in a room, the root layout moves you to /r/<code>.
 
@@ -48,6 +51,15 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
     });
   };
 
+  // The guided first game: two Easy bots, no timer, and a guide that walks you through a turn.
+  const learn = () => {
+    if (needName()) return;
+    socket.emit('createRoom', { playerId, name }, (r) => {
+      if (!r.ok) return setError(r.error);
+      socket.emit('startTutorial', (s) => !s.ok && setError(s.error));
+    });
+  };
+
   const join = (c = code) => {
     if (needName()) return;
     socket.emit('joinRoom', { code: c, playerId, name }, (r) => {
@@ -73,6 +85,12 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         <button className="big" onClick={practice}>
           Practice against 3 bots
         </button>
+        <button className="big ghost-learn" onClick={learn}>
+          New here? Learn to play (5 min)
+        </button>
+        <Link className="big-link" to="/maker">
+          <Icon name="map" small /> Make your own map
+        </Link>
         <div className="or">or join with a code</div>
         <div className="row">
           <input
@@ -88,6 +106,7 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         </div>
         {error && <div className="error">{error}</div>}
       </div>
+      <RecordCard />
       {rooms.length > 0 && (
         <div className="card">
           <h3>Open games</h3>

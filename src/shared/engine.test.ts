@@ -485,3 +485,28 @@ describe('playtest fixes 2026-12-20', () => {
     expect(hits).toBeGreaterThan(5);
   });
 });
+
+describe('highlights in the stats', () => {
+  it('tracks each player\'s best roll and longest run of rolls with nothing', () => {
+    let s = finishSetup(createGame(people(3), settings({ balancedDice: true }), 7, 0));
+    const roll = (total: number) => {
+      const a = Math.max(1, total - 6);
+      s = applyAction({ ...s, diceDeck: [a * 10 + (total - a)] }, s.players[s.current].id, { type: 'rollDice' }, 1000);
+      if (s.phase === 'main') s = applyAction(s, s.players[s.current].id, { type: 'endTurn' }, 1000);
+    };
+    const id = s.players[0].id;
+    // A total that pays nobody: one with no tile, like 2 or 12 if missing, else a number with no buildings.
+    const pays = (n: number) => s.board.tiles.some((t) => t.number === n && t.vertices.some((v) => s.buildings[v]));
+    const dry = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].find((n) => !pays(n));
+    const wet = s.board.tiles.find((t) => t.number !== null && t.vertices.some((v) => s.buildings[v]?.owner === id) && t.id !== s.raiderTile)!.number!;
+    if (dry) {
+      roll(dry);
+      roll(dry);
+      expect(s.stats.players[id].drought).toBe(2);
+    }
+    roll(wet);
+    expect(s.stats.players[id].bestRoll).toBeGreaterThan(0);
+    expect(s.stats.players[id].drought).toBe(0);
+    expect(s.stats.players[id].longestDrought).toBe(dry ? 2 : 0);
+  });
+});

@@ -64,7 +64,7 @@ function candidates(s: GameState, id: string, rng: Rng): Action[] {
 }
 
 function checkInvariants(s: GameState, start: GameState) {
-  const def = MAPS[s.board.mapId];
+  const def = MAPS[s.board.mapId as MapId];
   // Cards are never created or destroyed.
   for (const r of RESOURCES) {
     const total = s.bank[r] + s.players.reduce((n, p) => n + p.hand[r], 0);

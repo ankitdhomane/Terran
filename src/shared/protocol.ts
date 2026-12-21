@@ -1,7 +1,7 @@
 // Messages between the browser and the server (socket.io).
 
 import type { GameView } from './engine';
-import type { Action, GameSettings, GameState, Phase } from './types';
+import type { Action, Card, GameSettings, GameState, Phase } from './types';
 
 /** How well a bot plays (Ankit's ask). */
 export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const;
@@ -24,7 +24,27 @@ export interface RoomInfo {
   started: boolean;
   /** Your own seat's id (each player gets their own copy of the room info). */
   you?: string;
+  /** Wins so far in this room, game after game (rematches keep counting). */
+  series?: Series;
+  /** The guided first game. */
+  tutorial?: boolean;
 }
+
+/** The room's running scoreboard. */
+export interface Series {
+  games: number;
+  wins: Record<string, number>;
+  /** Names as they were when each player last played, so someone who left still shows. */
+  names: Record<string, string>;
+}
+
+/** "I need ore": a player's wish bubble, seen by everyone until it runs out or they clear it. */
+export interface Wish {
+  player: string;
+  card: Card;
+  until: number;
+}
+export const WISH_MS = 45_000;
 
 export interface GameUpdate {
   view: GameView;
@@ -32,6 +52,8 @@ export interface GameUpdate {
   serverNow: number;
   /** The host has paused the game: no timers, no moves. */
   paused?: boolean;
+  /** Open trade wishes. */
+  wishes?: Wish[];
 }
 
 /** Quick reactions a player can pop over their picture (instead of chat). */
@@ -78,6 +100,8 @@ export interface ClientToServer {
   startGame: (ack: Ack) => void;
   addBot: (ack: Ack) => void;
   removeBot: (botId: string, ack: Ack) => void;
+  /** Start the guided first game in your new room. */
+  startTutorial: (ack: Ack) => void;
   setBotLevel: (botId: string, level: BotLevel, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
@@ -88,6 +112,8 @@ export interface ClientToServer {
   /** Host only: pause or resume the game. */
   pause: (paused: boolean, ack: Ack) => void;
   react: (key: ReactionKey) => void;
+  /** Show (or with null, clear) your trade wish. */
+  wish: (card: Card | null) => void;
 }
 
 export interface ServerToClient {

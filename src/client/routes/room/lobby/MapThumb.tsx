@@ -1,18 +1,22 @@
 import { FIXED_TILES, MAPS, fogTiles, tileCentres, tileLetters } from '@shared/maps';
 import type { MapId, TerrainType } from '@shared/types';
+import { customDef, landCells, type CustomMap } from '@shared/customMap';
 import { FOG_GRAD, TERRAIN_GRAD } from '../game/board/TerrainArt';
 
 const ORDER: TerrainType[] = ['forest', 'field', 'pasture', 'hills', 'mountain', 'field', 'forest', 'pasture', 'mountain', 'hills', 'wasteland'];
 
 /** Small picture of a map's shape: one coloured hex per tile. Random maps show grey hexes. */
-export function MapThumb({ mapId, mystery }: { mapId: MapId; mystery?: boolean }) {
+export function MapThumb({ mapId, mystery, custom }: { mapId: MapId; mystery?: boolean; custom?: CustomMap | null }) {
   const r = 10;
-  const def = MAPS[mapId];
+  const def = custom ? customDef(custom) : MAPS[mapId];
   const letters = tileLetters(def);
   const fog = new Set(fogTiles(def));
+  const painted = custom ? landCells(custom).map((l) => l.cell.terrain) : null;
   const fillFor = (n: number) => {
     if (mystery) return n % 2 ? '#cbd5e1' : '#94a3b8';
     if (fog.has(n)) return FOG_GRAD[n % 3 ? 0 : 1];
+    const own = painted?.[n];
+    if (own && own !== 'random') return TERRAIN_GRAD[own][own === 'gold' ? 1 : 0];
     const fixed = Object.hasOwn(FIXED_TILES, letters[n]) ? FIXED_TILES[letters[n]] : null;
     if (fixed) return TERRAIN_GRAD[fixed][fixed === 'gold' ? 1 : 0];
     return TERRAIN_GRAD[ORDER[(n * 7) % ORDER.length]][0];

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, clampSettings } from './rooms';
-import { TRADE_ANSWER_MS, applyAction } from '../shared/engine';
-import { emptyCounts } from '../shared/types';
+import { TRADE_ANSWER_MS, applyAction, autoAct, bankRate, legalRoadSpots } from '../shared/engine';
+import { countTotal, emptyCounts } from '../shared/types';
+import { WISH_MS } from '../shared/protocol';
 
 const manager = () => new RoomManager({ onRoom: () => {}, onGame: () => {} });
 
@@ -333,6 +334,100 @@ describe('holding the dice, pausing and reactions', () => {
     vi.advanceTimersByTime(2_000);
     rooms.react(room, 'p1', 'wow');
     expect(seen).toEqual(['p1:gg', 'p1:wow']);
+    rooms.remove(room);
+  });
+});
+
+describe('room scoreboard and trade wishes', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const started = (rooms: RoomManager) => {
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 0 });
+    rooms.start(room, 'p1');
+    return room;
+  };
+  /** Ends the current game with this winner, as the last move of a game would. */
+  const win = (rooms: RoomManager, room: ReturnType<RoomManager['create']>, winner: string) => {
+    room.game = { ...room.game!, phase: 'ended', winner };
+    (rooms as any).changed(room);
+    (rooms as any).changed(room); // later updates of the same finished game don't count again
+  };
+
+  it('counts wins game after game, once per game', () => {
+    const rooms = manager();
+    const room = started(rooms);
+    expect(rooms.info(room).series).toBeUndefined();
+    win(rooms, room, 'p2');
+    expect(rooms.info(room).series).toEqual({ games: 1, wins: { p1: 0, p2: 1 }, names: { p1: 'Host', p2: 'Guest' } });
+    vi.advanceTimersByTime(5);
+    rooms.rematch(room, 'p1', false);
+    win(rooms, room, 'p2');
+    expect(rooms.info(room).series!.games).toBe(2);
+    expect(rooms.info(room).series!.wins.p2).toBe(2);
+    rooms.remove(room);
+  });
+
+  it('shows a trade wish to everyone until it runs out or is cleared', () => {
+    const rooms = manager();
+    const room = started(rooms);
+    rooms.wish(room, 'p1', 'ore');
+    rooms.wish(room, 'p2', 'coin'); // goods only in Frontier
+    rooms.wish(room, 'stranger', 'ore');
+    expect(rooms.update(room, 'p2')!.wishes).toEqual([{ player: 'p1', card: 'ore', until: expect.any(Number) }]);
+    vi.advanceTimersByTime(WISH_MS + 1);
+    expect(rooms.update(room, 'p2')!.wishes).toBeUndefined();
+    rooms.wish(room, 'p1', 'grain');
+    rooms.wish(room, 'p1', null);
+    expect(rooms.update(room, 'p1')!.wishes).toBeUndefined();
+    rooms.remove(room);
+  });
+});
+
+describe('guided first game', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('lets you go first, pays your first roll, sets up a bank trade and a road, then rolls a 7', () => {
+    const rooms = manager();
+    const room = rooms.create('me', 'Ankit');
+    rooms.startTutorial(room, 'me');
+    expect(rooms.info(room).tutorial).toBe(true);
+    expect(room.members.filter((m) => m.bot && m.level === 'easy')).toHaveLength(2);
+    const g = () => room.game!;
+    expect(g().players[0].id).toBe('me');
+    expect(room.settings.turnTimerSeconds).toBe(0);
+    // Everyone's opening pieces (auto-placed here), then it's your roll.
+    const step = () => {
+      room.game = autoAct(g());
+      (rooms as any).changed(room);
+    };
+    while (g().phase === 'setup') step();
+    expect(g().players[g().current].id).toBe('me');
+    const before = countTotal(g().players[0].hand);
+    rooms.act(room, 'me', { type: 'rollDice' });
+    expect(g().dice![0] + g().dice![1]).not.toBe(7);
+    expect(countTotal(g().players[0].hand)).toBeGreaterThan(before);
+    // Four of one card for a bank trade.
+    const hand = g().players[0].hand;
+    const most = (Object.keys(hand) as (keyof typeof hand)[]).reduce((a, b) => (hand[b] > hand[a] ? b : a));
+    expect(hand[most]).toBeGreaterThanOrEqual(bankRate(g(), 'me', most));
+    rooms.act(room, 'me', { type: 'bankTrade', give: most, get: most === 'timber' ? 'clay' : 'timber' });
+    // Then what a road needs.
+    expect(g().players[0].hand.timber).toBeGreaterThan(0);
+    expect(g().players[0].hand.clay).toBeGreaterThan(0);
+    const edge = legalRoadSpots(g(), 'me')[0];
+    rooms.act(room, 'me', { type: 'buildRoad', edge });
+    rooms.act(room, 'me', { type: 'endTurn' });
+    while (g().players[g().current].id !== 'me' || g().phase !== 'roll') step();
+    rooms.act(room, 'me', { type: 'rollDice' });
+    expect(g().dice![0] + g().dice![1]).toBe(7);
+    // A rematch is a normal game.
+    room.game = { ...g(), phase: 'ended', winner: 'me' };
+    rooms.rematch(room, 'me', false);
+    expect(rooms.info(room).tutorial).toBeUndefined();
     rooms.remove(room);
   });
 });

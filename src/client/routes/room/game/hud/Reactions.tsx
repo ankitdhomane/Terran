@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { REACTIONS, type Reaction, type ReactionKey } from '@shared/protocol';
+import type { Card } from '@shared/types';
+import { ResIcon } from '@client/components/ResIcon';
+import { RES_NAME } from '@client/lib/resources';
 import { Icon } from '@client/components/Icon';
 import { socket } from '@client/lib/socket';
 
@@ -13,8 +16,8 @@ export const REACTION_FACE: Record<ReactionKey, { face: string; text: string }> 
   wow: { face: '😮', text: 'Wow' },
 };
 
-/** The smile button on the rail: opens the six reactions. */
-export function ReactionButton() {
+/** The smile button on the rail: opens the six reactions, and the "I need..." trade wishes. */
+export function ReactionButton({ cards, wish }: { cards: Card[]; wish: Card | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -27,6 +30,10 @@ export function ReactionButton() {
   }, [open]);
   const send = (key: ReactionKey) => {
     socket.emit('react', key);
+    setOpen(false);
+  };
+  const ask = (card: Card | null) => {
+    socket.emit('wish', card);
     setOpen(false);
   };
   return (
@@ -43,6 +50,19 @@ export function ReactionButton() {
               <small>{REACTION_FACE[k].text}</small>
             </button>
           ))}
+          <div className="wish-row" role="group" aria-label="I need">
+            <small>I need</small>
+            {cards.map((c) => (
+              <button key={c} className={`wish-pick ${wish === c ? 'on' : ''}`} onClick={() => ask(wish === c ? null : c)} title={wish === c ? 'Clear your wish' : `Tell everyone you need ${RES_NAME[c]}`}>
+                <ResIcon r={c} />
+              </button>
+            ))}
+            {wish && (
+              <button className="wish-clear" onClick={() => ask(null)} title="Clear your wish">
+                ✕
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

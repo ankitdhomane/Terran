@@ -1,9 +1,9 @@
 // Map definitions. Each map is plain data, so new maps can be added without touching the engine.
 
-import type { FortuneType, GameMode, MapId, Resource, TerrainType } from './types';
+import type { BoardMapId, FortuneType, GameMode, MapId, Resource, TerrainType } from './types';
 
 export interface MapDef {
-  id: MapId;
+  id: BoardMapId;
   name: string;
   /** One line for the room settings page. */
   blurb: string;
@@ -75,7 +75,7 @@ const centred = (rows: number[]) => {
 // size shares them. That keeps the game equally balanced whichever shape the host picks.
 type Contents = Omit<MapDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'layout'>;
 
-const SMALL: Contents = {
+export const SMALL: Contents = {
   // 19 tiles, 2-4 players
   terrain: { forest: 4, pasture: 4, field: 4, hills: 3, mountain: 3, wasteland: 1 },
   numbers: [2, 12, ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 2)],
@@ -84,7 +84,7 @@ const SMALL: Contents = {
   fortunes: { guard: 14, victoryPoint: 5, roadBuilder: 2, windfall: 2, monopoly: 2 },
 };
 
-const MEDIUM: Contents = {
+export const MEDIUM: Contents = {
   // 30 tiles, 5-6 players
   terrain: { forest: 6, pasture: 6, field: 6, hills: 5, mountain: 5, wasteland: 2 },
   numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3)],
@@ -93,7 +93,7 @@ const MEDIUM: Contents = {
   fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
 };
 
-const LARGE: Contents = {
+export const LARGE: Contents = {
   // 37 tiles, 7-8 players
   terrain: { forest: 7, pasture: 7, field: 7, hills: 6, mountain: 7, wasteland: 3 },
   numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9, 10], 4)],
@@ -362,3 +362,7 @@ export function suggestedMap(playerCount: number): MapId {
   if (playerCount <= 6) return 'twinCoast';
   return 'greatArchipelago';
 }
+
+/** A board's map name: a built-in map's, or the name its maker gave it. */
+export const mapName = (board: { mapId: BoardMapId; mapName?: string }) =>
+  board.mapId === 'custom' ? (board.mapName ?? 'Custom map') : MAPS[board.mapId].name;

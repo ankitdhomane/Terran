@@ -1,10 +1,12 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
-import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
-import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo } from '../shared/protocol';
+import { GameError, actingPlayers, applyAction, autoAct, bankRate, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
+import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
-import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, POINTS_RANGE, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
-import { MAPS, fogTiles, mapAllows } from '../shared/maps';
+import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
+import { MAPS, mapAllows } from '../shared/maps';
+import { decodeCustom } from '../shared/customMap';
+import { isFrontier } from '../shared/frontier';
 import { redealFog } from '../shared/board';
 import { Rng } from '../shared/rng';
 
@@ -53,6 +55,16 @@ export interface Room {
   pausedAt?: number | null;
   /** When each player last sent a quick reaction. */
   lastReaction?: Map<string, number>;
+  /** Wins game after game in this room. */
+  series?: Series;
+  /** When the game already counted in the series started, so each game counts once. */
+  countedAt?: number;
+  /** Open "I need ..." wishes, by player. */
+  wishes?: Map<string, Wish>;
+  /** A guided first game: the human goes first, and the dice and a few gifts set up each lesson. */
+  tutorial?: boolean;
+  /** The turn whose roll the tutorial already set up. */
+  coachedTurn?: number;
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -104,8 +116,11 @@ export function clampSettings(input: unknown): GameSettings {
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   const mode = s.mode === 'frontier' ? 'frontier' : 'classic';
   const maxPlayers = clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[mode], 4);
+  // A map maker map only needs a code that reads; the engine checks the rest when the game starts.
+  const custom = s.mapId === 'custom' && !!decodeCustom(typeof s.customMap === 'string' ? s.customMap : null);
   return {
-    mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
+    mapId: custom ? 'custom' : s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
+    ...(custom ? { customMap: typeof s.customMap === 'string' ? s.customMap : '' } : {}),
     maxPlayers,
     privateGame: !!s.privateGame,
     pointsToWin: clamp(s.pointsToWin, POINTS_RANGE.min, POINTS_RANGE.max, 10),
@@ -115,6 +130,7 @@ export function clampSettings(input: unknown): GameSettings {
     hideBankCards: !!s.hideBankCards,
     friendlyRaider: !!s.friendlyRaider,
     balancedDice: !!s.balancedDice,
+    catchUpCard: !!s.catchUpCard,
     mode,
   };
 }
@@ -262,13 +278,77 @@ export class RoomManager {
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
     room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), undefined, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
+    room.wishes?.clear();
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
   }
 
+  /**
+   * Starts the guided first game: Small Isle with two Easy bots, no turn timer, and you go first.
+   * The dice and small gifts (see `coach`) make sure each lesson comes up: a paying roll, a bank
+   * trade, a road and a 7.
+   */
+  startTutorial(room: Room, playerId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can start the game');
+    if (room.game) throw new GameError('The game has already started');
+    room.members = room.members.filter((m) => m.id === playerId);
+    room.settings = { ...DEFAULT_SETTINGS, mapId: 'smallIsle', maxPlayers: 3, turnTimerSeconds: 0, balancedDice: true, extraBuildPhase: false, privateGame: true };
+    for (let i = 0; i < 2; i++) {
+      room.members.push({ id: `bot-${Math.random().toString(36).slice(2, 10)}`, name: botName(room.members.map((m) => m.name)), connected: true, bot: true, level: 'easy' });
+    }
+    room.tutorial = true;
+    let game: GameState;
+    let seed = Math.floor(Math.random() * 2 ** 31);
+    do game = createGame(room.members, room.settings, seed++, Date.now());
+    while (game.players[0].id !== playerId);
+    room.game = game;
+    room.startBoard = structuredClone(game.board);
+    room.lastActive = Date.now();
+    this.events.onRoom(room);
+    this.changed(room);
+  }
+
+  /** Tutorial only: sets up the next lesson for the human player. */
+  private coach(room: Room) {
+    const g = room.game;
+    if (!room.tutorial || !g || g.phase === 'ended') return;
+    const me = room.members.find((m) => !m.bot);
+    const p = me && g.players.find((x) => x.id === me.id);
+    if (!p || g.players[g.current].id !== p.id) return;
+    const st = g.stats.players[p.id];
+    const rolls = st?.rolls ?? 0;
+    if (g.phase === 'roll') {
+      // First roll pays you; the second is a 7 so you meet the Raider.
+      const total = rolls === 0 ? payingTotal(g, p.id) : rolls === 1 ? 7 : null;
+      if (total && room.coachedTurn !== g.turnNumber) {
+        room.coachedTurn = g.turnNumber;
+        const a = Math.max(1, total - 6);
+        g.diceDeck = [...g.diceDeck, a * 10 + (total - a)];
+      }
+      return;
+    }
+    if (g.phase !== 'main' || rolls !== 1) return;
+    const gift = (r: (typeof RESOURCES)[number], n: number) => {
+      const give = Math.min(n, g.bank[r]);
+      g.bank[r] -= give;
+      p.hand[r] += give;
+    };
+    if (!st.bankTrades) {
+      // Enough of one card to try a bank trade at that card's rate (4:1, or less with a harbor).
+      const most = RESOURCES.reduce((a, b) => (p.hand[b] > p.hand[a] ? b : a));
+      const rate = bankRate(g, p.id, most);
+      if (p.hand[most] < rate) gift(most, rate - p.hand[most]);
+    } else if (!st.roadsBuilt) {
+      // And what a road needs.
+      if (!p.hand.timber) gift('timber', 1);
+      if (!p.hand.clay) gift('clay', 1);
+    }
+  }
+
   newGame(room: Room, playerId: string) {
     this.claimHostAfterGame(room, playerId);
+    room.tutorial = false;
     if (room.game?.phase !== 'ended') throw new GameError('The current game is still running');
     room.diceShoe = room.game.diceDeck;
     room.game = null;
@@ -297,13 +377,15 @@ export class RoomManager {
     if (old?.phase !== 'ended') throw new GameError('The current game is still running');
     room.members = room.members.filter((m) => m.connected);
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
+    room.tutorial = false; // the lesson is over: the next game is a normal one
     room.diceShoe = old.diceDeck;
     const seed = Math.floor(Math.random() * 2 ** 31);
     // On a fog map everyone saw the hidden tiles when the last game ended, so those are dealt again.
     const last = room.startBoard ?? old.board;
-    const board = sameMap ? redealFog(last, fogTiles(MAPS[last.mapId]), new Rng(seed)) : undefined;
+    const board = sameMap ? redealFog(last, old.startFog ?? [], new Rng(seed)) : undefined;
     room.game = createGame(room.members, room.settings, seed, Date.now(), board, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
+    room.wishes?.clear();
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -329,7 +411,15 @@ export class RoomManager {
 
   update(room: Room, playerId: string): GameUpdate | null {
     if (!room.game) return null;
-    return { view: viewFor(room.game, playerId), deadline: room.deadline, serverNow: Date.now(), ...(room.pausedAt ? { paused: true } : {}) };
+    const now = Date.now();
+    const wishes = [...(room.wishes?.values() ?? [])].filter((w) => w.until > now);
+    return {
+      view: viewFor(room.game, playerId),
+      deadline: room.deadline,
+      serverNow: now,
+      ...(room.pausedAt ? { paused: true } : {}),
+      ...(wishes.length ? { wishes } : {}),
+    };
   }
 
   /** The player about to roll opened a card: hold the dice for a while, or let them roll soon after closing it. */
@@ -387,6 +477,8 @@ export class RoomManager {
       members: room.members,
       settings: room.settings,
       started: !!room.game,
+      ...(room.tutorial ? { tutorial: true } : {}),
+      ...(room.series ? { series: room.series } : {}),
     };
   }
 
@@ -401,7 +493,37 @@ export class RoomManager {
       }));
   }
 
+  /** "I need ore": shown over the player's picture for everyone, until it runs out or they clear it. */
+  wish(room: Room, playerId: string, card: Card | null) {
+    const g = room.game;
+    if (!g || g.phase === 'ended' || !g.players.some((p) => p.id === playerId)) return;
+    const cards: readonly string[] = isFrontier(g) ? [...RESOURCES, ...GOODS] : RESOURCES;
+    room.wishes ??= new Map();
+    if (card === null) room.wishes.delete(playerId);
+    else if (cards.includes(card)) room.wishes.set(playerId, { player: playerId, card, until: Date.now() + WISH_MS });
+    else return;
+    this.events.onGame(room);
+  }
+
+  /** Counts a finished game in the room's scoreboard, once. */
+  private tally(room: Room) {
+    const g = room.game;
+    if (!g || g.phase !== 'ended' || !g.winner || room.countedAt === g.stats.startedAt) return;
+    room.countedAt = g.stats.startedAt;
+    const series = (room.series ??= { games: 0, wins: {}, names: {} });
+    series.games++;
+    for (const p of g.players) {
+      series.names[p.id] = p.name;
+      series.wins[p.id] ??= 0;
+    }
+    series.wins[g.winner]++;
+    room.wishes?.clear();
+    this.events.onRoom(room);
+  }
+
   private changed(room: Room) {
+    this.coach(room);
+    this.tally(room);
     this.record(room);
     this.schedule(room);
     this.events.onGame(room);
@@ -551,4 +673,13 @@ function uniqueName(room: Room, name: string) {
   let n = name;
   for (let i = 2; room.members.some((m) => m.name === n); i++) n = `${name} ${i}`;
   return n;
+}
+
+/** A dice total that pays this player from one of their opening Villages. */
+function payingTotal(g: GameState, id: string): number {
+  for (const t of g.board.tiles) {
+    if (t.number === null || t.number === 7 || t.id === g.raiderTile) continue;
+    if (t.vertices.some((v) => g.buildings[v]?.owner === id)) return t.number;
+  }
+  return 8;
 }

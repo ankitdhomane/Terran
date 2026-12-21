@@ -67,7 +67,7 @@ export const pips = (n: number | null) => (n === null ? 0 : 6 - Math.abs(7 - n))
  * average. A little extra for equal numbers next to each other and for one resource holding the
  * same number twice.
  */
-function boardScore(terrains: TerrainType[], numbers: (number | null)[], neighbors: number[][], avg: number): number {
+export function boardScore(terrains: TerrainType[], numbers: (number | null)[], neighbors: number[][], avg: number): number {
   const sum: Partial<Record<TerrainType, number>> = {};
   const count: Partial<Record<TerrainType, number>> = {};
   const seen = new Set<string>();
@@ -269,7 +269,7 @@ function placeHarbors(board: Board, def: MapDef, rng: Rng) {
 }
 
 /** Spreads these harbors evenly round a stretch of coast, never two on one corner. */
-function spreadHarbors(board: Board, all: Edge[], harbors: (Resource | null)[], rng: Rng) {
+export function spreadHarbors(board: Board, all: Edge[], harbors: (Resource | null)[], rng: Rng) {
   // A harbor always sits where two tiles meet: at least one of its corners touches two tiles.
   const coastal = all.filter((e) => board.vertices[e.a].tiles.length > 1 || board.vertices[e.b].tiles.length > 1);
   const angleOf = (e: Edge) => {
