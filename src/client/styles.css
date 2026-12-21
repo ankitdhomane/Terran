@@ -940,3 +940,4 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .scroll-fade.fade-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 .scroll-fade.fade-start { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
 .scroll-fade.fade-start.fade-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.game-loading { min-height: 100vh; display: grid; place-items: center; color: #fff; font-weight: 600; background: var(--sea, #0e7fa6); }
