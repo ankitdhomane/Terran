@@ -1,27 +1,35 @@
 import { useState } from 'react';
 import type { GameView } from '@shared/engine';
 import type { ReplayFrame, RoomInfo, Series } from '@shared/protocol';
-import { RESOURCES, emptyPlayerStats, type FortuneType, type PlayerStats } from '@shared/types';
+import { GOODS, GUILDS, GUILD_CARDS, RESOURCES, emptyGoods, emptyPlayerStats, type Card, type FortuneType, type GuildCardId, type PlayerStats } from '@shared/types';
+import { CARD_NAMES, CARD_GUILD } from '@shared/guildCards';
+import { GUILD_NAMES } from '@shared/frontier';
 import { Avatar } from '@client/components/Avatar';
 import { FortuneIcon } from '@client/components/ArtIcon';
 import { Icon } from '@client/components/Icon';
 import { ResIcon } from '@client/components/ResIcon';
 import { socket } from '@client/lib/socket';
-import { FORTUNE_INFO, RES_COLOR, RES_NAME } from '@client/lib/resources';
+import { FORTUNE_INFO, GUILD_COLOR, RES_COLOR, RES_NAME } from '@client/lib/resources';
+import { GuildIcon } from '../frontier/GuildIcon';
+import { PirateShip } from '../frontier/FrontierBar';
+import { pointSources, pointsBreakdown } from './points';
 import { LogText } from '@client/components/LogText';
 import { BarChart, PointsChart } from './charts';
 import { ACHIEVEMENTS, type AchievementId } from '@client/lib/record';
 import { highlights, shareCard } from './shareCard';
 
 type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity' | 'log';
-const TABS: { key: Tab; label: string }[] = [
+/** Frontier has Guild cards where Classic has Fortune cards, so the same tab shows those. */
+const tabsFor = (frontier: boolean): { key: Tab; label: string }[] => [
   { key: 'overview', label: 'Overview' },
   { key: 'dice', label: 'Dice' },
   { key: 'resources', label: 'Resources' },
-  { key: 'fortunes', label: 'Fortune cards' },
+  { key: 'fortunes', label: frontier ? 'Guild cards' : 'Fortune cards' },
   { key: 'activity', label: 'Activity' },
   { key: 'log', label: 'Game log' },
 ];
+/** Every Guild card in deck order: Learning, Commerce, Order. */
+const GUILD_CARD_IDS = GUILDS.flatMap((g) => Object.keys(GUILD_CARDS[g]) as GuildCardId[]);
 const FORTUNES: FortuneType[] = ['guard', 'victoryPoint', 'roadBuilder', 'windfall', 'monopoly'];
 
 /** Odds of each dice total out of 36. */
@@ -65,12 +73,16 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
     );
   };
 
-  const count = (id: string, kind: 'village' | 'town') => Object.values(v.buildings).filter((b) => b.owner === id && b.kind === kind).length;
   const vpCards = (id: string) => {
     const pl = v.players.find((x) => x.id === id)!;
     return [...pl.fortunes, ...pl.newFortunes].filter((f) => f === 'victoryPoint').length;
   };
   const diceTotal = (v.stats?.dice ?? []).reduce((a, b) => a + b, 0);
+  const frontier = !!v.frontier;
+  const sources = pointSources(v);
+  // Classic shows the five resources; Frontier adds the three goods its towns make.
+  const cards: Card[] = frontier ? [...RESOURCES, ...GOODS] : [...RESOURCES];
+  const produced = (st: PlayerStats, c: Card) => ((GOODS as readonly Card[]).includes(c) ? (st.goodsProduced ?? emptyGoods())[c as (typeof GOODS)[number]] : st.produced[c as (typeof RESOURCES)[number]]);
 
   return (
     <div className="postgame-back">
@@ -83,6 +95,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
             <p className="muted">
               Time {duration(endedAt - startedAt)} · {v.turnNumber} turns · first to {v.settings.pointsToWin} points
             </p>
+            {v.frontier && <FleetLine v={v} />}
             {room.series && room.series.games > 1 && <SeriesLine series={room.series} />}
             {!!p.unlocked?.length && (
               <p className="pg-unlocked">
@@ -100,7 +113,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
         </header>
 
         <nav className="pg-tabs">
-          {TABS.map((t) => (
+          {tabsFor(frontier).map((t) => (
             <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
               {t.label}
             </button>
@@ -110,31 +123,48 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
         <section className="pg-body">
           {tab === 'overview' && (
             <>
+              <h4>Where the points came from</h4>
               <div className="pg-table-wrap">
-                <table className="pg-table">
+                <table className="pg-table pg-points">
                   <thead>
                     <tr>
                       <th />
                       <th title="Victory points">Points</th>
-                      <th title="Villages on the board">Villages</th>
-                      <th title="Towns on the board">Towns</th>
-                      <th title="Victory Point cards">VP cards</th>
-                      <th title="Longest road (Grand Route gives 2 points)">Longest road</th>
-                      <th title="Robber cards played (Most Robbers gives 2 points)">Robbers played</th>
+                      {sources.map((src) => (
+                        <th key={src.key} title={src.each}>
+                          <i className="pg-swatch" style={{ background: src.color }} />
+                          {src.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {ranked.map((pl) => (
-                      <tr key={pl.id}>
-                        <td>{playerCell(pl.id)}</td>
-                        <td className="big-num">{v.points[pl.id]}</td>
-                        <td>{count(pl.id, 'village')}</td>
-                        <td>{count(pl.id, 'town')}</td>
-                        <td>{vpCards(pl.id)}</td>
-                        <td className={v.grandRoute === pl.id ? 'award' : ''}>{pl.longestRoad}</td>
-                        <td className={v.strongestGuard === pl.id ? 'award' : ''}>{pl.guardsPlayed}</td>
-                      </tr>
-                    ))}
+                    {ranked.map((pl) => {
+                      const parts = pointsBreakdown(v, pl.id);
+                      const total = v.points[pl.id] || 1;
+                      return (
+                        <tr key={pl.id}>
+                          <td>{playerCell(pl.id)}</td>
+                          <td className="big-num">
+                            {v.points[pl.id]}
+                            <span className="pg-split" aria-hidden="true">
+                              {sources.map((src) =>
+                                parts[src.key].points ? <i key={src.key} style={{ width: `${(parts[src.key].points / total) * 100}%`, background: src.color }} title={`${src.label}: ${parts[src.key].points}`} /> : null,
+                              )}
+                            </span>
+                          </td>
+                          {sources.map((src) => {
+                            const part = parts[src.key];
+                            return (
+                              <td key={src.key} className={part.points ? '' : 'pg-zero'}>
+                                <b>{part.points}</b>
+                                {part.detail && <small>{part.detail}</small>}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -171,13 +201,13 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
 
           {tab === 'resources' && (
             <>
-              <p className="muted">Cards collected from dice rolls.</p>
+              <p className="muted">{frontier ? 'Resources and goods collected from dice rolls.' : 'Cards collected from dice rolls.'}</p>
               <BarChart
-                bars={RESOURCES.map((r) => ({
+                bars={cards.map((r) => ({
                   key: r,
                   label: <ResIcon r={r} className="pg-res" />,
                   title: RES_NAME[r],
-                  value: v.players.reduce((n, pl) => n + stat(pl.id).produced[r], 0),
+                  value: v.players.reduce((n, pl) => n + produced(stat(pl.id), r), 0),
                   color: RES_COLOR[r],
                 }))}
               />
@@ -186,7 +216,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                   <thead>
                     <tr>
                       <th />
-                      {RESOURCES.map((r) => (
+                      {cards.map((r) => (
                         <th key={r} title={RES_NAME[r]}>
                           <ResIcon r={r} className="pg-res small" />
                         </th>
@@ -202,10 +232,10 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                       return (
                         <tr key={pl.id}>
                           <td>{playerCell(pl.id)}</td>
-                          {RESOURCES.map((r) => (
-                            <td key={r}>{st.produced[r]}</td>
+                          {cards.map((r) => (
+                            <td key={r}>{produced(st, r)}</td>
                           ))}
-                          <td className="big-num">{RESOURCES.reduce((n, r) => n + st.produced[r], 0)}</td>
+                          <td className="big-num">{cards.reduce((n, r) => n + produced(st, r), 0)}</td>
                           <td>{st.starting}</td>
                           <td>{st.blocked}</td>
                         </tr>
@@ -217,7 +247,9 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
             </>
           )}
 
-          {tab === 'fortunes' && (
+          {tab === 'fortunes' && frontier && <GuildCardsTab v={v} ranked={ranked} stat={stat} playerCell={playerCell} />}
+
+          {tab === 'fortunes' && !frontier && (
             <>
               <p className="muted">Fortune cards played (Victory Point cards are counted when revealed at the end).</p>
               <BarChart
@@ -281,7 +313,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                     <th title="Cards stolen with the Raider">Stole</th>
                     <th title="Cards stolen from this player">Robbed</th>
                     <th title="Cards discarded on a 7">Discarded</th>
-                    <th title="Cards taken with Monopoly">Monopoly</th>
+                    {frontier ? <th title="Towns the raiders knocked down to villages">Towns lost</th> : <th title="Cards taken with Monopoly">Monopoly</th>}
                     <th title="Roads, Villages and Towns built after the opening">Built</th>
                   </tr>
                 </thead>
@@ -300,7 +332,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                         <td>{st.stole}</td>
                         <td>{st.robbedOf}</td>
                         <td>{st.discarded}</td>
-                        <td>{st.monopolyTaken}</td>
+                        <td>{frontier ? (st.townsLost ?? 0) : st.monopolyTaken}</td>
                         <td title={`${st.roadsBuilt} roads, ${st.villagesBuilt} villages, ${st.townsBuilt} towns`}>
                           {st.roadsBuilt} / {st.villagesBuilt} / {st.townsBuilt}
                         </td>
@@ -341,6 +373,119 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
         {error && <div className="error">{error}</div>}
       </div>
     </div>
+  );
+}
+
+/** "The raiders' fleet landed 4 times: the island held 3, fell 1." */
+function FleetLine({ v }: { v: GameView }) {
+  const n = v.frontier!.raids;
+  const r = v.stats?.raids;
+  const quiet = r ? n - r.held - r.fell : 0;
+  return (
+    <p className="pg-fleet">
+      <PirateShip /> The raiders' fleet landed <b>{n === 1 ? 'once' : `${n} times`}</b>
+      {r && n > 0 && (
+        <>
+          : the island held {r.held}, fell {r.fell}
+          {quiet > 0 && `, ${quiet} with no towns to raid`}
+        </>
+      )}
+      .
+    </p>
+  );
+}
+
+/** Frontier: Guild cards drawn by deck, played, kept, and which cards came out. */
+function GuildCardsTab(p: { v: GameView; ranked: GameView['players']; stat: (id: string) => PlayerStats; playerCell: (id: string) => React.ReactNode }) {
+  const { v, ranked, stat } = p;
+  const drawn = (id: string) => stat(id).guildDrawn ?? { learning: 0, commerce: 0, order: 0 };
+  const playedOf = (id: string, c: GuildCardId) => stat(id).guildPlayed?.[c] ?? 0;
+  const playedBy = (id: string) => GUILD_CARD_IDS.reduce((n, c) => n + playedOf(id, c), 0);
+  const used = GUILD_CARD_IDS.filter((c) => v.players.some((pl) => playedOf(pl.id, c) > 0));
+  return (
+    <>
+      <p className="muted">Guild cards drawn from each deck (point cards included).</p>
+      <BarChart
+        bars={GUILDS.map((g) => ({
+          key: g,
+          label: (
+            <span className="pg-guild" style={{ color: GUILD_COLOR[g] }}>
+              <GuildIcon guild={g} />
+            </span>
+          ),
+          title: GUILD_NAMES[g],
+          value: v.players.reduce((n, pl) => n + drawn(pl.id)[g], 0),
+          color: GUILD_COLOR[g],
+        }))}
+      />
+      <div className="pg-table-wrap">
+        <table className="pg-table">
+          <thead>
+            <tr>
+              <th />
+              {GUILDS.map((g) => (
+                <th key={g} title={`Drawn from the ${GUILD_NAMES[g]} deck`}>
+                  <i className="pg-swatch" style={{ background: GUILD_COLOR[g] }} />
+                  {GUILD_NAMES[g]}
+                </th>
+              ))}
+              <th>Played</th>
+              <th title="Library and Charter, 1 point each">Point cards</th>
+              <th title="Cards still in hand when the game ended">Unplayed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.map((pl) => (
+              <tr key={pl.id}>
+                <td>{p.playerCell(pl.id)}</td>
+                {GUILDS.map((g) => (
+                  <td key={g}>{drawn(pl.id)[g]}</td>
+                ))}
+                <td className="big-num">{playedBy(pl.id)}</td>
+                <td>{pl.frontier?.pointCards?.length ?? 0}</td>
+                <td>{v.guildCardCounts[pl.id] ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h4>Cards played</h4>
+      {used.length ? (
+        <div className="pg-table-wrap">
+          <table className="pg-table pg-cards">
+            <thead>
+              <tr>
+                <th />
+                {ranked.map((pl) => (
+                  <th key={pl.id} title={pl.name}>
+                    <Avatar name={pl.name} color={pl.color} size={24} />
+                  </th>
+                ))}
+                <th>All</th>
+              </tr>
+            </thead>
+            <tbody>
+              {used.map((c) => (
+                <tr key={c}>
+                  <td>
+                    <i className="pg-swatch" style={{ background: GUILD_COLOR[CARD_GUILD[c]] }} />
+                    {CARD_NAMES[c]}
+                  </td>
+                  {ranked.map((pl) => (
+                    <td key={pl.id} className={playedOf(pl.id, c) ? '' : 'pg-zero'}>
+                      {playedOf(pl.id, c)}
+                    </td>
+                  ))}
+                  <td className="big-num">{v.players.reduce((n, pl) => n + playedOf(pl.id, c), 0)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">Nobody played a Guild card.</p>
+      )}
+    </>
   );
 }
 

@@ -17,6 +17,7 @@ import {
   countGoods,
   countTotal,
   emptyGoods,
+  statsOf,
   type Action,
   type Card,
   type FrontierState,
@@ -337,6 +338,8 @@ export function resolveRaid(s: GameState, ctx: Ctx): Player[] {
   const strength = raidStrength(s);
   const defence = islandDefence(s);
   ctx.log(`Raid: raiders ${strength}, island ${defence}.`);
+  const raids = s.stats ? (s.stats.raids ??= { held: 0, fell: 0 }) : null;
+  if (strength > 0 && raids) raids[defence >= strength ? 'held' : 'fell']++;
   if (strength > 0 && defence >= strength) {
     const best = Math.max(...s.players.map((p) => defenceOf(s, p.id)));
     const leaders = s.players.filter((p) => defenceOf(s, p.id) === best);
@@ -376,6 +379,8 @@ export function loseTown(s: GameState, p: Player, v: number, ctx: Ctx) {
   }
   delete f.ramparts[v];
   f.pendingLoss = f.pendingLoss.filter((id) => id !== p.id);
+  const st = statsOf(s, p.id);
+  st.townsLost = (st.townsLost ?? 0) + 1;
   ctx.log(`${p.name} loses a Town to the raiders.`, p.id);
 }
 
@@ -459,7 +464,12 @@ export function produceFrontier(
       const got = Math.min(n, f.goodsBank[g]);
       f.goodsBank[g] -= got;
       pf(byId(id)).goods[g] += got;
-      if (got) gained.add(id), gains.push(`${byId(id).name} +${got} ${GOOD_NAMES[g]}`);
+      if (got) {
+        const st = statsOf(s, id);
+        (st.goodsProduced ??= emptyGoods())[g] += got;
+        gained.add(id);
+        gains.push(`${byId(id).name} +${got} ${GOOD_NAMES[g]}`);
+      }
     }
   }
   if (gains.length) ctx.log(gains.join(', '));

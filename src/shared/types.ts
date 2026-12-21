@@ -328,6 +328,14 @@ export interface PlayerStats {
   uncovered: number;
   /** Most cards taken by one Monopoly. */
   monopolyBest: number;
+  /** Frontier: goods collected from dice rolls. Optional so older saved games still load. */
+  goodsProduced?: GoodsCounts;
+  /** Frontier: Guild cards drawn, by deck (point cards included). */
+  guildDrawn?: Record<Guild, number>;
+  /** Frontier: Guild cards played, by card. */
+  guildPlayed?: Partial<Record<GuildCardId, number>>;
+  /** Frontier: towns lost to the raiders. */
+  townsLost?: number;
 }
 
 export interface GameStats {
@@ -335,6 +343,8 @@ export interface GameStats {
   players: Record<string, PlayerStats>;
   startedAt: number;
   endedAt: number | null;
+  /** Frontier: how raids ended once the fleet landed. A landing with no towns on the island counts in neither. */
+  raids?: { held: number; fell: number };
 }
 
 export const emptyPlayerStats = (): PlayerStats => ({
@@ -362,6 +372,12 @@ export const emptyPlayerStats = (): PlayerStats => ({
   uncovered: 0,
   monopolyBest: 0,
 });
+
+/** The running stats for a player (games created before stats existed get a fresh record). */
+export function statsOf(s: GameState, id: string): PlayerStats {
+  s.stats ??= { dice: Array(13).fill(0), players: {}, startedAt: s.phaseStartedAt, endedAt: null };
+  return (s.stats.players[id] ??= emptyPlayerStats());
+}
 
 export interface GameState {
   settings: GameSettings;

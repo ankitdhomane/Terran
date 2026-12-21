@@ -26,12 +26,12 @@ import {
   type Player,
   type Resource,
   type ResourceCounts,
-  type PlayerStats,
   type TradeOffer,
   type TradeTerms,
   type GoodsCounts,
   countGoods,
   emptyPlayerStats,
+  statsOf,
   GOODS,
   emptyGoods,
   isGood,
@@ -255,11 +255,6 @@ function settleGold(s: GameState, now: number) {
   s.pendingGold = {};
 }
 
-/** The running stats for a player (games created before stats existed get a fresh record). */
-function statsOf(s: GameState, id: string): PlayerStats {
-  s.stats ??= { dice: Array(13).fill(0), players: {}, startedAt: s.phaseStartedAt, endedAt: null };
-  return (s.stats.players[id] ??= emptyPlayerStats());
-}
 
 // ---------------------------------------------------------------------------
 // Queries
