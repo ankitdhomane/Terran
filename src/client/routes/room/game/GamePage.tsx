@@ -1,91 +1,71 @@
-import {
-  Suspense,
-  lazy,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { FLAG_PHASES, actingPlayers, specialBuildOn } from "@shared/engine";
-import type { GameUpdate, ReplayFrame, RoomInfo } from "@shared/protocol";
-import { Avatar } from "@client/components/Avatar";
-import { socket } from "@client/lib/socket";
-import { BoardView } from "./board/BoardView";
-import { PanZoom } from "./board/PanZoom";
-import { Icon } from "@client/components/Icon";
-import { BankPanel } from "./sidebar/BankPanel";
-import { ActionBar } from "./dock/ActionBar";
-import { Fortunes } from "./dock/Fortunes";
-import { Hand } from "./dock/Hand";
-import { MeCard } from "./dock/MeCard";
-import { Countdown } from "./hud/Countdown";
-import { Dice } from "./hud/Dice";
-import { Rail } from "./hud/Rail";
-import { Effects } from "./fx/Effects";
-import { DiscardModal } from "./modals/DiscardModal";
-import { LeaveModal } from "./modals/LeaveModal";
-import { FortuneModal } from "./modals/FortuneModal";
-import { StealModal } from "./modals/StealModal";
-import { WinCelebration } from "./postgame/WinCelebration";
-import { ReplayBar, viewAtFrame, type ReplayState } from "./postgame/ReplayBar";
-import { SidePanel } from "./sidebar/SidePanel";
-import { asState } from "./state";
-import { TradeOffers } from "./trade/TradeOffer";
-import { TradePanel } from "./trade/TradePanel";
-import { turnPrompt } from "./turnPrompt";
-import type { Act, Mode, ModalKind } from "./types";
-import { useBoardHighlights } from "./useBoardHighlights";
-import { FleetRail, FrontierBar } from "./frontier/FrontierBar";
-import { GuildPanel } from "./frontier/GuildPanel";
-import { WardenPanel } from "./frontier/WardenPanel";
-import { WellspringModal } from "./frontier/WellspringModal";
-import { GoldModal } from "./modals/GoldModal";
-import { RobberNotice } from "./frontier/RobberNotice";
-import { GuildHand } from "./frontier/GuildHand";
-import { GuildCardModal } from "./frontier/GuildCardModal";
-import { ReactionButton, ReactionLayer } from "./hud/Reactions";
-import { useScrollFade } from "@client/lib/useScrollFade";
-import { discardLimitFor } from "@shared/frontier";
-import { CardChoiceModal } from "./frontier/CardChoiceModal";
-import { CardPickModal } from "./frontier/CardPickModal";
-import { GuildDiscardModal } from "./frontier/GuildDiscardModal";
-import { AIM_HINT, aimHighlights, type CardAim } from "./frontier/cardPlay";
-import type { GuildCardId } from "@shared/types";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { FLAG_PHASES, actingPlayers, specialBuildOn } from '@shared/engine';
+import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
+import { Avatar } from '@client/components/Avatar';
+import { socket } from '@client/lib/socket';
+import { BoardView } from './board/BoardView';
+import { PanZoom } from './board/PanZoom';
+import { Icon } from '@client/components/Icon';
+import { BankPanel } from './sidebar/BankPanel';
+import { ActionBar } from './dock/ActionBar';
+import { Fortunes } from './dock/Fortunes';
+import { Hand } from './dock/Hand';
+import { MeCard } from './dock/MeCard';
+import { Countdown } from './hud/Countdown';
+import { Dice } from './hud/Dice';
+import { Rail } from './hud/Rail';
+import { Effects } from './fx/Effects';
+import { DiscardModal } from './modals/DiscardModal';
+import { LeaveModal } from './modals/LeaveModal';
+import { FortuneModal } from './modals/FortuneModal';
+import { StealModal } from './modals/StealModal';
+import { WinCelebration } from './postgame/WinCelebration';
+import { ReplayBar, viewAtFrame, type ReplayState } from './postgame/ReplayBar';
+import { SidePanel } from './sidebar/SidePanel';
+import { asState } from './state';
+import { TradeOffers } from './trade/TradeOffer';
+import { TradePanel } from './trade/TradePanel';
+import { turnPrompt } from './turnPrompt';
+import type { Act, Mode, ModalKind } from './types';
+import { useBoardHighlights } from './useBoardHighlights';
+import { FleetRail, FrontierBar } from './frontier/FrontierBar';
+import { GuildPanel } from './frontier/GuildPanel';
+import { WardenPanel } from './frontier/WardenPanel';
+import { WellspringModal } from './frontier/WellspringModal';
+import { GoldModal } from './modals/GoldModal';
+import { RobberNotice } from './frontier/RobberNotice';
+import { GuildHand } from './frontier/GuildHand';
+import { GuildCardModal } from './frontier/GuildCardModal';
+import { ReactionButton, ReactionLayer } from './hud/Reactions';
+import { useScrollFade } from '@client/lib/useScrollFade';
+import { discardLimitFor } from '@shared/frontier';
+import { CardChoiceModal } from './frontier/CardChoiceModal';
+import { CardPickModal } from './frontier/CardPickModal';
+import { GuildDiscardModal } from './frontier/GuildDiscardModal';
+import { AIM_HINT, aimHighlights, type CardAim } from './frontier/cardPlay';
+import type { GuildCardId } from '@shared/types';
 
 // The results screen only shows when a game ends.
-const PostGame = lazy(() =>
-  import("./postgame/PostGame").then((m) => ({ default: m.PostGame })),
-);
+const PostGame = lazy(() => import('./postgame/PostGame').then((m) => ({ default: m.PostGame })));
 
 /** Room page once the game has started: board, hand, actions, trades and pop-ups. */
-export function GamePage({
-  room,
-  update,
-}: {
-  room: RoomInfo;
-  update: GameUpdate;
-}) {
+export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate }) {
   const v = update.view;
   const me = v.players.find((p) => p.id === v.you)!;
   const current = v.players[v.current];
   const myTurn = current.id === v.you;
   const acting = actingPlayers(asState(v));
-  const myBuildWindow =
-    (v.phase === "main" && myTurn) ||
-    (v.phase === "extraBuild" &&
-      v.extraBuilder !== null &&
-      v.players[v.extraBuilder].id === v.you);
+  const myBuildWindow = (v.phase === 'main' && myTurn) || (v.phase === 'extraBuild' && v.extraBuilder !== null && v.players[v.extraBuilder].id === v.you);
 
   const isHost = room.hostId === v.you;
   const cardsRow = useScrollFade<HTMLDivElement>();
-  const hostHere =
-    room.members.find((m) => m.id === room.hostId)?.connected ?? false;
+  const hostHere = room.members.find((m) => m.id === room.hostId)?.connected ?? false;
 
   const [mode, setMode] = useState<Mode>(null);
   /** Frontier: the warden you tapped, if any. */
   const [selected, setSelected] = useState<number | null>(null);
   const [modal, setModal] = useState<ModalKind>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [logOpen, setLogOpen] = useState(false);
   const closeModal = () => setModal(null);
   /** Frontier: the Guild card you tapped, the card being aimed at the board, and the 5th-card discard. */
@@ -95,7 +75,7 @@ export function GamePage({
   const myCards = me.frontier?.cards ?? [];
 
   // After the game: the results screen, and the replay built from the server's recorded moves.
-  const ended = v.phase === "ended";
+  const ended = v.phase === 'ended';
   const [resultsHidden, setResultsHidden] = useState(false);
   const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
   const [replay, setReplay] = useState<ReplayState | null>(null);
@@ -103,9 +83,8 @@ export function GamePage({
   const [celebrate, setCelebrate] = useState(false);
   const lastPhase = useRef(v.phase);
   useEffect(() => {
-    if (v.phase === "ended" && lastPhase.current !== "ended" && v.winner)
-      setCelebrate(true);
-    if (v.phase !== "ended") setCelebrate(false);
+    if (v.phase === 'ended' && lastPhase.current !== 'ended' && v.winner) setCelebrate(true);
+    if (v.phase !== 'ended') setCelebrate(false);
     lastPhase.current = v.phase;
   }, [v.phase, v.winner]);
   const endCelebration = useCallback(() => setCelebrate(false), []);
@@ -116,7 +95,7 @@ export function GamePage({
       setReplay(null);
       return;
     }
-    socket.emit("getReplay", (r) => setFrames(r.ok ? r.frames : []));
+    socket.emit('getReplay', (r) => setFrames(r.ok ? r.frames : []));
   }, [ended]);
   const closeReplay = useCallback(() => {
     setReplay(null);
@@ -132,201 +111,123 @@ export function GamePage({
   }, [myBuildWindow]);
   // A card aimed at the board only makes sense in your own main phase.
   useEffect(() => {
-    if (!(v.phase === "main" && myTurn)) setAim(null);
+    if (!(v.phase === 'main' && myTurn)) setAim(null);
     if (myCards.length <= 4) setCardDiscard(false);
   }, [v.phase, myTurn, myCards.length]);
   // Drop the picked warden if it is gone (pushed, or moved to another spot).
   useEffect(() => {
-    if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id)
-      setSelected(null);
+    if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
   }, [v, selected, me.id]);
 
   // Looking at a card before you roll holds the dice, so the 8-second auto-roll doesn't beat you to it.
-  const lookingBeforeRoll =
-    v.phase === "roll" && myTurn && (!!modal || !!cardModal);
+  const lookingBeforeRoll = v.phase === 'roll' && myTurn && (!!modal || !!cardModal);
   const held = useRef(false);
   useEffect(() => {
     if (lookingBeforeRoll === held.current) return;
     held.current = lookingBeforeRoll;
-    socket.emit("holdRoll", lookingBeforeRoll);
+    socket.emit('holdRoll', lookingBeforeRoll);
   }, [lookingBeforeRoll]);
 
   useEffect(() => {
     if (!error) return;
-    const t = setTimeout(() => setError(""), 4000);
+    const t = setTimeout(() => setError(''), 4000);
     return () => clearTimeout(t);
   }, [error]);
 
   const act: Act = (a, after) =>
-    socket.emit("action", a, (r) => {
+    socket.emit('action', a, (r) => {
       if (!r.ok) setError(r.error);
       else {
-        setError("");
+        setError('');
         after?.();
       }
     });
 
-  const boardHighlights = useBoardHighlights(
-    v,
-    me,
-    myTurn,
-    myBuildWindow,
-    mode,
-    selected,
-  );
+  const boardHighlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
   const highlights = aim ? aimHighlights(v, me.id, aim) : boardHighlights;
 
   /** A tap on the board while a Guild card is aimed: fill in the next choice, and play it once it has all it needs. */
   const aimAt = (id: number) => {
     if (!aim) return;
     const params = aim.params;
-    const send = (extra: object) =>
-      act({ type: "playGuildCard", card: aim.card, ...params, ...extra }, () =>
-        setAim(null),
-      );
+    const send = (extra: object) => act({ type: 'playGuildCard', card: aim.card, ...params, ...extra }, () => setAim(null));
     switch (aim.step) {
-      case "vertex":
+      case 'vertex':
         return send({ vertex: id });
-      case "vertices": {
+      case 'vertices': {
         const vertices = [...(params.vertices ?? []), id];
-        return vertices.length >= 2
-          ? send({ vertices })
-          : setAim({ ...aim, params: { ...params, vertices } });
+        return vertices.length >= 2 ? send({ vertices }) : setAim({ ...aim, params: { ...params, vertices } });
       }
-      case "tiles": {
+      case 'tiles': {
         const tiles = [...(params.tiles ?? []), id];
-        return tiles.length >= 2
-          ? send({ tiles: [tiles[0], tiles[1]] })
-          : setAim({
-              ...aim,
-              params: {
-                ...params,
-                tiles: tiles as unknown as [number, number],
-              },
-            });
+        return tiles.length >= 2 ? send({ tiles: [tiles[0], tiles[1]] }) : setAim({ ...aim, params: { ...params, tiles: tiles as unknown as [number, number] } });
       }
-      case "tile":
+      case 'tile':
         return send({ tile: id });
-      case "edge":
+      case 'edge':
         // Your own road can go back somewhere else.
-        return v.roads[id] === me.id
-          ? setAim({ ...aim, params: { ...params, edge: id }, step: "rebuild" })
-          : send({ edge: id });
-      case "rebuild":
+        return v.roads[id] === me.id ? setAim({ ...aim, params: { ...params, edge: id }, step: 'rebuild' }) : send({ edge: id });
+      case 'rebuild':
         return send({ rebuild: id });
     }
   };
 
   // Defector: the victim taps the warden they give up, then the card's player taps where theirs goes.
-  const choice =
-    v.phase === "cardChoice" && v.frontier?.cardChoice?.queue[0] === me.id
-      ? v.frontier.cardChoice
-      : null;
-  const wardenChoice =
-    !replay && (choice?.kind === "defector" || choice?.kind === "defectorPlace")
-      ? choice.kind
-      : null;
+  const choice = v.phase === 'cardChoice' && v.frontier?.cardChoice?.queue[0] === me.id ? v.frontier.cardChoice : null;
+  const wardenChoice = !replay && (choice?.kind === 'defector' || choice?.kind === 'defectorPlace') ? choice.kind : null;
   const onVertex = (vertex: number) => {
     if (aim) return aimAt(vertex);
-    if (wardenChoice) return act({ type: "answerCard", vertex });
-    if (v.phase === "setup") return act({ type: "placeVillage", vertex });
-    if (v.phase === "raidLoss") return act({ type: "loseTown", vertex });
-    if (v.phase === "pushRelocate")
-      return act({ type: "relocateWarden", vertex });
-    if (mode === "warden")
-      return act({ type: "buildWarden", vertex }, () => setMode(null));
-    if (mode === "rampart")
-      return act({ type: "buildRampart", vertex }, () => setMode(null));
-    if (mode === "moveWarden" && selected !== null)
-      return act(
-        { type: "moveWarden", from: selected, to: vertex },
-        () => (setMode(null), setSelected(vertex)),
-      );
-    if (mode === "pushWarden" && selected !== null)
-      return act(
-        { type: "pushWarden", from: selected, target: vertex },
-        () => (setMode(null), setSelected(vertex)),
-      );
-    if (mode === "village")
-      return act({ type: "buildVillage", vertex }, () => setMode(null));
-    if (mode === "town")
-      return act({ type: "buildTown", vertex }, () => setMode(null));
+    if (wardenChoice) return act({ type: 'answerCard', vertex });
+    if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
+    if (v.phase === 'raidLoss') return act({ type: 'loseTown', vertex });
+    if (v.phase === 'pushRelocate') return act({ type: 'relocateWarden', vertex });
+    if (mode === 'warden') return act({ type: 'buildWarden', vertex }, () => setMode(null));
+    if (mode === 'rampart') return act({ type: 'buildRampart', vertex }, () => setMode(null));
+    if (mode === 'moveWarden' && selected !== null) return act({ type: 'moveWarden', from: selected, to: vertex }, () => (setMode(null), setSelected(vertex)));
+    if (mode === 'pushWarden' && selected !== null) return act({ type: 'pushWarden', from: selected, target: vertex }, () => (setMode(null), setSelected(vertex)));
+    if (mode === 'village') return act({ type: 'buildVillage', vertex }, () => setMode(null));
+    if (mode === 'town') return act({ type: 'buildTown', vertex }, () => setMode(null));
     // Built straight from the board: your own village becomes a town, an empty spot gets a village.
-    return act(
-      v.buildings[vertex]
-        ? { type: "buildTown", vertex }
-        : { type: "buildVillage", vertex },
-    );
+    return act(v.buildings[vertex] ? { type: 'buildTown', vertex } : { type: 'buildVillage', vertex });
   };
   const onEdge = (edge: number) => {
     if (aim) return aimAt(edge);
-    if (v.phase === "setup") return act({ type: "placeRoad", edge });
-    if (v.phase === "roadBuilding") return act({ type: "buildRoad", edge });
-    return act({ type: "buildRoad", edge }, () => setMode(null));
+    if (v.phase === 'setup') return act({ type: 'placeRoad', edge });
+    if (v.phase === 'roadBuilding') return act({ type: 'buildRoad', edge });
+    return act({ type: 'buildRoad', edge }, () => setMode(null));
   };
-  const onTile = (tile: number) =>
-    aim ? aimAt(tile) : act({ type: "moveRaider", tile });
+  const onTile = (tile: number) => (aim ? aimAt(tile) : act({ type: 'moveRaider', tile }));
   const onWarden = (vertex: number) => {
     if (aim) return aimAt(vertex);
-    if (wardenChoice === "defector") return act({ type: "answerCard", vertex });
+    if (wardenChoice === 'defector') return act({ type: 'answerCard', vertex });
     setMode(null);
     setSelected(selected === vertex ? null : vertex);
   };
-  const myWardens =
-    v.frontier && (myBuildWindow || wardenChoice === "defector") && !replay
-      ? Object.entries(v.frontier.wardens)
-          .filter(([, w]) => w.owner === me.id)
-          .map(([k]) => Number(k))
-      : [];
+  const myWardens = v.frontier && (myBuildWindow || wardenChoice === 'defector') && !replay ? Object.entries(v.frontier.wardens).filter(([, w]) => w.owner === me.id).map(([k]) => Number(k)) : [];
 
   // Special build phase (5+ players): raise your flag during someone else's turn to build when it ends.
   // In the special build phase the prompt is about whoever is building, not whose turn it is.
-  const promptPlayer =
-    v.phase === "extraBuild" && v.extraBuilder !== null
-      ? v.players[v.extraBuilder]
-      : current;
-  const canFlag =
-    !replay && specialBuildOn(v) && !myTurn && FLAG_PHASES.includes(v.phase);
+  const promptPlayer = v.phase === 'extraBuild' && v.extraBuilder !== null ? v.players[v.extraBuilder] : current;
+  const canFlag = !replay && specialBuildOn(v) && !myTurn && FLAG_PHASES.includes(v.phase);
   const flagged = v.buildRequests?.includes(me.id) ?? false;
 
-  const isMyRoll = v.phase === "roll" && myTurn;
+  const isMyRoll = v.phase === 'roll' && myTurn;
   // Rolling is done by tapping the dice themselves, which beat while it is your roll.
   const primary: { label: string; action: () => void } | null =
-    v.phase === "main" && myTurn
-      ? {
-          label: "End turn",
-          action: () =>
-            myCards.length > 4
-              ? setCardDiscard(true)
-              : act({ type: "endTurn" }, closeModal),
-        }
-      : v.phase === "extraBuild" && myBuildWindow
-        ? {
-            label: "Done building",
-            action: () => act({ type: "passExtraBuild" }),
-          }
+    v.phase === 'main' && myTurn
+      ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
+      : v.phase === 'extraBuild' && myBuildWindow
+        ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
         : null;
 
   return (
     <div className="game">
-      <Rail code={room.code} onLeave={() => setModal("leave")}>
+      <Rail code={room.code} onLeave={() => setModal('leave')}>
         {!ended && <ReactionButton />}
         {!ended && (isHost || (update.paused && !hostHere)) && (
-          <button
-            className={`rail-btn ${update.paused ? "on" : ""}`}
-            title={
-              update.paused ? "Resume the game" : "Pause the game for everyone"
-            }
-            onClick={() =>
-              socket.emit(
-                "pause",
-                !update.paused,
-                (r) => !r.ok && setError(r.error),
-              )
-            }
-          >
-            <Icon name={update.paused ? "play" : "pause"} />
-            <span>{update.paused ? "Resume" : "Pause"}</span>
+          <button className={`rail-btn ${update.paused ? 'on' : ''}`} title={update.paused ? 'Resume the game' : 'Pause the game for everyone'} onClick={() => socket.emit('pause', !update.paused, (r) => !r.ok && setError(r.error))}>
+            <Icon name={update.paused ? 'play' : 'pause'} />
+            <span>{update.paused ? 'Resume' : 'Pause'}</span>
           </button>
         )}
         <BankPanel v={shown} className="rail-bank" />
@@ -346,24 +247,13 @@ export function GamePage({
             selectedWarden={selected}
           />
         </PanZoom>
-        <button
-          className={`log-toggle ${logOpen ? "on" : ""}`}
-          title="Game log"
-          onClick={() => setLogOpen(!logOpen)}
-        >
+        <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
           <Icon name="log" />
         </button>
         {/* The replay bar has its own caption; the live prompt would say who won while you watch turn 3. */}
         {!replay && (
-          <div
-            className={`prompt ${acting.includes(me.id) ? "mine" : ""}`}
-            style={{ "--pc": promptPlayer.color } as React.CSSProperties}
-          >
-            <Avatar
-              name={promptPlayer.name}
-              color={promptPlayer.color}
-              size={26}
-            />
+          <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': promptPlayer.color } as React.CSSProperties}>
+            <Avatar name={promptPlayer.name} color={promptPlayer.color} size={26} />
             {turnPrompt(v, me, mode)}
           </div>
         )}
@@ -371,81 +261,40 @@ export function GamePage({
         {aim && !replay && (
           <div className="aim-bar">
             <span>{AIM_HINT[aim.step](aim.card)}</span>
-            {aim.step === "vertices" &&
-              (aim.params.vertices?.length ?? 0) === 1 && (
-                <button
-                  className="primary"
-                  onClick={() =>
-                    act(
-                      { type: "playGuildCard", card: aim.card, ...aim.params },
-                      () => setAim(null),
-                    )
-                  }
-                >
-                  Promote 1
-                </button>
-              )}
-            {aim.step === "rebuild" && (
-              <button
-                onClick={() =>
-                  act(
-                    {
-                      type: "playGuildCard",
-                      card: aim.card,
-                      ...aim.params,
-                      rebuild: null,
-                    },
-                    () => setAim(null),
-                  )
-                }
-              >
+            {aim.step === 'vertices' && (aim.params.vertices?.length ?? 0) === 1 && (
+              <button className="primary" onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params }, () => setAim(null))}>
+                Promote 1
+              </button>
+            )}
+            {aim.step === 'rebuild' && (
+              <button onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params, rebuild: null }, () => setAim(null))}>
                 Skip
               </button>
             )}
             <button onClick={() => setAim(null)}>Cancel</button>
           </div>
         )}
-        {wardenChoice === "defectorPlace" && (
+        {wardenChoice === 'defectorPlace' && (
           <div className="aim-bar">
             <span>Tap where your new warden goes, or skip</span>
-            <button onClick={() => act({ type: "answerCard", vertex: null })}>
-              Skip
-            </button>
+            <button onClick={() => act({ type: 'answerCard', vertex: null })}>Skip</button>
           </div>
         )}
         {!replay && !error && v.frontier && <RobberNotice v={v} />}
         {shown.frontier && <FrontierBar v={shown} />}
         {/* Timer on top, the dice under it, then the turn buttons. */}
         <div className="turn-box">
-          <Countdown
-            deadline={update.deadline}
-            serverNow={update.serverNow}
-            mine={!replay && acting.includes(me.id)}
-          />
-          <Dice
-            dice={shown.dice}
-            rollKey={
-              replay
-                ? String(replay.index)
-                : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)
-            }
-            canRoll={isMyRoll}
-            onRoll={() => act({ type: "rollDice" })}
-            omen={shown.frontier ? shown.frontier.omen : undefined}
-          />
+          <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
+          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} omen={shown.frontier ? shown.frontier.omen : undefined} />
           <div className="turn-controls">
             {canFlag && (
               <button
-                className={`flag-btn ${flagged ? "on" : ""}`}
+                className={`flag-btn ${flagged ? 'on' : ''}`}
                 aria-pressed={flagged}
-                title={
-                  flagged
-                    ? "You will get a build window when this turn ends. Tap to cancel."
-                    : "Build when this turn ends (special build phase)"
-                }
-                onClick={() => act({ type: "requestExtraBuild", on: !flagged })}
+                title={flagged ? 'You will get a build window when this turn ends. Tap to cancel.' : 'Build when this turn ends (special build phase)'}
+                onClick={() => act({ type: 'requestExtraBuild', on: !flagged })}
               >
-                <Icon name="flag" /> {flagged ? "Building next" : "Build next"}
+                <Icon name="flag" /> {flagged ? 'Building next' : 'Build next'}
               </button>
             )}
             {primary && (
@@ -454,37 +303,21 @@ export function GamePage({
               </button>
             )}
             {ended && resultsHidden && !replay && (
-              <button
-                className="primary turn-btn"
-                onClick={() => setResultsHidden(false)}
-              >
+              <button className="primary turn-btn" onClick={() => setResultsHidden(false)}>
                 Results
               </button>
             )}
           </div>
         </div>
-        {modal === "trade" && v.phase === "main" && myTurn && (
-          <TradePanel v={v} me={me} act={act} close={closeModal} />
-        )}
-        {!replay && (
-          <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />
-        )}
-        {modal === "guilds" && v.frontier && (
-          <GuildPanel
-            v={v}
-            me={me}
-            canBuild={myBuildWindow}
-            act={act}
-            setMode={setMode}
-            close={closeModal}
-          />
-        )}
+        {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
+        {!replay && <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />}
+        {modal === 'guilds' && v.frontier && <GuildPanel v={v} me={me} canBuild={myBuildWindow} act={act} setMode={setMode} close={closeModal} />}
         {selected !== null && myBuildWindow && !replay && (
           <WardenPanel
             v={v}
             me={me}
             vertex={selected}
-            mainPhase={v.phase === "main" && myTurn}
+            mainPhase={v.phase === 'main' && myTurn}
             canBuild={myBuildWindow}
             mode={mode}
             setMode={setMode}
@@ -494,31 +327,15 @@ export function GamePage({
         )}
       </main>
 
-      <SidePanel
-        v={shown}
-        acting={replay ? [] : acting}
-        members={room.members}
-        logOpen={logOpen}
-        closeLog={() => setLogOpen(false)}
-      />
+      <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
 
-      <footer className={`dock ${replay ? "in-replay" : ""}`}>
+      <footer className={`dock ${replay ? 'in-replay' : ''}`}>
         <div className="dock-cards scroll-fade" ref={cardsRow}>
           <Hand me={me} limit={discardLimitFor(asState(v), me.id)} />
           {v.frontier ? (
-            <GuildHand
-              v={v}
-              me={me}
-              onPlay={(card) => (setAim(null), setCardModal(card))}
-            />
+            <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
           ) : (
-            <Fortunes
-              v={v}
-              me={me}
-              myTurn={myTurn}
-              act={act}
-              openModal={setModal}
-            />
+            <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
           )}
         </div>
         <ActionBar
@@ -527,75 +344,31 @@ export function GamePage({
           myTurn={myTurn}
           myBuildWindow={myBuildWindow}
           mode={mode}
-          setMode={(m) => (setMode(m), m === "warden" && setSelected(null))}
+          setMode={(m) => (setMode(m), m === 'warden' && setSelected(null))}
           act={act}
-          tradeOpen={modal === "trade"}
-          guildsOpen={modal === "guilds"}
+          tradeOpen={modal === 'trade'}
+          guildsOpen={modal === 'guilds'}
           openModal={setModal}
         />
       </footer>
-      <MeCard
-        v={shown}
-        me={me}
-        acting={replay ? [] : acting}
-        members={room.members}
-      />
+      <MeCard v={shown} me={me} acting={replay ? [] : acting} members={room.members} />
 
       <Effects view={v} />
-      {modal === "leave" && <LeaveModal code={room.code} close={closeModal} />}
-      {(modal === "guard" ||
-        modal === "roadBuilder" ||
-        modal === "windfall" ||
-        modal === "monopoly") &&
-        !replay && (
-          <FortuneModal card={modal} v={v} act={act} close={closeModal} />
-        )}
-      {v.phase === "discard" && v.pendingDiscards[me.id] && (
-        <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />
+      {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
+      {(modal === 'guard' || modal === 'roadBuilder' || modal === 'windfall' || modal === 'monopoly') && !replay && <FortuneModal card={modal} v={v} act={act} close={closeModal} />}
+      {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
+      {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
+      {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
+      {v.phase !== 'ended' && !replay && !!v.pendingGold?.[me.id] && <GoldModal v={v} act={act} left={v.pendingGold[me.id]} />}
+      {cardModal && !replay && v.phase !== 'ended' && <GuildCardModal v={v} card={cardModal} act={act} aim={setAim} close={() => setCardModal(null)} />}
+      {v.phase === 'cardPick' && v.frontier?.cardPick?.by === me.id && <CardPickModal v={v} act={act} />}
+      {choice && !replay && !wardenChoice && <CardChoiceModal key={`${choice.kind}-${choice.queue.length}`} v={v} act={act} />}
+      {v.phase !== 'ended' && (v.frontier?.pendingCardDiscard?.includes(me.id) || cardDiscard) && myCards.length > 4 && (
+        <GuildDiscardModal me={me} act={act} close={cardDiscard ? () => setCardDiscard(false) : undefined} />
       )}
-      {v.phase === "steal" && myTurn && <StealModal v={v} act={act} />}
-      {v.phase !== "ended" && v.frontier?.pendingWellspring.includes(me.id) && (
-        <WellspringModal v={v} act={act} />
-      )}
-      {v.phase !== "ended" && !replay && !!v.pendingGold?.[me.id] && (
-        <GoldModal v={v} act={act} left={v.pendingGold[me.id]} />
-      )}
-      {cardModal && !replay && v.phase !== "ended" && (
-        <GuildCardModal
-          v={v}
-          card={cardModal}
-          act={act}
-          aim={setAim}
-          close={() => setCardModal(null)}
-        />
-      )}
-      {v.phase === "cardPick" && v.frontier?.cardPick?.by === me.id && (
-        <CardPickModal v={v} act={act} />
-      )}
-      {choice && !replay && !wardenChoice && (
-        <CardChoiceModal
-          key={`${choice.kind}-${choice.queue.length}`}
-          v={v}
-          act={act}
-        />
-      )}
-      {v.phase !== "ended" &&
-        (v.frontier?.pendingCardDiscard?.includes(me.id) || cardDiscard) &&
-        myCards.length > 4 && (
-          <GuildDiscardModal
-            me={me}
-            act={act}
-            close={cardDiscard ? () => setCardDiscard(false) : undefined}
-          />
-        )}
       {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
       {celebrate && v.winner && (
-        <WinCelebration
-          winner={v.players.find((p) => p.id === v.winner)!}
-          points={v.points[v.winner]}
-          you={v.you}
-          onDone={endCelebration}
-        />
+        <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
       )}
       {ended && !resultsHidden && !replay && !celebrate && (
         <Suspense fallback={null}>
@@ -603,10 +376,7 @@ export function GamePage({
             v={v}
             room={room}
             frames={frames}
-            onReplay={() =>
-              frames?.length &&
-              setReplay({ frames, index: 0, playing: true, speed: 1 })
-            }
+            onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
             onHide={() => setResultsHidden(true)}
           />
         </Suspense>
@@ -616,11 +386,7 @@ export function GamePage({
         <div className="paused-banner" role="status">
           <Icon name="pause" />
           <b>Game paused</b>
-          <small>
-            {isHost
-              ? "Tap Resume on the left when everyone is back."
-              : "The host will resume it."}
-          </small>
+          <small>{isHost ? 'Tap Resume on the left when everyone is back.' : 'The host will resume it.'}</small>
         </div>
       )}
     </div>
