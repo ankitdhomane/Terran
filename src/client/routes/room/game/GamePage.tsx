@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FLAG_PHASES, actingPlayers, specialBuildOn } from '@shared/engine';
 import type { GameUpdate, ReplayFrame, RoomInfo } from '@shared/protocol';
 import { Avatar } from '@client/components/Avatar';
@@ -37,13 +37,14 @@ import { RobberNotice } from './frontier/RobberNotice';
 import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
 import { ReactionButton, ReactionLayer } from './hud/Reactions';
+import { RoomExtrasContext, type RoomExtras } from './roomContext';
 import { useScrollFade } from '@client/lib/useScrollFade';
 import { discardLimitFor } from '@shared/frontier';
 import { CardChoiceModal } from './frontier/CardChoiceModal';
 import { CardPickModal } from './frontier/CardPickModal';
 import { GuildDiscardModal } from './frontier/GuildDiscardModal';
 import { AIM_HINT, aimHighlights, type CardAim } from './frontier/cardPlay';
-import type { GuildCardId } from '@shared/types';
+import { GOODS, RESOURCES, type GuildCardId } from '@shared/types';
 
 // The results screen only shows when a game ends.
 const PostGame = lazy(() => import('./postgame/PostGame').then((m) => ({ default: m.PostGame })));
@@ -62,6 +63,16 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const hostHere = room.members.find((m) => m.id === room.hostId)?.connected ?? false;
 
   const [mode, setMode] = useState<Mode>(null);
+  // Server time minus ours, measured when each update arrives, so wishes run out on time.
+  const skew = useMemo(() => update.serverNow - Date.now(), [update]);
+  // Re-render when the next trade wish runs out, so its bubble goes away.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const next = Math.min(...(update.wishes ?? []).map((w) => w.until - skew - Date.now()));
+    if (!Number.isFinite(next)) return;
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, next) + 50);
+    return () => clearTimeout(t);
+  }, [update, skew]);
   /** Frontier: the warden you tapped, if any. */
   const [selected, setSelected] = useState<number | null>(null);
   const [modal, setModal] = useState<ModalKind>(null);
@@ -213,6 +224,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
   const isMyRoll = v.phase === 'roll' && myTurn;
   // Rolling is done by tapping the dice themselves, which beat while it is your roll.
+  const extras: RoomExtras = { series: room.series, wishes: update.wishes ?? [], skew };
   const primary: { label: string; action: () => void } | null =
     v.phase === 'main' && myTurn
       ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
@@ -221,174 +233,181 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         : null;
 
   return (
-    <div className="game">
-      <Rail code={room.code} onLeave={() => setModal('leave')}>
-        {!ended && <ReactionButton />}
-        {!ended && (isHost || (update.paused && !hostHere)) && (
-          <button className={`rail-btn ${update.paused ? 'on' : ''}`} title={update.paused ? 'Resume the game' : 'Pause the game for everyone'} onClick={() => socket.emit('pause', !update.paused, (r) => !r.ok && setError(r.error))}>
-            <Icon name={update.paused ? 'play' : 'pause'} />
-            <span>{update.paused ? 'Resume' : 'Pause'}</span>
-          </button>
-        )}
-        <BankPanel v={shown} className="rail-bank" />
-        {shown.frontier && <FleetRail v={shown} />}
-      </Rail>
+    <RoomExtrasContext.Provider value={extras}>
+      <div className="game">
+        <Rail code={room.code} onLeave={() => setModal('leave')}>
+          {!ended && (
+            <ReactionButton
+              cards={v.frontier ? [...RESOURCES, ...GOODS] : [...RESOURCES]}
+              wish={extras.wishes.find((w) => w.player === v.you && w.until > Date.now() + skew)?.card ?? null}
+            />
+          )}
+          {!ended && (isHost || (update.paused && !hostHere)) && (
+            <button className={`rail-btn ${update.paused ? 'on' : ''}`} title={update.paused ? 'Resume the game' : 'Pause the game for everyone'} onClick={() => socket.emit('pause', !update.paused, (r) => !r.ok && setError(r.error))}>
+              <Icon name={update.paused ? 'play' : 'pause'} />
+              <span>{update.paused ? 'Resume' : 'Pause'}</span>
+            </button>
+          )}
+          <BankPanel v={shown} className="rail-bank" />
+          {shown.frontier && <FleetRail v={shown} />}
+        </Rail>
 
-      <main className="stage">
-        <PanZoom>
-          <BoardView
-            view={shown}
-            highlights={replay ? {} : highlights}
-            onVertex={onVertex}
-            onEdge={onEdge}
-            onTile={onTile}
-            onWarden={onWarden}
-            tappableWardens={myWardens}
-            selectedWarden={selected}
-          />
-        </PanZoom>
-        <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
-          <Icon name="log" />
-        </button>
-        {/* The replay bar has its own caption; the live prompt would say who won while you watch turn 3. */}
-        {!replay && (
-          <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': promptPlayer.color } as React.CSSProperties}>
-            <Avatar name={promptPlayer.name} color={promptPlayer.color} size={26} />
-            {turnPrompt(v, me, mode)}
+        <main className="stage">
+          <PanZoom>
+            <BoardView
+              view={shown}
+              highlights={replay ? {} : highlights}
+              onVertex={onVertex}
+              onEdge={onEdge}
+              onTile={onTile}
+              onWarden={onWarden}
+              tappableWardens={myWardens}
+              selectedWarden={selected}
+            />
+          </PanZoom>
+          <button className={`log-toggle ${logOpen ? 'on' : ''}`} title="Game log" onClick={() => setLogOpen(!logOpen)}>
+            <Icon name="log" />
+          </button>
+          {/* The replay bar has its own caption; the live prompt would say who won while you watch turn 3. */}
+          {!replay && (
+            <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': promptPlayer.color } as React.CSSProperties}>
+              <Avatar name={promptPlayer.name} color={promptPlayer.color} size={26} />
+              {turnPrompt(v, me, mode)}
+            </div>
+          )}
+          {error && <div className="toast">{error}</div>}
+          {aim && !replay && (
+            <div className="aim-bar">
+              <span>{AIM_HINT[aim.step](aim.card)}</span>
+              {aim.step === 'vertices' && (aim.params.vertices?.length ?? 0) === 1 && (
+                <button className="primary" onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params }, () => setAim(null))}>
+                  Promote 1
+                </button>
+              )}
+              {aim.step === 'rebuild' && (
+                <button onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params, rebuild: null }, () => setAim(null))}>
+                  Skip
+                </button>
+              )}
+              <button onClick={() => setAim(null)}>Cancel</button>
+            </div>
+          )}
+          {wardenChoice === 'defectorPlace' && (
+            <div className="aim-bar">
+              <span>Tap where your new warden goes, or skip</span>
+              <button onClick={() => act({ type: 'answerCard', vertex: null })}>Skip</button>
+            </div>
+          )}
+          {!replay && !error && v.frontier && <RobberNotice v={v} />}
+          {shown.frontier && <FrontierBar v={shown} />}
+          {/* Timer on top, the dice under it, then the turn buttons. */}
+          <div className="turn-box">
+            <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
+            <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} omen={shown.frontier ? shown.frontier.omen : undefined} />
+            <div className="turn-controls">
+              {canFlag && (
+                <button
+                  className={`flag-btn ${flagged ? 'on' : ''}`}
+                  aria-pressed={flagged}
+                  title={flagged ? 'You will get a build window when this turn ends. Tap to cancel.' : 'Build when this turn ends (special build phase)'}
+                  onClick={() => act({ type: 'requestExtraBuild', on: !flagged })}
+                >
+                  <Icon name="flag" /> {flagged ? 'Building next' : 'Build next'}
+                </button>
+              )}
+              {primary && (
+                <button className="primary turn-btn" onClick={primary.action}>
+                  {primary.label}
+                </button>
+              )}
+              {ended && resultsHidden && !replay && (
+                <button className="primary turn-btn" onClick={() => setResultsHidden(false)}>
+                  Results
+                </button>
+              )}
+            </div>
           </div>
-        )}
-        {error && <div className="toast">{error}</div>}
-        {aim && !replay && (
-          <div className="aim-bar">
-            <span>{AIM_HINT[aim.step](aim.card)}</span>
-            {aim.step === 'vertices' && (aim.params.vertices?.length ?? 0) === 1 && (
-              <button className="primary" onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params }, () => setAim(null))}>
-                Promote 1
-              </button>
-            )}
-            {aim.step === 'rebuild' && (
-              <button onClick={() => act({ type: 'playGuildCard', card: aim.card, ...aim.params, rebuild: null }, () => setAim(null))}>
-                Skip
-              </button>
-            )}
-            <button onClick={() => setAim(null)}>Cancel</button>
-          </div>
-        )}
-        {wardenChoice === 'defectorPlace' && (
-          <div className="aim-bar">
-            <span>Tap where your new warden goes, or skip</span>
-            <button onClick={() => act({ type: 'answerCard', vertex: null })}>Skip</button>
-          </div>
-        )}
-        {!replay && !error && v.frontier && <RobberNotice v={v} />}
-        {shown.frontier && <FrontierBar v={shown} />}
-        {/* Timer on top, the dice under it, then the turn buttons. */}
-        <div className="turn-box">
-          <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
-          <Dice dice={shown.dice} rollKey={replay ? String(replay.index) : String(v.hasRolled ? v.turnNumber : v.turnNumber - 1)} canRoll={isMyRoll} onRoll={() => act({ type: 'rollDice' })} omen={shown.frontier ? shown.frontier.omen : undefined} />
-          <div className="turn-controls">
-            {canFlag && (
-              <button
-                className={`flag-btn ${flagged ? 'on' : ''}`}
-                aria-pressed={flagged}
-                title={flagged ? 'You will get a build window when this turn ends. Tap to cancel.' : 'Build when this turn ends (special build phase)'}
-                onClick={() => act({ type: 'requestExtraBuild', on: !flagged })}
-              >
-                <Icon name="flag" /> {flagged ? 'Building next' : 'Build next'}
-              </button>
-            )}
-            {primary && (
-              <button className="primary turn-btn" onClick={primary.action}>
-                {primary.label}
-              </button>
-            )}
-            {ended && resultsHidden && !replay && (
-              <button className="primary turn-btn" onClick={() => setResultsHidden(false)}>
-                Results
-              </button>
+          {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
+          {!replay && <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />}
+          {modal === 'guilds' && v.frontier && <GuildPanel v={v} me={me} canBuild={myBuildWindow} act={act} setMode={setMode} close={closeModal} />}
+          {selected !== null && myBuildWindow && !replay && (
+            <WardenPanel
+              v={v}
+              me={me}
+              vertex={selected}
+              mainPhase={v.phase === 'main' && myTurn}
+              canBuild={myBuildWindow}
+              mode={mode}
+              setMode={setMode}
+              act={act}
+              close={() => (setSelected(null), setMode(null))}
+            />
+          )}
+        </main>
+
+        <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
+
+        <footer className={`dock ${replay ? 'in-replay' : ''}`}>
+          <div className="dock-cards scroll-fade" ref={cardsRow}>
+            <Hand me={me} limit={discardLimitFor(asState(v), me.id)} />
+            {v.frontier ? (
+              <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
+            ) : (
+              <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
             )}
           </div>
-        </div>
-        {modal === 'trade' && v.phase === 'main' && myTurn && <TradePanel v={v} me={me} act={act} close={closeModal} />}
-        {!replay && <TradeOffers v={v} me={me} act={act} serverNow={update.serverNow} />}
-        {modal === 'guilds' && v.frontier && <GuildPanel v={v} me={me} canBuild={myBuildWindow} act={act} setMode={setMode} close={closeModal} />}
-        {selected !== null && myBuildWindow && !replay && (
-          <WardenPanel
+          <ActionBar
             v={v}
             me={me}
-            vertex={selected}
-            mainPhase={v.phase === 'main' && myTurn}
-            canBuild={myBuildWindow}
+            myTurn={myTurn}
+            myBuildWindow={myBuildWindow}
             mode={mode}
-            setMode={setMode}
+            setMode={(m) => (setMode(m), m === 'warden' && setSelected(null))}
             act={act}
-            close={() => (setSelected(null), setMode(null))}
+            tradeOpen={modal === 'trade'}
+            guildsOpen={modal === 'guilds'}
+            openModal={setModal}
           />
+        </footer>
+        <MeCard v={shown} me={me} acting={replay ? [] : acting} members={room.members} />
+
+        <Effects view={v} />
+        {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
+        {(modal === 'guard' || modal === 'roadBuilder' || modal === 'windfall' || modal === 'monopoly') && !replay && <FortuneModal card={modal} v={v} act={act} close={closeModal} />}
+        {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
+        {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
+        {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
+        {v.phase !== 'ended' && !replay && !!v.pendingGold?.[me.id] && <GoldModal v={v} act={act} left={v.pendingGold[me.id]} />}
+        {cardModal && !replay && v.phase !== 'ended' && <GuildCardModal v={v} card={cardModal} act={act} aim={setAim} close={() => setCardModal(null)} />}
+        {v.phase === 'cardPick' && v.frontier?.cardPick?.by === me.id && <CardPickModal v={v} act={act} />}
+        {choice && !replay && !wardenChoice && <CardChoiceModal key={`${choice.kind}-${choice.queue.length}`} v={v} act={act} />}
+        {v.phase !== 'ended' && (v.frontier?.pendingCardDiscard?.includes(me.id) || cardDiscard) && myCards.length > 4 && (
+          <GuildDiscardModal me={me} act={act} close={cardDiscard ? () => setCardDiscard(false) : undefined} />
         )}
-      </main>
-
-      <SidePanel v={shown} acting={replay ? [] : acting} members={room.members} logOpen={logOpen} closeLog={() => setLogOpen(false)} />
-
-      <footer className={`dock ${replay ? 'in-replay' : ''}`}>
-        <div className="dock-cards scroll-fade" ref={cardsRow}>
-          <Hand me={me} limit={discardLimitFor(asState(v), me.id)} />
-          {v.frontier ? (
-            <GuildHand v={v} me={me} onPlay={(card) => (setAim(null), setCardModal(card))} />
-          ) : (
-            <Fortunes v={v} me={me} myTurn={myTurn} act={act} openModal={setModal} />
-          )}
-        </div>
-        <ActionBar
-          v={v}
-          me={me}
-          myTurn={myTurn}
-          myBuildWindow={myBuildWindow}
-          mode={mode}
-          setMode={(m) => (setMode(m), m === 'warden' && setSelected(null))}
-          act={act}
-          tradeOpen={modal === 'trade'}
-          guildsOpen={modal === 'guilds'}
-          openModal={setModal}
-        />
-      </footer>
-      <MeCard v={shown} me={me} acting={replay ? [] : acting} members={room.members} />
-
-      <Effects view={v} />
-      {modal === 'leave' && <LeaveModal code={room.code} close={closeModal} />}
-      {(modal === 'guard' || modal === 'roadBuilder' || modal === 'windfall' || modal === 'monopoly') && !replay && <FortuneModal card={modal} v={v} act={act} close={closeModal} />}
-      {v.phase === 'discard' && v.pendingDiscards[me.id] && <DiscardModal me={me} need={v.pendingDiscards[me.id]} act={act} />}
-      {v.phase === 'steal' && myTurn && <StealModal v={v} act={act} />}
-      {v.phase !== 'ended' && v.frontier?.pendingWellspring.includes(me.id) && <WellspringModal v={v} act={act} />}
-      {v.phase !== 'ended' && !replay && !!v.pendingGold?.[me.id] && <GoldModal v={v} act={act} left={v.pendingGold[me.id]} />}
-      {cardModal && !replay && v.phase !== 'ended' && <GuildCardModal v={v} card={cardModal} act={act} aim={setAim} close={() => setCardModal(null)} />}
-      {v.phase === 'cardPick' && v.frontier?.cardPick?.by === me.id && <CardPickModal v={v} act={act} />}
-      {choice && !replay && !wardenChoice && <CardChoiceModal key={`${choice.kind}-${choice.queue.length}`} v={v} act={act} />}
-      {v.phase !== 'ended' && (v.frontier?.pendingCardDiscard?.includes(me.id) || cardDiscard) && myCards.length > 4 && (
-        <GuildDiscardModal me={me} act={act} close={cardDiscard ? () => setCardDiscard(false) : undefined} />
-      )}
-      {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
-      {celebrate && v.winner && (
-        <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
-      )}
-      {ended && !resultsHidden && !replay && !celebrate && (
-        <Suspense fallback={null}>
-          <PostGame
-            v={v}
-            room={room}
-            frames={frames}
-            onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
-            onHide={() => setResultsHidden(true)}
-          />
-        </Suspense>
-      )}
-      <ReactionLayer />
-      {update.paused && !ended && (
-        <div className="paused-banner" role="status">
-          <Icon name="pause" />
-          <b>Game paused</b>
-          <small>{isHost ? 'Tap Resume on the left when everyone is back.' : 'The host will resume it.'}</small>
-        </div>
-      )}
-    </div>
+        {replay && <ReplayBar r={replay} set={setReplay} close={closeReplay} />}
+        {celebrate && v.winner && (
+          <WinCelebration winner={v.players.find((p) => p.id === v.winner)!} points={v.points[v.winner]} you={v.you} onDone={endCelebration} />
+        )}
+        {ended && !resultsHidden && !replay && !celebrate && (
+          <Suspense fallback={null}>
+            <PostGame
+              v={v}
+              room={room}
+              frames={frames}
+              onReplay={() => frames?.length && setReplay({ frames, index: 0, playing: true, speed: 1 })}
+              onHide={() => setResultsHidden(true)}
+            />
+          </Suspense>
+        )}
+        <ReactionLayer />
+        {update.paused && !ended && (
+          <div className="paused-banner" role="status">
+            <Icon name="pause" />
+            <b>Game paused</b>
+            <small>{isHost ? 'Tap Resume on the left when everyone is back.' : 'The host will resume it.'}</small>
+          </div>
+        )}
+      </div>
+    </RoomExtrasContext.Provider>
   );
 }

@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { GameError } from '../shared/errors';
+import type { Card } from '../shared/types';
 import type { BotLevel, ClientToServer, ReactionKey, ServerToClient } from '../shared/protocol';
 import { RoomManager, type Room } from './rooms';
 
@@ -223,6 +224,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
         const [room, id] = seatedRoom();
         rooms.pause(room, id, !!paused);
       }, ack),
+    );
+
+    socket.on('wish', (card) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.wish(room, id, card === null ? null : (String(card) as Card));
+      }, undefined),
     );
 
     socket.on('react', (key) =>

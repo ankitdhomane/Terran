@@ -309,6 +309,13 @@ export interface PlayerStats {
   roadsBuilt: number;
   villagesBuilt: number;
   townsBuilt: number;
+  /** Most cards (goods and Gold picks included) from a single roll. */
+  bestRoll: number;
+  /** Rolls in a row, by anyone, that gave this player nothing: now, and the longest run. */
+  drought: number;
+  longestDrought: number;
+  /** Fogged tiles this player's roads uncovered. */
+  uncovered: number;
 }
 
 export interface GameStats {
@@ -337,6 +344,10 @@ export const emptyPlayerStats = (): PlayerStats => ({
   roadsBuilt: 0,
   villagesBuilt: 0,
   townsBuilt: 0,
+  bestRoll: 0,
+  drought: 0,
+  longestDrought: 0,
+  uncovered: 0,
 });
 
 export interface GameState {

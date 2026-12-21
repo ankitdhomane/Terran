@@ -198,6 +198,7 @@ function uncoverFog(s: GameState, p: Player, edge: number, now: number) {
   for (const t of s.board.edges[edge].tiles) {
     if (!inFog(s, t)) continue;
     s.fog = s.fog.filter((x) => x !== t);
+    statsOf(s, p.id).uncovered++;
     const tile = s.board.tiles[t];
     const r = TERRAIN_RESOURCE[tile.terrain];
     const name = TERRAIN_NAME[tile.terrain];
@@ -689,6 +690,23 @@ function checkTradeTerms(s: GameState, t: TradeTerms) {
 
 /** After the dice (and any raid): discards and the Robber on a 7, production otherwise. */
 function continueRoll(s: GameState, total: number, ctx: { now: number; rng: Rng; log: (t: string, p?: string) => void }) {
+  const before = new Map(s.players.map((p) => [p.id, cardsHeld(s, p)]));
+  rollPayouts(s, total, ctx);
+  // Highlights for the results: each player's best single roll and longest dry spell.
+  for (const p of s.players) {
+    const st = statsOf(s, p.id);
+    const got = cardsHeld(s, p) - before.get(p.id)!;
+    if (total !== 7 && got > 0) {
+      st.bestRoll = Math.max(st.bestRoll, got);
+      st.drought = 0;
+    } else st.longestDrought = Math.max(st.longestDrought, ++st.drought);
+  }
+}
+
+/** Cards a player holds or is owed by Gold, goods included. */
+const cardsHeld = (s: GameState, p: Player) => handSize(p) + (s.pendingGold?.[p.id] ?? 0);
+
+function rollPayouts(s: GameState, total: number, ctx: { now: number; rng: Rng; log: (t: string, p?: string) => void }) {
   const now = ctx.now;
   if (total === 7) {
     s.pendingDiscards = {};

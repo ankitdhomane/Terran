@@ -1,10 +1,11 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
 import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
-import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo } from '../shared/protocol';
+import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
-import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, POINTS_RANGE, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
+import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
 import { MAPS, fogTiles, mapAllows } from '../shared/maps';
+import { isFrontier } from '../shared/frontier';
 import { redealFog } from '../shared/board';
 import { Rng } from '../shared/rng';
 
@@ -53,6 +54,12 @@ export interface Room {
   pausedAt?: number | null;
   /** When each player last sent a quick reaction. */
   lastReaction?: Map<string, number>;
+  /** Wins game after game in this room. */
+  series?: Series;
+  /** When the game already counted in the series started, so each game counts once. */
+  countedAt?: number;
+  /** Open "I need ..." wishes, by player. */
+  wishes?: Map<string, Wish>;
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -262,6 +269,7 @@ export class RoomManager {
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
     room.game = createGame(room.members, room.settings, Math.floor(Math.random() * 2 ** 31), Date.now(), undefined, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
+    room.wishes?.clear();
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -304,6 +312,7 @@ export class RoomManager {
     const board = sameMap ? redealFog(last, fogTiles(MAPS[last.mapId]), new Rng(seed)) : undefined;
     room.game = createGame(room.members, room.settings, seed, Date.now(), board, room.diceShoe);
     room.startBoard = structuredClone(room.game.board);
+    room.wishes?.clear();
     room.lastActive = Date.now();
     this.events.onRoom(room);
     this.changed(room);
@@ -329,7 +338,15 @@ export class RoomManager {
 
   update(room: Room, playerId: string): GameUpdate | null {
     if (!room.game) return null;
-    return { view: viewFor(room.game, playerId), deadline: room.deadline, serverNow: Date.now(), ...(room.pausedAt ? { paused: true } : {}) };
+    const now = Date.now();
+    const wishes = [...(room.wishes?.values() ?? [])].filter((w) => w.until > now);
+    return {
+      view: viewFor(room.game, playerId),
+      deadline: room.deadline,
+      serverNow: now,
+      ...(room.pausedAt ? { paused: true } : {}),
+      ...(wishes.length ? { wishes } : {}),
+    };
   }
 
   /** The player about to roll opened a card: hold the dice for a while, or let them roll soon after closing it. */
@@ -387,6 +404,7 @@ export class RoomManager {
       members: room.members,
       settings: room.settings,
       started: !!room.game,
+      ...(room.series ? { series: room.series } : {}),
     };
   }
 
@@ -401,7 +419,36 @@ export class RoomManager {
       }));
   }
 
+  /** "I need ore": shown over the player's picture for everyone, until it runs out or they clear it. */
+  wish(room: Room, playerId: string, card: Card | null) {
+    const g = room.game;
+    if (!g || g.phase === 'ended' || !g.players.some((p) => p.id === playerId)) return;
+    const cards: readonly string[] = isFrontier(g) ? [...RESOURCES, ...GOODS] : RESOURCES;
+    room.wishes ??= new Map();
+    if (card === null) room.wishes.delete(playerId);
+    else if (cards.includes(card)) room.wishes.set(playerId, { player: playerId, card, until: Date.now() + WISH_MS });
+    else return;
+    this.events.onGame(room);
+  }
+
+  /** Counts a finished game in the room's scoreboard, once. */
+  private tally(room: Room) {
+    const g = room.game;
+    if (!g || g.phase !== 'ended' || !g.winner || room.countedAt === g.stats.startedAt) return;
+    room.countedAt = g.stats.startedAt;
+    const series = (room.series ??= { games: 0, wins: {}, names: {} });
+    series.games++;
+    for (const p of g.players) {
+      series.names[p.id] = p.name;
+      series.wins[p.id] ??= 0;
+    }
+    series.wins[g.winner]++;
+    room.wishes?.clear();
+    this.events.onRoom(room);
+  }
+
   private changed(room: Room) {
+    this.tally(room);
     this.record(room);
     this.schedule(room);
     this.events.onGame(room);

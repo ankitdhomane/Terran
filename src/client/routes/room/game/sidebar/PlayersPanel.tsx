@@ -6,6 +6,8 @@ import { Icon } from '@client/components/Icon';
 import { defenceOf, discardLimitFor } from '@shared/frontier';
 import { asState } from '../state';
 import { GuildTrack } from '../frontier/GuildTrack';
+import { seriesLeader, useRoomExtras } from '../roomContext';
+import { ResIcon } from '@client/components/ResIcon';
 
 type Members = RoomInfo['members'];
 
@@ -16,6 +18,10 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
   const isCurrent = i === v.current;
   // Ramparts (Frontier) raise a player's limit by 2 each.
   const limit = discardLimitFor(asState(v), p.id);
+  const { series, wishes, skew } = useRoomExtras();
+  const wins = series?.wins[p.id] ?? 0;
+  const leads = seriesLeader(series) === p.id;
+  const wish = wishes.find((w) => w.player === p.id && w.until > Date.now() + skew);
   return (
     <li
       data-player={p.id}
@@ -27,6 +33,17 @@ export function PlayerCard({ v, p, acting, members, big }: { v: GameView; p: Pla
         <span className="vp" title="Victory points">
           {v.points[p.id]}
         </span>
+        {leads && (
+          <span className="series-crown" title={`Leads the room: ${wins} win${wins === 1 ? '' : 's'}`}>
+            <Icon name="crown" small />
+          </span>
+        )}
+        {wish && (
+          <span className="wish-bubble" title={`${p.name} needs this card`}>
+            <small>needs</small>
+            <ResIcon r={wish.card} />
+          </span>
+        )}
         {/* Point-giving pieces a player holds sit beside their picture, like cards on the table. */}
         <span className="pbadges">
           {v.frontier?.trader?.owner === p.id && (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameView } from '@shared/engine';
-import type { ReplayFrame, RoomInfo } from '@shared/protocol';
+import type { ReplayFrame, RoomInfo, Series } from '@shared/protocol';
 import { RESOURCES, emptyPlayerStats, type FortuneType, type PlayerStats } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import { FortuneIcon } from '@client/components/ArtIcon';
@@ -74,6 +74,7 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
             <p className="muted">
               Time {duration(endedAt - startedAt)} · {v.turnNumber} turns · first to {v.settings.pointsToWin} points
             </p>
+            {room.series && room.series.games > 1 && <SeriesLine series={room.series} />}
           </div>
           <button className="x" onClick={p.onHide} title="Look at the board">
             ✕
@@ -352,5 +353,23 @@ function FullLog({ v, frames }: { v: GameView; frames: ReplayFrame[] | null }) {
         );
       })}
     </div>
+  );
+}
+
+/** The room's running score after more than one game: "Room after 3 games: Ankit 2 · Riya 1". */
+function SeriesLine({ series }: { series: Series }) {
+  const ranked = Object.entries(series.wins).sort((a, b) => b[1] - a[1]);
+  const lead = ranked[0][1] > (ranked[1]?.[1] ?? 0) ? ranked[0][0] : null;
+  return (
+    <p className="pg-series">
+      <b>Room after {series.games} games:</b>{' '}
+      {ranked.map(([id, wins], i) => (
+        <span key={id}>
+          {i > 0 && ' · '}
+          {id === lead && <Icon name="crown" small />}
+          {series.names[id]} {wins}
+        </span>
+      ))}
+    </p>
   );
 }

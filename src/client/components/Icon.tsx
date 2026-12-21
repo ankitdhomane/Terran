@@ -34,6 +34,10 @@ export const ICONS: Record<string, React.ReactNode> = {
   pause: <path d="M8 5v14M16 5v14" strokeWidth={3} />,
   play: <path d="M7 4.5v15l12-7.5z" />,
   smile: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5c1.8 2 5.2 2 7 0M9 9.5h0M15 9.5h0" strokeWidth={2} />,
+  crown: <path d="M4 18h16M5 16l-1.5-9 5 4L12 5l3.5 6 5-4L19 16z" />,
+  help: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h0" strokeWidth={2} />,
+  share: <path d="M12 3v12M8 7l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" />,
+  award: <path d="M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14L7 21l5-3 5 3-1.5-7" />,
   handshake: <path d="M3 12l4-4 4 2 3-2 7 5M7 8L3 12l5 5 2-1 2 2 2-1 2 1 4-4M10 14l2 2" />,
 };
 
