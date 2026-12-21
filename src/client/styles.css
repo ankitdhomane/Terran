@@ -63,6 +63,10 @@ h1, h2, h3, h4 { margin: 0.2em 0; font-family: var(--display); letter-spacing: -
 .seat-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .seat-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat-name small { color: var(--muted); font-size: .78rem; }
+.bot-level { align-self: flex-start; min-height: 0; padding: 1px 8px; margin-top: 2px; border-radius: 999px; font-size: .72rem; font-weight: 600; border: 1px solid transparent; }
+.bot-level.easy { background: #dcfce7; color: #166534; }
+.bot-level.normal { background: #e0f2fe; color: #075985; }
+.bot-level.hard { background: #fee2e2; color: #991b1b; }
 .seat-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #dcfce7; flex: none; }
 .seat-dot.off { background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
 .seat-x { min-height: 30px; width: 30px; padding: 0; border-radius: 50%; color: var(--muted); }

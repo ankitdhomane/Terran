@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RoomInfo } from '@shared/protocol';
+import { BOT_LEVELS, type BotLevel, type RoomInfo } from '@shared/protocol';
 import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
 import { MODE_MAX_PLAYERS, MODE_POINTS, POINTS_RANGE, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { socket } from '@client/lib/socket';
@@ -9,6 +9,8 @@ import { MapThumb } from './MapThumb';
 import { Stepper } from './Stepper';
 import { Slider } from './Slider';
 import { Toggle } from './Toggle';
+
+const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 const TIMERS = [0, 30, 60, 90, 120, 180];
 const PLAYER_COUNTS = [2, 3, 4, 5, 6, 7, 8];
@@ -40,6 +42,8 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
   const start = () => socket.emit('startGame', (r) => setError(r.ok ? '' : r.error));
   const addBot = () => socket.emit('addBot', (r) => setError(r.ok ? '' : r.error));
   const removeBot = (id: string) => socket.emit('removeBot', id, (r) => setError(r.ok ? '' : r.error));
+  const nextLevel = (level: BotLevel = 'normal') => BOT_LEVELS[(BOT_LEVELS.indexOf(level) + 1) % BOT_LEVELS.length];
+  const setBotLevel = (id: string, level: BotLevel) => socket.emit('setBotLevel', id, level, (r) => setError(r.ok ? '' : r.error));
   const leave = () => socket.emit('leaveRoom'); // the root layout takes you home once you're out
 
   const copy = async () => {
@@ -107,11 +111,25 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                   {m.bot && <Icon name="bot" small />}
                   {m.name}
                 </b>
-                <small>
-                  {[m.id === me && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
-                    .filter(Boolean)
-                    .join(' · ') || 'Ready'}
-                </small>
+                {m.bot ? (
+                  isHost ? (
+                    <button
+                      className={`bot-level ${m.level ?? 'normal'}`}
+                      title="How well this bot plays. Tap to change."
+                      onClick={() => setBotLevel(m.id, nextLevel(m.level))}
+                    >
+                      {LEVEL_NAMES[m.level ?? 'normal']} ▾
+                    </button>
+                  ) : (
+                    <small>Bot · {LEVEL_NAMES[m.level ?? 'normal']}</small>
+                  )
+                ) : (
+                  <small>
+                    {[m.id === me && 'You', m.id === room.hostId && 'Host', !m.connected && 'Reconnecting…']
+                      .filter(Boolean)
+                      .join(' · ') || 'Ready'}
+                  </small>
+                )}
               </span>
               {m.bot && isHost ? (
                 <button className="seat-x" title="Remove this bot" aria-label={`Remove ${m.name}`} onClick={() => removeBot(m.id)}>

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { GameError } from '../shared/errors';
-import type { ClientToServer, ReactionKey, ServerToClient } from '../shared/protocol';
+import type { BotLevel, ClientToServer, ReactionKey, ServerToClient } from '../shared/protocol';
 import { RoomManager, type Room } from './rooms';
 
 type AckFn = (r: { ok: false; error: string } | ({ ok: true } & object)) => void;
@@ -166,6 +166,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       attempt(() => {
         const [room, id] = seatedRoom();
         rooms.addBot(room, id);
+      }, ack),
+    );
+
+    socket.on('setBotLevel', (botId, level, ack) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.setBotLevel(room, id, String(botId), String(level) as BotLevel);
       }, ack),
     );
 

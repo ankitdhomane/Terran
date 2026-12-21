@@ -1,5 +1,7 @@
 // Computer players. They run on the server, so a host can fill empty seats from the lobby.
-// The strategy is simple on purpose: good enough to test and practise against.
+// Three levels (Ankit's ask): Easy plays loosely, Normal plays every card and trades with people,
+// Hard also goes after the leader and won't hand them the cards they need. Bots only use what a
+// person at the table could see, except their own hand.
 
 import { FLAG_PHASES, applyAction, bankRate, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
 import {
@@ -12,6 +14,10 @@ import {
   wardenSpots,
   wardensOf,
   publicPoints,
+  canAct,
+  canChase,
+  pushTargets,
+  robberLocked,
 } from '../shared/frontier';
 import {
   cardBlocker,
@@ -30,6 +36,7 @@ import {
   GUILDS,
   GUILD_GOOD,
   RESOURCES,
+  TERRAIN_RESOURCE,
   countTotal,
   countGoods,
   type GoodsCounts,
@@ -38,8 +45,10 @@ import {
   type Action,
   type GameState,
   type Player,
+  type Resource,
   type ResourceCounts,
 } from '../shared/types';
+import type { BotLevel } from '../shared/protocol';
 
 const BOT_NAMES = ['Aria', 'Bram', 'Cleo', 'Dax', 'Esme', 'Finn', 'Greta', 'Hugo', 'Iris', 'Jules', 'Kira', 'Leo'];
 
@@ -52,6 +61,9 @@ export function botName(taken: string[]) {
 const pips = (n: number | null) => (n === null ? 0 : 6 - Math.abs(7 - n));
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
+/** How much the bot wants a spot. Easy bots judge it roughly; Hard bots also weigh how rare each resource is. */
+let noise = 0.5;
+let scarce: Record<string, number> | null = null;
 function vertexValue(s: GameState, v: number) {
   const vx = s.board.vertices[v];
   const kinds = new Set<string>();
@@ -64,10 +76,10 @@ function vertexValue(s: GameState, v: number) {
       total += 2;
       continue;
     }
-    total += pips(tile.number) * (tile.terrain === 'gold' ? 1.5 : 1);
+    total += pips(tile.number) * (tile.terrain === 'gold' ? 1.5 : 1) * (scarce?.[tile.terrain] ?? 1);
     if (tile.number !== null) kinds.add(tile.terrain);
   }
-  return total + kinds.size * 1.5 + (vx.harbor !== null ? 1 : 0) + Math.random() * 0.5;
+  return total + kinds.size * 1.5 + (vx.harbor !== null ? 1 : 0) + Math.random() * noise;
 }
 
 const best = (s: GameState, spots: number[]) => spots.reduce((a, b) => (vertexValue(s, b) > vertexValue(s, a) ? b : a));
@@ -118,11 +130,136 @@ function usefulBankTrade(s: GameState, me: Player): Action | null {
   return null;
 }
 
+/** Rarer resources on this board are worth more to a Hard bot (in view only, so fog stays a secret). */
+function scarcity(s: GameState): Record<string, number> {
+  const supply: Record<string, number> = {};
+  for (const t of s.board.tiles) {
+    if (s.fog?.includes(t.id) || !TERRAIN_RESOURCE[t.terrain]) continue;
+    supply[t.terrain] = (supply[t.terrain] ?? 0) + pips(t.number);
+  }
+  const values = Object.values(supply);
+  const avg = values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(supply)) out[k] = Math.min(1.4, Math.max(0.8, Math.sqrt(avg / Math.max(1, v))));
+  return out;
+}
+
+/** The player closest to winning, by the points everyone can see. */
+function leaderOf(s: GameState, notMe: string) {
+  const others = s.players.filter((p) => p.id !== notMe);
+  return others.reduce((a, b) => (publicPoints(s, b.id) > publicPoints(s, a.id) ? b : a));
+}
+
+/** Cards the bot is short of for its next Town, Village or road, most wanted first. */
+function missingFor(me: Player): Resource[] {
+  const out: Resource[] = [];
+  for (const goal of [COSTS.town, COSTS.village, COSTS.road, COSTS.fortune])
+    for (const r of RESOURCES) for (let n = me.hand[r] + out.filter((x) => x === r).length; n < (goal[r] ?? 0); n++) out.push(r);
+  return out;
+}
+
+/** Offers made this turn, so a bot asks the table once per turn rather than over and over. */
+const offered = new Map<string, number>();
+function offeredKey(s: GameState, id: string) {
+  return `${id}|${s.turnNumber}|${s.board.mapId}|${s.players.length}`;
+}
+
+/**
+ * A 1-for-1 offer to the whole table when one card is all that stands between the bot and a
+ * Village or Town, paid with a card it doesn't need for that build.
+ */
+function tradeOffer(s: GameState, me: Player, level: BotLevel): Action | null {
+  if (level === 'easy' || s.phase !== 'main' || s.trades.some((t) => t.from === me.id)) return null;
+  const key = offeredKey(s, me.id);
+  if ((offered.get(key) ?? 0) >= (level === 'hard' ? 2 : 1)) return null;
+  for (const goal of [COSTS.town, COSTS.village]) {
+    const missing = RESOURCES.filter((r) => me.hand[r] < (goal[r] ?? 0));
+    const short = missing.reduce((n, r) => n + (goal[r] ?? 0) - me.hand[r], 0);
+    if (short !== 1) continue;
+    const spare = RESOURCES.filter((r) => me.hand[r] > (goal[r] ?? 0)).sort((a, b) => me.hand[b] - me.hand[a]);
+    if (!spare.length) continue;
+    const give = emptyCounts();
+    const get = emptyCounts();
+    give[spare[0]] = 1;
+    get[missing[0]] = 1;
+    if (offered.size > 5000) offered.clear();
+    offered.set(key, (offered.get(key) ?? 0) + 1);
+    return { type: 'offerTrade', give, get, to: null };
+  }
+  return null;
+}
+
+/** The bot's own open offer: confirm with whoever said yes, or wait while answers are still out. */
+function followUpOffer(s: GameState, id: string, level: BotLevel): Action | 'wait' | null {
+  const t = s.trades.find((x) => x.from === id);
+  if (!t) return null;
+  const yes = Object.entries(t.responses).filter(([, r]) => r === 'accept').map(([pid]) => pid);
+  if (yes.length) {
+    // Hard bots pick the partner furthest from winning.
+    const partner = level === 'hard' ? yes.reduce((a, b) => (publicPoints(s, b) < publicPoints(s, a) ? b : a)) : yes[0];
+    return { type: 'confirmTrade', trade: t.id, with: partner };
+  }
+  const asked = (t.to ?? s.players.map((p) => p.id)).filter((pid) => pid !== id);
+  return asked.some((pid) => !t.responses[pid]) ? 'wait' : null;
+}
+
+/** True while the bot is waiting for people to answer its trade offer. */
+export function botWaiting(s: GameState, id: string, level: BotLevel = 'normal') {
+  return s.phase === 'main' && s.players[s.current].id === id && followUpOffer(s, id, level) === 'wait';
+}
+
+/** Fortune cards worth playing now: Road Builder, 2 cards of choice and Monopoly (Normal and Hard). */
+function fortuneTries(s: GameState, me: Player, level: BotLevel): Action[] {
+  if (level === 'easy' || s.fortunePlayedThisTurn) return [];
+  const out: Action[] = [];
+  const has = (f: string) => me.fortunes.includes(f as never);
+  const want = missingFor(me);
+  if (has('windfall')) {
+    const picks = [...want.filter((r) => s.bank[r] > 0), ...RESOURCES.filter((r) => s.bank[r] > 1)];
+    if (picks.length >= 2) out.push({ type: 'playWindfall', resources: [picks[0], picks[1] === picks[0] && s.bank[picks[0]] < 2 ? picks.find((r) => r !== picks[0])! : picks[1]] });
+  }
+  if (has('monopoly')) {
+    // What the others hold is hidden, so guess from what their buildings produce.
+    const guess = (r: Resource) => {
+      let n = 0;
+      for (const t of s.board.tiles) {
+        if (TERRAIN_RESOURCE[t.terrain] !== r || s.fog?.includes(t.id) || t.id === s.raiderTile) continue;
+        for (const v of t.vertices) {
+          const b = s.buildings[v];
+          if (b && b.owner !== me.id) n += pips(t.number) * (b.kind === 'town' ? 2 : 1);
+        }
+      }
+      return n + (want.includes(r) ? 6 : 0);
+    };
+    const r = RESOURCES.reduce((a, b) => (guess(b) > guess(a) ? b : a));
+    if (level === 'hard' ? guess(r) >= 18 : guess(r) >= 12) out.push({ type: 'playMonopoly', resource: r });
+  }
+  if (has('roadBuilder') && me.roadsLeft > 0 && !legalVillageSpots(s, me.id).length && legalRoadSpots(s, me.id).length) out.push({ type: 'playRoadBuilder' });
+  return out;
+}
+
+/** Frontier wardens: chase the Robber off the bot's own tiles, and push weaker rival wardens away. */
+function wardenTries(s: GameState, me: Player, level: BotLevel): Action[] {
+  if (level === 'easy' || !isFrontier(s)) return [];
+  const out: Action[] = [];
+  const mine = wardensOf(s, me.id).filter(([, w]) => canAct(s, w));
+  const robberHurtsMe = s.board.tiles[s.raiderTile]?.vertices.some((v) => s.buildings[v]?.owner === me.id);
+  if (robberHurtsMe && !robberLocked(s)) {
+    // Chasing leaves the warden resting, so not when the fleet is about to land.
+    const fleetNear = s.frontier!.fleetLength - s.frontier!.fleet <= 2;
+    if (!fleetNear) for (const [v] of mine) if (canChase(s, v)) out.push({ type: 'chaseRobber', vertex: v });
+  }
+  for (const [v] of mine) for (const target of pushTargets(s, me.id, v)) out.push({ type: 'pushWarden', from: v, target });
+  return out;
+}
+
 /** What the bot with this id wants to do now, or null if it has nothing to do. */
-export function botAction(s: GameState, id: string): Action | null {
+export function botAction(s: GameState, id: string, level: BotLevel = 'normal'): Action | null {
   const me = s.players.find((p) => p.id === id);
   if (!me) return null;
   const mine = s.players[s.current].id === id;
+  noise = level === 'easy' ? 6 : 0.5;
+  scarce = level === 'hard' && !isFrontier(s) ? scarcity(s) : null;
 
   if (s.phase !== 'ended' && s.pendingGold?.[id]) {
     // Gold: take what a Village or Town is missing, else what the bank has most of.
@@ -157,9 +294,22 @@ export function botAction(s: GameState, id: string): Action | null {
   if (unanswered) {
     const t = unanswered;
     const goods = (g?: GoodsCounts) => (g ? countGoods(g) : 0);
-    const fair = countTotal(t.give) + 2 * goods(t.giveGoods) >= countTotal(t.get) + 2 * goods(t.getGoods);
+    const gives = countTotal(t.give) + 2 * goods(t.giveGoods);
+    const asks = countTotal(t.get) + 2 * goods(t.getGoods);
     const hasGoods = !t.getGoods || GOODS.every((g) => (me.frontier?.goods[g] ?? 0) >= t.getGoods![g]);
-    return { type: 'respondTrade', trade: t.id, response: affords(me, t.get) && hasGoods && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
+    const can = affords(me, t.get) && hasGoods;
+    let yes: boolean;
+    if (level === 'easy') yes = can && gives + 1 >= asks && Math.random() < 0.8;
+    else {
+      // Normal and Hard: fair deals that bring in a card they need, or at least don't cost one they need.
+      const need = missingFor(me);
+      const helps = RESOURCES.some((r) => t.give[r] > 0 && need.includes(r));
+      const hurts = RESOURCES.some((r) => t.get[r] > 0 && need.includes(r));
+      yes = can && gives >= asks && (helps || !hurts) && Math.random() < (helps ? 0.9 : 0.6);
+      // Hard bots won't feed a player who is about to win.
+      if (level === 'hard' && publicPoints(s, t.from) >= s.settings.pointsToWin - 2) yes = false;
+    }
+    return { type: 'respondTrade', trade: t.id, response: yes ? 'accept' : 'reject' };
   }
 
   // Raise the flag for the special build phase when there is something worth building.
@@ -185,12 +335,14 @@ export function botAction(s: GameState, id: string): Action | null {
     }
     case 'moveRaider': {
       const tiles = legalRaiderTiles(s);
+      const leader = level === 'hard' ? leaderOf(s, id).id : null;
       const score = (t: number) => {
+        if (level === 'easy') return Math.random() - (s.board.tiles[t].vertices.some((vx) => s.buildings[vx]?.owner === id) ? 1 : 0);
         let v = 0;
         for (const vx of s.board.tiles[t].vertices) {
           const b = s.buildings[vx];
           if (!b) continue;
-          v += (b.owner === id ? -10 : 1) * (b.kind === 'town' ? 2 : 1) * pips(s.board.tiles[t].number);
+          v += (b.owner === id ? -10 : b.owner === leader ? 2.5 : 1) * (b.kind === 'town' ? 2 : 1) * pips(s.board.tiles[t].number);
         }
         return v + Math.random();
       };
@@ -198,24 +350,35 @@ export function botAction(s: GameState, id: string): Action | null {
     }
     case 'steal': {
       const hand = (pid: string) => countTotal(s.players.find((p) => p.id === pid)!.hand);
-      return { type: 'steal', victim: s.stealCandidates.reduce((a, b) => (hand(b) > hand(a) ? b : a)) };
+      if (level === 'easy') return { type: 'steal', victim: pick(s.stealCandidates) };
+      const worth = (pid: string) => hand(pid) + (level === 'hard' ? 2 * publicPoints(s, pid) : 0);
+      return { type: 'steal', victim: s.stealCandidates.reduce((a, b) => (worth(b) > worth(a) ? b : a)) };
     }
     case 'roadBuilding':
       return { type: 'buildRoad', edge: roadTowardsGoodSpot(s, id) ?? pick(legalRoadSpots(s, id)) };
     case 'main':
     case 'extraBuild': {
+      if (s.phase === 'main') {
+        const follow = followUpOffer(s, id, level);
+        if (follow === 'wait') return null;
+        if (follow) return follow;
+      }
       const tries: (Action | null)[] = [];
-      if (s.phase === 'main' && me.fortunes.includes('guard') && !s.fortunePlayedThisTurn) tries.push({ type: 'playGuard' });
+      const robbed = s.board.tiles[s.raiderTile]?.vertices.some((v) => s.buildings[v]?.owner === id);
+      if (s.phase === 'main' && me.fortunes.includes('guard') && !s.fortunePlayedThisTurn && (level !== 'easy' || Math.random() < 0.5) && (level === 'easy' || robbed || me.fortunes.length > 1 || countTotal(me.hand) < 3))
+        tries.push({ type: 'playGuard' });
+      if (s.phase === 'main') tries.push(...fortuneTries(s, me, level), ...wardenTries(s, me, level));
       if (affords(me, COSTS.town)) {
         const towns = legalTownSpots(s, id);
         if (towns.length) tries.push({ type: 'buildTown', vertex: best(s, towns) });
       }
       const villages = legalVillageSpots(s, id);
       if (affords(me, COSTS.village) && villages.length) tries.push({ type: 'buildVillage', vertex: best(s, villages) });
-      if (s.phase === 'main') tries.push(usefulBankTrade(s, me));
+      if (s.phase === 'main') tries.push(tradeOffer(s, me, level), usefulBankTrade(s, me));
       // Only lay roads when there is nowhere to build a village yet.
       if (affords(me, COSTS.road) && !villages.length && me.roadsLeft > 0) tries.push(roadTowardsGoodSpot(s, id) === null ? null : { type: 'buildRoad', edge: roadTowardsGoodSpot(s, id)! });
-      if (affords(me, COSTS.fortune) && !affords(me, COSTS.village) && Math.random() < 0.5) tries.push({ type: 'buyFortune' });
+      if (affords(me, COSTS.fortune) && !affords(me, COSTS.village) && (Math.random() < 0.5 || (level === 'hard' && countTotal(me.hand) > s.settings.discardLimit)))
+        tries.push({ type: 'buyFortune' });
       if (isFrontier(s)) tries.push(...(s.phase === 'main' ? cardTries(s, me) : []), ...frontierTries(s, me));
       for (const a of tries) if (a && legal(s, id, a)) return a;
       if (s.phase === 'main' && cardsOf(me).length > 4) return { type: 'discardGuildCard', card: cheapestCard(cardsOf(me)) };

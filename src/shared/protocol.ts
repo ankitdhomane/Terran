@@ -3,11 +3,17 @@
 import type { GameView } from './engine';
 import type { Action, GameSettings, GameState, Phase } from './types';
 
+/** How well a bot plays (Ankit's ask). */
+export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
 export interface Member {
   id: string;
   name: string;
   connected: boolean;
   bot?: boolean;
+  /** Bots only; Normal when missing. */
+  level?: BotLevel;
 }
 
 export interface RoomInfo {
@@ -72,6 +78,7 @@ export interface ClientToServer {
   startGame: (ack: Ack) => void;
   addBot: (ack: Ack) => void;
   removeBot: (botId: string, ack: Ack) => void;
+  setBotLevel: (botId: string, level: BotLevel, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;
   rematch: (sameMap: boolean, ack: Ack) => void;

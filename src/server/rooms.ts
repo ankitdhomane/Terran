@@ -1,8 +1,8 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
 import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
-import { REACTIONS, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo } from '../shared/protocol';
-import { botAction, botName } from './bot';
+import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo } from '../shared/protocol';
+import { botAction, botName, botWaiting } from './bot';
 import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, POINTS_RANGE, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
 import { MAPS, fogTiles, mapAllows } from '../shared/maps';
 import { redealFog } from '../shared/board';
@@ -219,7 +219,18 @@ export class RoomManager {
     if (room.game) throw new GameError('The game has already started');
     if (room.members.length >= room.settings.maxPlayers) throw new GameError('The room is full. Raise Max players first.');
     const id = `bot-${Math.random().toString(36).slice(2, 10)}`;
-    room.members.push({ id, name: botName(room.members.map((m) => m.name)), connected: true, bot: true });
+    // A new bot plays at the level of the last one added, so filling a table takes one choice.
+    const level = [...room.members].reverse().find((m) => m.bot)?.level ?? 'normal';
+    room.members.push({ id, name: botName(room.members.map((m) => m.name)), connected: true, bot: true, level });
+    this.events.onRoom(room);
+  }
+
+  setBotLevel(room: Room, playerId: string, botId: string, level: BotLevel) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can change bots');
+    if (room.game) throw new GameError('The game has already started');
+    const bot = room.members.find((m) => m.id === botId && m.bot) ?? fail('That is not a bot');
+    if (!BOT_LEVELS.includes(level)) throw new GameError('Unknown bot level');
+    bot.level = level;
     this.events.onRoom(room);
   }
 
@@ -431,7 +442,7 @@ export class RoomManager {
     if (!g || g.phase === 'ended' || !this.rooms.has(room.code) || !humansOnline(room) || room.pausedAt) return;
     for (const m of room.members) {
       if (!m.bot) continue;
-      const action = botAction(g, m.id);
+      const action = botAction(g, m.id, m.level);
       if (!action) continue;
       try {
         room.game = applyAction(g, m.id, action);
@@ -443,7 +454,8 @@ export class RoomManager {
     }
     // Safety net: if only bots are holding up the game and none could act, let the timer logic act for them.
     const acting = actingPlayers(g);
-    if (acting.length && acting.every((id) => room.members.find((m) => m.id === id)?.bot)) {
+    const waiting = room.members.some((m) => m.bot && botWaiting(g, m.id, m.level));
+    if (!waiting && acting.length && acting.every((id) => room.members.find((m) => m.id === id)?.bot)) {
       try {
         room.game = autoAct(g);
         this.changed(room);
@@ -524,6 +536,10 @@ export class RoomManager {
     }
   }
 }
+
+const fail = (msg: string): never => {
+  throw new GameError(msg);
+};
 
 const humansOnline = (room: Room) => room.members.some((m) => !m.bot && m.connected);
 
