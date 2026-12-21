@@ -977,3 +977,9 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .record-stats b.fav { font-size: .95rem; }
 .record-stats small { color: var(--muted); font-size: .72rem; }
 .record-ach { display: flex; flex-wrap: wrap; gap: 6px; }
+.pg-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 4px; }
+.pg-hl { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: #f1f5f9; }
+.pg-hl small { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.pg-hl b { display: flex; align-items: center; gap: 6px; }
+.pg-hl b::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); border: 1px solid #0f172a; }
+.pg-hl span { font-size: .8rem; color: #334155; }

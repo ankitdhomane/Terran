@@ -11,6 +11,7 @@ import { FORTUNE_INFO, RES_COLOR, RES_NAME } from '@client/lib/resources';
 import { LogText } from '@client/components/LogText';
 import { BarChart, PointsChart } from './charts';
 import { ACHIEVEMENTS, type AchievementId } from '@client/lib/record';
+import { highlights, shareCard } from './shareCard';
 
 type Tab = 'overview' | 'dice' | 'resources' | 'fortunes' | 'activity' | 'log';
 const TABS: { key: Tab; label: string }[] = [
@@ -45,6 +46,13 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
   const startedAt = v.stats?.startedAt ?? v.log[0]?.t ?? 0;
   const endedAt = v.stats?.endedAt ?? v.log[v.log.length - 1]?.t ?? startedAt;
   const reply = (r: { ok: boolean; error?: string }) => setError(r.ok ? '' : (r.error ?? 'Something went wrong'));
+  const [sharing, setSharing] = useState(false);
+  const share = () => {
+    setSharing(true);
+    shareCard(v, p.frames)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setSharing(false));
+  };
 
   const playerCell = (id: string) => {
     const pl = v.players.find((x) => x.id === id)!;
@@ -129,6 +137,15 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="pg-highlights">
+                {highlights(v).map((h) => (
+                  <div key={h.title} className="pg-hl">
+                    <small>{h.title}</small>
+                    <b style={{ '--pc': h.color } as React.CSSProperties}>{h.who}</b>
+                    <span>{h.detail}</span>
+                  </div>
+                ))}
               </div>
               <h4>Points over the game</h4>
               {p.frames ? <PointsChart frames={p.frames} players={v.players} /> : <p className="muted">Loading…</p>}
@@ -301,6 +318,9 @@ export function PostGame(p: { v: GameView; room: RoomInfo; frames: ReplayFrame[]
         <footer className="pg-actions">
           <button className="big" onClick={p.onReplay} disabled={!p.frames?.length}>
             <Icon name="map" small /> Watch the replay
+          </button>
+          <button className="big" onClick={share} disabled={sharing}>
+            <Icon name="share" small /> {sharing ? 'Drawing…' : 'Share result'}
           </button>
           {isHost ? (
             <>
