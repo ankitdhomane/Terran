@@ -90,6 +90,14 @@ function cardParams(a: Record<string, unknown>): CardParams {
 }
 
 /** Goods counts; missing means none. */
+/** Goods on either side of a player trade (Frontier), only when given. */
+function tradeGoods(a: Record<string, unknown>): { giveGoods?: GoodsCounts; getGoods?: GoodsCounts } {
+  return {
+    ...(a.giveGoods == null ? {} : { giveGoods: goodsCounts(a.giveGoods) }),
+    ...(a.getGoods == null ? {} : { getGoods: goodsCounts(a.getGoods) }),
+  };
+}
+
 function goodsCounts(x: unknown): GoodsCounts {
   const src = x == null ? {} : isObject(x) ? x : bad('goods');
   const out = {} as GoodsCounts;
@@ -145,10 +153,10 @@ export function parseAction(input: unknown): Action {
         if (!Array.isArray(a.to) || a.to.length > 8) return bad('trade targets');
         to = a.to.map((id) => str(id, 'trade target'));
       }
-      return { type: a.type, give: counts(a.give), get: counts(a.get), to };
+      return { type: a.type, give: counts(a.give), get: counts(a.get), ...tradeGoods(a), to };
     }
     case 'counterTrade':
-      return { type: a.type, trade: tradeId(a.trade), give: counts(a.give), get: counts(a.get) };
+      return { type: a.type, trade: tradeId(a.trade), give: counts(a.give), get: counts(a.get), ...tradeGoods(a) };
     case 'respondTrade':
       if (a.response !== 'accept' && a.response !== 'reject') return bad('response');
       return { type: a.type, trade: tradeId(a.trade), response: a.response };

@@ -27,6 +27,9 @@ import {
   type ResourceCounts,
   type PlayerStats,
   type TradeOffer,
+  type TradeTerms,
+  type GoodsCounts,
+  countGoods,
   emptyPlayerStats,
   GOODS,
   emptyGoods,
@@ -660,9 +663,28 @@ function placeRoad(s: GameState, p: Player, edge: number, now: number) {
   uncoverFog(s, p, edge, now);
 }
 
-function checkTradeTerms(give: ResourceCounts, get: ResourceCounts) {
-  if (!countTotal(give) || !countTotal(get)) fail('A trade needs cards on both sides');
-  if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0)) fail("You can't give and get the same resource in one trade");
+const goodsOf = (g?: GoodsCounts) => g ?? emptyGoods();
+
+/** Whether a player holds these goods (Frontier). */
+function hasGoods(p: Player, g?: GoodsCounts) {
+  return !g || GOODS.every((k) => (p.frontier?.goods[k] ?? 0) >= g[k]);
+}
+
+/** A deal's terms, keeping goods only when there are some. */
+function tradeTerms(t: TradeTerms): TradeTerms {
+  const out: TradeTerms = { give: t.give, get: t.get };
+  if (t.giveGoods && countGoods(t.giveGoods)) out.giveGoods = t.giveGoods;
+  if (t.getGoods && countGoods(t.getGoods)) out.getGoods = t.getGoods;
+  return out;
+}
+
+function checkTradeTerms(s: GameState, t: TradeTerms) {
+  const giveGoods = goodsOf(t.giveGoods);
+  const getGoods = goodsOf(t.getGoods);
+  if ((countGoods(giveGoods) || countGoods(getGoods)) && !isFrontier(s)) fail('Goods are only in Frontier games');
+  if (!(countTotal(t.give) + countGoods(giveGoods)) || !(countTotal(t.get) + countGoods(getGoods))) fail('A trade needs cards on both sides');
+  if (RESOURCES.some((r) => t.give[r] > 0 && t.get[r] > 0) || GOODS.some((g) => giveGoods[g] > 0 && getGoods[g] > 0))
+    fail("You can't give and get the same card in one trade");
 }
 
 /** After the dice (and any raid): discards and the Robber on a 7, production otherwise. */
@@ -684,6 +706,7 @@ function continueRoll(s: GameState, total: number, ctx: { now: number; rng: Rng;
       ctx,
       (id, r, n) => (statsOf(s, id).produced[r] += n),
       (id, n) => (statsOf(s, id).blocked += n),
+      (id, n) => addGold(s, id, n),
     );
     s.frontier!.pendingWellspring = wellspringFor(s, emptyHanded);
     setPhase(s, 'main', now); // Wellspring picks happen alongside the turn, never holding it up
@@ -1018,16 +1041,16 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'offerTrade': {
       requirePhase('main');
       requireTurn();
-      checkTradeTerms(action.give, action.get);
-      if (!canAfford(me, action.give)) fail('You do not have those cards');
+      const terms = tradeTerms(action);
+      checkTradeTerms(s, terms);
+      if (!canAfford(me, terms.give) || !hasGoods(me, terms.giveGoods)) fail('You do not have those cards');
       const to = action.to?.filter((id) => id !== me.id && playerById(s, id)) ?? null;
       if (to && !to.length) fail('Pick at least one player to trade with');
       if (s.trades.filter((t) => t.from === me.id).length >= MAX_OPEN_TRADES) fail(`You can have ${MAX_OPEN_TRADES} offers open at once`);
       s.trades.push({
         id: s.nextTradeId++,
         from: me.id,
-        give: action.give,
-        get: action.get,
+        ...terms,
         to,
         responses: {},
         expiresAt: now + TRADE_ANSWER_MS,
@@ -1039,7 +1062,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       requirePhase('main');
       const t = openTrade(s, action.trade, me.id);
       // Answers can be changed (accept after declining, or the other way) until the offerer confirms.
-      if (action.response === 'accept' && !canAfford(me, t.get)) fail('You do not have the cards they want');
+      if (action.response === 'accept' && (!canAfford(me, t.get) || !hasGoods(me, t.getGoods))) fail('You do not have the cards they want');
       t.responses[me.id] = action.response;
       if (t.counters) delete t.counters[me.id];
       closeDeclinedTrades(s, now);
@@ -1048,10 +1071,12 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
     case 'counterTrade': {
       requirePhase('main');
       const t = openTrade(s, action.trade, me.id);
-      checkTradeTerms(action.give, action.get);
-      if (!canAfford(me, action.give)) fail('You do not have those cards');
+      const mine = tradeTerms(action);
+      checkTradeTerms(s, mine);
+      if (!canAfford(me, mine.give) || !hasGoods(me, mine.giveGoods)) fail('You do not have those cards');
       t.responses[me.id] = 'counter';
-      t.counters = { ...(t.counters ?? {}), [me.id]: { give: action.get, get: action.give } };
+      // Stored in the offerer's terms: what the offerer would give and get.
+      t.counters = { ...(t.counters ?? {}), [me.id]: tradeTerms({ give: mine.get, get: mine.give, giveGoods: mine.getGoods, getGoods: mine.giveGoods }) };
       log(s, now, `${me.name} makes a counter-offer.`, me.id);
       break;
     }
@@ -1063,15 +1088,24 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
         (t.responses[action.with] === 'counter' ? t.counters?.[action.with] : t.responses[action.with] === 'accept' ? t : null) ??
         fail('That player has not accepted');
       const other = playerById(s, action.with)!;
-      if (!canAfford(me, terms.give) || !canAfford(other, terms.get)) fail('Someone no longer has the cards');
+      if (!canAfford(me, terms.give) || !canAfford(other, terms.get) || !hasGoods(me, terms.giveGoods) || !hasGoods(other, terms.getGoods))
+        fail('Someone no longer has the cards');
       for (const r of RESOURCES) {
         me.hand[r] += terms.get[r] - terms.give[r];
         other.hand[r] += terms.give[r] - terms.get[r];
       }
+      if (me.frontier && other.frontier) {
+        const give = goodsOf(terms.giveGoods);
+        const get = goodsOf(terms.getGoods);
+        for (const g of GOODS) {
+          me.frontier.goods[g] += get[g] - give[g];
+          other.frontier.goods[g] += give[g] - get[g];
+        }
+      }
       s.trades = s.trades.filter((x) => x !== t);
       for (const [who, away, got] of [
-        [me.id, countTotal(terms.give), countTotal(terms.get)],
-        [other.id, countTotal(terms.get), countTotal(terms.give)],
+        [me.id, countTotal(terms.give) + countGoods(goodsOf(terms.giveGoods)), countTotal(terms.get) + countGoods(goodsOf(terms.getGoods))],
+        [other.id, countTotal(terms.get) + countGoods(goodsOf(terms.getGoods)), countTotal(terms.give) + countGoods(goodsOf(terms.giveGoods))],
       ] as const) {
         const st = statsOf(s, who);
         st.playerTrades++;

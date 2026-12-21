@@ -242,7 +242,6 @@ export const MAPS: Record<MapId, MapDef> = {
     lakeHarbors: Array(6).fill('timber'),
     resourceCardsEach: 30, // 24 forests: a bigger bank so timber doesn't run dry
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
-    classicOnly: true,
     pickOnly: true,
   },
   goldBasin: {
@@ -278,7 +277,6 @@ export const MAPS: Record<MapId, MapDef> = {
     },
     resourceCardsEach: 30,
     fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
-    classicOnly: true,
     pickOnly: true,
   },
   desertCoves: {
@@ -327,7 +325,6 @@ export const MAPS: Record<MapId, MapDef> = {
     harbors: [null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore'],
     resourceCardsEach: 24,
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
-    classicOnly: true,
   },
 };
 

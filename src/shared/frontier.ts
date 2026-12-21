@@ -389,6 +389,8 @@ export function produceFrontier(
   ctx: Ctx,
   onGain: (id: string, r: Resource, n: number) => void,
   onBlocked: (id: string, n: number) => void,
+  /** Gold pays cards of the player's choice (picked later, like Wellspring). */
+  onGold: (id: string, n: number) => void = () => {},
 ): string[] {
   const f = s.frontier!;
   const owedR = new Map<Resource, Map<string, number>>();
@@ -397,8 +399,20 @@ export function produceFrontier(
     if (!m.has(k)) m.set(k, new Map());
     m.get(k)!.set(id, (m.get(k)!.get(id) ?? 0) + n);
   };
+  const gold = new Map<string, number>();
   for (const tile of s.board.tiles) {
-    if (tile.number !== roll) continue;
+    // Tiles still in fog pay nothing until a road uncovers them.
+    if (tile.number !== roll || s.fog?.includes(tile.id)) continue;
+    if (tile.terrain === 'gold') {
+      for (const v of tile.vertices) {
+        const b = s.buildings[v];
+        if (!b) continue;
+        const n = b.kind === 'town' ? 2 : 1;
+        if (tile.id === s.raiderTile) onBlocked(b.owner, n);
+        else gold.set(b.owner, (gold.get(b.owner) ?? 0) + n);
+      }
+      continue;
+    }
     const r = TERRAIN_RESOURCE[tile.terrain];
     if (!r) continue;
     const good = TERRAIN_GOOD[tile.terrain];
@@ -417,6 +431,11 @@ export function produceFrontier(
   const gained = new Set<string>();
   const gains: string[] = [];
   const byId = (id: string) => s.players.find((p) => p.id === id)!;
+  for (const [id, n] of gold) {
+    onGold(id, n);
+    gained.add(id);
+    gains.push(`${byId(id).name} strikes Gold (${n} card${n > 1 ? 's' : ''} of their choice)`);
+  }
   for (const [r, owed] of owedR) {
     const total = [...owed.values()].reduce((a, b) => a + b, 0);
     if (total > s.bank[r] && owed.size > 1) {

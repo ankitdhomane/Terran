@@ -312,10 +312,22 @@ export function redealFog(board: Board, fog: number[], rng: Rng): Board {
   const neighbors = out.tiles.map((t) => tileNeighbors(out, t.id));
   const isRed = (n: number | null) => n === 6 || n === 8;
   const pairs = fog.map((t) => ({ terrain: board.tiles[t].terrain, number: board.tiles[t].number }));
-  for (let tries = 0; tries < 300; tries++) {
+  const clashes = (t: number) => isRed(out.tiles[t].number) && neighbors[t].some((n) => isRed(out.tiles[n].number));
+  for (let tries = 0; tries < 100; tries++) {
     const deal = rng.shuffle([...pairs]);
     fog.forEach((t, i) => Object.assign(out.tiles[t], deal[i]));
-    if (!fog.some((t) => isRed(out.tiles[t].number) && neighbors[t].some((n) => isRed(out.tiles[n].number)))) return out;
+    // Move a clashing 6/8 to a fogged tile with no red neighbour, a few times, before dealing again.
+    for (let step = 0; step < 40; step++) {
+      const bad = fog.filter(clashes);
+      if (!bad.length) return out;
+      const t = bad[rng.int(bad.length)];
+      const spots = fog.filter((u) => !isRed(out.tiles[u].number) && !neighbors[u].some((n) => n !== t && isRed(out.tiles[n].number)));
+      if (!spots.length) break;
+      const u = spots[rng.int(spots.length)];
+      const a = { terrain: out.tiles[t].terrain, number: out.tiles[t].number };
+      Object.assign(out.tiles[t], { terrain: out.tiles[u].terrain, number: out.tiles[u].number });
+      Object.assign(out.tiles[u], a);
+    }
   }
   return structuredClone(board);
 }

@@ -449,3 +449,63 @@ describe('frontier games run to the end', () => {
     expect(() => applyAction(s, cur(s).id, { type: 'buyFortune' })).toThrow(/Fortune/);
   });
 });
+
+describe('goods in player trades', () => {
+  const g = (over: Partial<Record<(typeof GOODS)[number], number>>) => ({ charts: 0, cloth: 0, coin: 0, ...over });
+  it('trades goods for resources and goods both ways, keeping every card and good accounted for', () => {
+    let s = toMain(ready());
+    const a = cur(s);
+    const b = s.players.find((p) => p.id !== a.id)!;
+    a.hand = { ...emptyCounts(), ore: 2 };
+    a.frontier!.goods = g({ cloth: 1 });
+    b.hand = { ...emptyCounts(), grain: 1 };
+    b.frontier!.goods = g({ coin: 2 });
+    const before = allCards(s);
+    s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), ore: 1 }, get: emptyCounts(), giveGoods: g({ cloth: 1 }), getGoods: g({ coin: 2 }), to: null }, 2000);
+    const t = s.trades[0];
+    expect(t.giveGoods).toEqual(g({ cloth: 1 }));
+    s = applyAction(s, b.id, { type: 'respondTrade', trade: t.id, response: 'accept' }, 2000);
+    s = applyAction(s, a.id, { type: 'confirmTrade', trade: t.id, with: b.id }, 2000);
+    const [a2, b2] = [s.players.find((p) => p.id === a.id)!, s.players.find((p) => p.id === b.id)!];
+    expect(a2.frontier!.goods).toEqual(g({ coin: 2 }));
+    expect(b2.frontier!.goods).toEqual(g({ cloth: 1 }));
+    expect(b2.hand.ore).toBe(1);
+    expect(allCards(s)).toEqual(before);
+  });
+
+  it('refuses goods you do not hold, accepting without the goods asked for, and the same good on both sides', () => {
+    const s = toMain(ready());
+    const a = cur(s);
+    const b = s.players.find((p) => p.id !== a.id)!;
+    a.hand = { ...emptyCounts(), ore: 1 };
+    a.frontier!.goods = g({});
+    b.frontier!.goods = g({});
+    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: emptyCounts(), get: { ...emptyCounts(), ore: 1 }, giveGoods: g({ cloth: 1 }), to: null }, 2000)).toThrow(/do not have/);
+    a.frontier!.goods = g({ cloth: 1 });
+    expect(() => applyAction(s, a.id, { type: 'offerTrade', give: emptyCounts(), get: emptyCounts(), giveGoods: g({ cloth: 1 }), getGoods: g({ cloth: 1 }), to: null }, 2000)).toThrow(/same card/);
+    const t = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), ore: 1 }, get: emptyCounts(), getGoods: g({ coin: 1 }), to: null }, 2000);
+    expect(() => applyAction(t, b.id, { type: 'respondTrade', trade: t.trades[0].id, response: 'accept' }, 2000)).toThrow(/do not have/);
+  });
+
+  it('carries goods through a counter-offer', () => {
+    let s = toMain(ready());
+    const a = cur(s);
+    const b = s.players.find((p) => p.id !== a.id)!;
+    a.hand = { ...emptyCounts(), ore: 1 };
+    a.frontier!.goods = g({});
+    b.hand = emptyCounts();
+    b.frontier!.goods = g({ charts: 1 });
+    s = applyAction(s, a.id, { type: 'offerTrade', give: { ...emptyCounts(), ore: 1 }, get: { ...emptyCounts(), wool: 1 }, to: null }, 2000);
+    // b offers charts instead of wool.
+    s = applyAction(s, b.id, { type: 'counterTrade', trade: s.trades[0].id, give: emptyCounts(), get: { ...emptyCounts(), ore: 1 }, giveGoods: g({ charts: 1 }) }, 2000);
+    expect(s.trades[0].counters![b.id]).toMatchObject({ getGoods: g({ charts: 1 }) });
+    s = applyAction(s, a.id, { type: 'confirmTrade', trade: s.trades[0].id, with: b.id }, 2000);
+    expect(s.players.find((p) => p.id === a.id)!.frontier!.goods.charts).toBe(1);
+    expect(s.players.find((p) => p.id === b.id)!.hand.ore).toBe(1);
+  });
+
+  it('keeps goods out of Classic trades', () => {
+    const s = createGame(people(3), { ...DEFAULT_SETTINGS }, 3, 0);
+    expect(() => applyAction(s, s.players[0].id, { type: 'offerTrade', give: emptyCounts(), get: emptyCounts(), giveGoods: g({ coin: 1 }), to: null }, 2000)).toThrow();
+  });
+});

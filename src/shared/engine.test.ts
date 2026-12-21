@@ -372,12 +372,12 @@ describe('fixes from the 2026-12-19 audit', () => {
     const me = s.players[0];
     me.hand = { timber: 2, clay: 1, wool: 0, grain: 0, ore: 0 };
     const c = (x: Partial<typeof me.hand>) => ({ ...emptyCounts(), ...x });
-    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same resource/);
+    expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ timber: 1, ore: 1 }), to: null })).toThrow(/same card/);
     expect(() => applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: [me.id] })).toThrow(/at least one/);
     const other = s.players[1];
     other.hand = c({ ore: 1, wool: 1 });
     s = applyAction(s, me.id, { type: 'offerTrade', give: c({ timber: 1 }), get: c({ ore: 1 }), to: null });
-    expect(() => applyAction(s, other.id, { type: 'counterTrade', trade: s.trades[0].id, give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same resource/);
+    expect(() => applyAction(s, other.id, { type: 'counterTrade', trade: s.trades[0].id, give: c({ ore: 1 }), get: c({ ore: 1 }) })).toThrow(/same card/);
   });
 
   it('does not let a trade go through while the Raider is being moved', () => {

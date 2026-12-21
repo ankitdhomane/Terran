@@ -31,6 +31,8 @@ import {
   GUILD_GOOD,
   RESOURCES,
   countTotal,
+  countGoods,
+  type GoodsCounts,
   emptyCounts,
   emptyGoods,
   type Action,
@@ -154,8 +156,10 @@ export function botAction(s: GameState, id: string): Action | null {
   const unanswered = s.phase === 'main' ? s.trades.find((t) => t.from !== id && !t.responses[id] && (!t.to || t.to.includes(id))) : undefined;
   if (unanswered) {
     const t = unanswered;
-    const fair = countTotal(t.give) >= countTotal(t.get);
-    return { type: 'respondTrade', trade: t.id, response: affords(me, t.get) && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
+    const goods = (g?: GoodsCounts) => (g ? countGoods(g) : 0);
+    const fair = countTotal(t.give) + 2 * goods(t.giveGoods) >= countTotal(t.get) + 2 * goods(t.getGoods);
+    const hasGoods = !t.getGoods || GOODS.every((g) => (me.frontier?.goods[g] ?? 0) >= t.getGoods![g]);
+    return { type: 'respondTrade', trade: t.id, response: affords(me, t.get) && hasGoods && fair && Math.random() < 0.7 ? 'accept' : 'reject' };
   }
 
   // Raise the flag for the special build phase when there is something worth building.

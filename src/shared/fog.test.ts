@@ -100,8 +100,25 @@ describe('Mistwood (fog of war)', () => {
     expect(s.fog!.length).toBeLessThanOrEqual(30);
   });
 
-  it('is Classic only', () => {
-    expect(() => createGame(people(4), settings({ mapId: 'mistwood', mode: 'frontier' }), 1)).toThrow(/Classic/);
+  it('plays in Frontier too: fog pays nothing, Gold pays cards of choice', () => {
+    let s = createGame(people(4), settings({ mapId: 'mistwood', mode: 'frontier', pointsToWin: 13, balancedDice: true }), 1, 0);
+    s = finishSetup(s);
+    expect(s.phase).toBe('roll');
+    // A fogged tile with a village pays nothing; once uncovered it pays.
+    const fogged = s.fog!.find((t) => TERRAIN_RESOURCE[s.board.tiles[t].terrain] && s.board.tiles[t].number !== null && s.board.tiles[t].number !== 7)!;
+    const tile = s.board.tiles[fogged];
+    const r = TERRAIN_RESOURCE[tile.terrain]!;
+    const v = tile.vertices.find((x) => !s.buildings[x])!;
+    s = { ...s, buildings: { ...s.buildings, [v]: { owner: s.players[1].id, kind: 'village' } } };
+    const hidden = rollTotal(s, tile.number!);
+    const shown = rollTotal({ ...s, fog: s.fog!.filter((t) => t !== fogged) }, tile.number!);
+    expect(shown.players[1].hand[r]).toBeGreaterThan(hidden.players[1].hand[r]);
+    // Gold, once in view, owes the player a card of their choice.
+    const gold = s.board.tiles.find((t) => t.terrain === 'gold')!;
+    const gv = gold.vertices.find((x) => !s.buildings[x])!;
+    const g = { ...s, fog: s.fog!.filter((t) => t !== gold.id), buildings: { ...s.buildings, [gv]: { owner: s.players[2].id, kind: 'town' as const } } };
+    const paid = rollTotal(g, 6);
+    expect(paid.pendingGold?.[s.players[2].id]).toBeGreaterThanOrEqual(2);
   });
 });
 

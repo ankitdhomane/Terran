@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { GameView } from '@shared/engine';
-import { RESOURCES, type Player, type TradeOffer as Offer } from '@shared/types';
+import type { Player, TradeOffer as Offer, TradeTerms } from '@shared/types';
 import { Avatar } from '@client/components/Avatar';
 import type { Act } from '../types';
 import { CounterEditor } from './CounterEditor';
 import { OfferRow } from './OfferRow';
+import { heldOf, joinCards, splitCards, tradeCards } from './cards';
+
+const giveOf = (t: TradeTerms) => joinCards(t.give, t.giveGoods);
+const getOf = (t: TradeTerms) => joinCards(t.get, t.getGoods);
 
 /** Every open offer you made or can answer, newest at the bottom. */
 export function TradeOffers({ v, me, act, serverNow }: { v: GameView; me: Player; act: Act; serverNow: number }) {
@@ -40,7 +44,7 @@ function TradeOffer({ t, v, me, act, serverNow }: { t: Offer; v: GameView; me: P
   const forMe = !t.to || t.to.includes(me.id);
   if (!mine && !forMe) return null;
   const myResponse = t.responses[me.id];
-  const canGive = RESOURCES.every((r) => me.hand[r] >= t.get[r]);
+  const canGive = tradeCards(true).every((r) => heldOf(me, r) >= getOf(t)[r]);
   const targets = v.players.filter((p) => p.id !== t.from && (!t.to || t.to.includes(p.id)));
 
   return (
@@ -72,8 +76,8 @@ function TradeOffer({ t, v, me, act, serverNow }: { t: Offer; v: GameView; me: P
                 {(r === 'accept' || r === 'counter') && (
                   <div className="offer-box-body">
                     <div>
-                      <OfferRow who={p} dir="in" counts={terms.get} />
-                      <OfferRow who={me} dir="out" counts={terms.give} />
+                      <OfferRow who={p} dir="in" counts={getOf(terms)} />
+                      <OfferRow who={me} dir="out" counts={giveOf(terms)} />
                     </div>
                     <button className="sq ok" title={`Trade with ${p.name}`} onClick={() => act({ type: 'confirmTrade', trade: t.id, with: p.id })}>
                       ✓
@@ -93,8 +97,8 @@ function TradeOffer({ t, v, me, act, serverNow }: { t: Offer; v: GameView; me: P
       {open && !mine && !editing && (
         <div className="offer-main">
           <div>
-            <OfferRow who={from} dir="in" counts={t.give} />
-            <OfferRow who={me} dir="out" counts={t.get} />
+            <OfferRow who={from} dir="in" counts={giveOf(t)} />
+            <OfferRow who={me} dir="out" counts={getOf(t)} />
           </div>
           <div className="offer-buttons">
             <button className="sq" title="Make a counter-offer" onClick={() => setEditing(true)} disabled={v.phase !== 'main'}>
@@ -122,9 +126,13 @@ function TradeOffer({ t, v, me, act, serverNow }: { t: Offer; v: GameView; me: P
       {open && !mine && editing && (
         <CounterEditor
           me={me}
-          base={t}
+          base={{ give: giveOf(t), get: getOf(t) }}
           onCancel={() => setEditing(false)}
-          onSend={(give, get) => act({ type: 'counterTrade', trade: t.id, give, get }, () => setEditing(false))}
+          onSend={(give, get) => {
+            const g = splitCards(give);
+            const w = splitCards(get);
+            act({ type: 'counterTrade', trade: t.id, give: g.res, get: w.res, ...(g.goods && { giveGoods: g.goods }), ...(w.goods && { getGoods: w.goods }) }, () => setEditing(false));
+          }}
         />
       )}
     </div>
