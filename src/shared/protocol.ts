@@ -26,6 +26,8 @@ export interface RoomInfo {
   you?: string;
   /** Wins so far in this room, game after game (rematches keep counting). */
   series?: Series;
+  /** The guided first game. */
+  tutorial?: boolean;
 }
 
 /** The room's running scoreboard. */
@@ -98,6 +100,8 @@ export interface ClientToServer {
   startGame: (ack: Ack) => void;
   addBot: (ack: Ack) => void;
   removeBot: (botId: string, ack: Ack) => void;
+  /** Start the guided first game in your new room. */
+  startTutorial: (ack: Ack) => void;
   setBotLevel: (botId: string, level: BotLevel, ack: Ack) => void;
   action: (action: Action, ack: Ack) => void;
   newGame: (ack: Ack) => void;

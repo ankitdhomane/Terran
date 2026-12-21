@@ -163,6 +163,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }, ack),
     );
 
+    socket.on('startTutorial', (ack) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.startTutorial(room, id);
+      }, ack),
+    );
+
     socket.on('addBot', (ack) =>
       attempt(() => {
         const [room, id] = seatedRoom();

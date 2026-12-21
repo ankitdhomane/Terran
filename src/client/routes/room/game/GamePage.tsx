@@ -39,6 +39,7 @@ import { GuildCardModal } from './frontier/GuildCardModal';
 import { ReactionButton, ReactionLayer } from './hud/Reactions';
 import { RoomExtrasContext, type RoomExtras } from './roomContext';
 import { RulesCard } from './hud/RulesCard';
+import { Coach } from './hud/Coach';
 import { recordGame, type AchievementId } from '@client/lib/record';
 import { useScrollFade } from '@client/lib/useScrollFade';
 import { discardLimitFor } from '@shared/frontier';
@@ -416,6 +417,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
         )}
         <ReactionLayer />
         {rulesOpen && <RulesCard v={v} close={() => setRulesOpen(false)} />}
+        {room.tutorial && !replay && <Coach v={v} />}
         {update.paused && !ended && (
           <div className="paused-banner" role="status">
             <Icon name="pause" />

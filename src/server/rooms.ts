@@ -60,6 +60,10 @@ export interface Room {
   countedAt?: number;
   /** Open "I need ..." wishes, by player. */
   wishes?: Map<string, Wish>;
+  /** A guided first game: the human goes first, and the dice and a few gifts set up each lesson. */
+  tutorial?: boolean;
+  /** The turn whose roll the tutorial already set up. */
+  coachedTurn?: number;
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -275,8 +279,70 @@ export class RoomManager {
     this.changed(room);
   }
 
+  /**
+   * Starts the guided first game: Small Isle with two Easy bots, no turn timer, and you go first.
+   * The dice and small gifts (see `coach`) make sure each lesson comes up: a paying roll, a bank
+   * trade, a road and a 7.
+   */
+  startTutorial(room: Room, playerId: string) {
+    if (playerId !== room.hostId) throw new GameError('Only the host can start the game');
+    if (room.game) throw new GameError('The game has already started');
+    room.members = room.members.filter((m) => m.id === playerId);
+    room.settings = { ...DEFAULT_SETTINGS, mapId: 'smallIsle', maxPlayers: 3, turnTimerSeconds: 0, balancedDice: true, extraBuildPhase: false, privateGame: true };
+    for (let i = 0; i < 2; i++) {
+      room.members.push({ id: `bot-${Math.random().toString(36).slice(2, 10)}`, name: botName(room.members.map((m) => m.name)), connected: true, bot: true, level: 'easy' });
+    }
+    room.tutorial = true;
+    let game: GameState;
+    let seed = Math.floor(Math.random() * 2 ** 31);
+    do game = createGame(room.members, room.settings, seed++, Date.now());
+    while (game.players[0].id !== playerId);
+    room.game = game;
+    room.startBoard = structuredClone(game.board);
+    room.lastActive = Date.now();
+    this.events.onRoom(room);
+    this.changed(room);
+  }
+
+  /** Tutorial only: sets up the next lesson for the human player. */
+  private coach(room: Room) {
+    const g = room.game;
+    if (!room.tutorial || !g || g.phase === 'ended') return;
+    const me = room.members.find((m) => !m.bot);
+    const p = me && g.players.find((x) => x.id === me.id);
+    if (!p || g.players[g.current].id !== p.id) return;
+    const st = g.stats.players[p.id];
+    const rolls = st?.rolls ?? 0;
+    if (g.phase === 'roll') {
+      // First roll pays you; the second is a 7 so you meet the Raider.
+      const total = rolls === 0 ? payingTotal(g, p.id) : rolls === 1 ? 7 : null;
+      if (total && room.coachedTurn !== g.turnNumber) {
+        room.coachedTurn = g.turnNumber;
+        const a = Math.max(1, total - 6);
+        g.diceDeck = [...g.diceDeck, a * 10 + (total - a)];
+      }
+      return;
+    }
+    if (g.phase !== 'main' || rolls !== 1) return;
+    const gift = (r: (typeof RESOURCES)[number], n: number) => {
+      const give = Math.min(n, g.bank[r]);
+      g.bank[r] -= give;
+      p.hand[r] += give;
+    };
+    if (!st.bankTrades) {
+      // Enough of one card to try a 4:1 bank trade.
+      const most = RESOURCES.reduce((a, b) => (p.hand[b] > p.hand[a] ? b : a));
+      if (p.hand[most] < 4) gift(most, 4 - p.hand[most]);
+    } else if (!st.roadsBuilt) {
+      // And what a road needs.
+      if (!p.hand.timber) gift('timber', 1);
+      if (!p.hand.clay) gift('clay', 1);
+    }
+  }
+
   newGame(room: Room, playerId: string) {
     this.claimHostAfterGame(room, playerId);
+    room.tutorial = false;
     if (room.game?.phase !== 'ended') throw new GameError('The current game is still running');
     room.diceShoe = room.game.diceDeck;
     room.game = null;
@@ -305,6 +371,7 @@ export class RoomManager {
     if (old?.phase !== 'ended') throw new GameError('The current game is still running');
     room.members = room.members.filter((m) => m.connected);
     if (room.members.length < 2) throw new GameError('You need at least 2 players');
+    room.tutorial = false; // the lesson is over: the next game is a normal one
     room.diceShoe = old.diceDeck;
     const seed = Math.floor(Math.random() * 2 ** 31);
     // On a fog map everyone saw the hidden tiles when the last game ended, so those are dealt again.
@@ -404,6 +471,7 @@ export class RoomManager {
       members: room.members,
       settings: room.settings,
       started: !!room.game,
+      ...(room.tutorial ? { tutorial: true } : {}),
       ...(room.series ? { series: room.series } : {}),
     };
   }
@@ -448,6 +516,7 @@ export class RoomManager {
   }
 
   private changed(room: Room) {
+    this.coach(room);
     this.tally(room);
     this.record(room);
     this.schedule(room);
@@ -598,4 +667,13 @@ function uniqueName(room: Room, name: string) {
   let n = name;
   for (let i = 2; room.members.some((m) => m.name === n); i++) n = `${name} ${i}`;
   return n;
+}
+
+/** A dice total that pays this player from one of their opening Villages. */
+function payingTotal(g: GameState, id: string): number {
+  for (const t of g.board.tiles) {
+    if (t.number === null || t.number === 7 || t.id === g.raiderTile) continue;
+    if (t.vertices.some((v) => g.buildings[v]?.owner === id)) return t.number;
+  }
+  return 8;
 }

@@ -49,6 +49,15 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
     });
   };
 
+  // The guided first game: two Easy bots, no timer, and a guide that walks you through a turn.
+  const learn = () => {
+    if (needName()) return;
+    socket.emit('createRoom', { playerId, name }, (r) => {
+      if (!r.ok) return setError(r.error);
+      socket.emit('startTutorial', (s) => !s.ok && setError(s.error));
+    });
+  };
+
   const join = (c = code) => {
     if (needName()) return;
     socket.emit('joinRoom', { code: c, playerId, name }, (r) => {
@@ -73,6 +82,9 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         </button>
         <button className="big" onClick={practice}>
           Practice against 3 bots
+        </button>
+        <button className="big ghost-learn" onClick={learn}>
+          New here? Learn to play (5 min)
         </button>
         <div className="or">or join with a code</div>
         <div className="row">
