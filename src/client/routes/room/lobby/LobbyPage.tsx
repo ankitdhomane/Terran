@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomInfo } from '@shared/protocol';
 import { MAPS, mapAllows, suggestedMap } from '@shared/maps';
-import { MODE_MAX_PLAYERS, MODE_POINTS, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
+import { MODE_MAX_PLAYERS, MODE_POINTS, POINTS_RANGE, PLAYER_COLORS, type GameMode, type GameSettings, type MapId } from '@shared/types';
 import { socket } from '@client/lib/socket';
 import { Icon } from '@client/components/Icon';
 import { Avatar } from '@client/components/Avatar';
@@ -233,7 +233,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
               disabled={locked}
               onChange={(v) => set({ maxPlayers: v })}
             />
-            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={3} max={20} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
+            <Slider label="Points to win" icon={<Icon name="star" small />} value={s.pointsToWin} min={POINTS_RANGE.min} max={POINTS_RANGE.max} disabled={locked} note={s.mode === 'frontier' && s.pointsToWin > FRONTIER_LONG_GAME ? 'Frontier games above 16 points can run very long.' : undefined} onChange={(v) => set({ pointsToWin: v })} />
             <Slider label="Discard limit on a 7" icon={<Icon name="cards" small />} value={s.discardLimit} min={5} max={20} disabled={locked} onChange={(v) => set({ discardLimit: v })} />
           </div>
         </div>

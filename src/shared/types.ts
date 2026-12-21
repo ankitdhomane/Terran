@@ -155,7 +155,7 @@ export interface GameSettings {
   mapId: MapId | 'auto' | 'random'; // auto = suggested from player count
   maxPlayers: number; // 2..8
   privateGame: boolean;
-  pointsToWin: number; // 3..20
+  pointsToWin: number; // POINTS_RANGE: 10..20
   discardLimit: number; // 5..20
   turnTimerSeconds: number; // 0 = off
   extraBuildPhase: boolean; // only used with 5+ players
@@ -181,6 +181,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 /** Default points to win for each mode. */
+/** Points to win a host can pick (Ankit: never less than 10). */
+export const POINTS_RANGE = { min: 10, max: 20 } as const;
 export const MODE_POINTS: Record<GameMode, number> = { classic: 10, frontier: 13 };
 /** Frontier is for up to 6 players; Classic goes to 8. */
 export const MODE_MAX_PLAYERS: Record<GameMode, number> = { classic: 8, frontier: 6 };

@@ -3,7 +3,7 @@
 import { GameError, actingPlayers, applyAction, autoAct, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
 import type { GameUpdate, Member, PublicRoom, ReplayFrame, RoomInfo } from '../shared/protocol';
 import { botAction, botName } from './bot';
-import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
+import { DEFAULT_SETTINGS, MODE_MAX_PLAYERS, POINTS_RANGE, countTotal, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
 import { MAPS, mapAllows } from '../shared/maps';
 
 const DISCONNECTED_GRACE_MS = 30_000;
@@ -94,7 +94,7 @@ export function clampSettings(input: unknown): GameSettings {
     mapId: s.mapId === 'random' || (Object.hasOwn(MAPS, s.mapId) && mapAllows(s.mapId as MapId, mode)) ? s.mapId : 'auto',
     maxPlayers: clamp(s.maxPlayers, 2, MODE_MAX_PLAYERS[s.mode === 'frontier' ? 'frontier' : 'classic'], 4),
     privateGame: !!s.privateGame,
-    pointsToWin: clamp(s.pointsToWin, 3, 20, 10),
+    pointsToWin: clamp(s.pointsToWin, POINTS_RANGE.min, POINTS_RANGE.max, 10),
     discardLimit: clamp(s.discardLimit, 5, 20, 7),
     turnTimerSeconds: [0, 30, 60, 90, 120, 180].includes(s.turnTimerSeconds) ? s.turnTimerSeconds : 60,
     extraBuildPhase: !!s.extraBuildPhase,

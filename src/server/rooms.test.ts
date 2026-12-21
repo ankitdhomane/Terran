@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_ROLL_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager } from './rooms';
+import { AUTO_ROLL_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, clampSettings } from './rooms';
 import { TRADE_ANSWER_MS, applyAction } from '../shared/engine';
 import { emptyCounts } from '../shared/types';
 
@@ -141,7 +141,8 @@ describe('replays', () => {
     const room = rooms.create('p1', 'Host');
     rooms.addBot(room, 'p1');
     rooms.addBot(room, 'p1');
-    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 30, pointsToWin: 4 });
+    rooms.updateSettings(room, 'p1', { ...room.settings, turnTimerSeconds: 30 });
+    room.settings.pointsToWin = 4; // below the lobby minimum, just to keep the test short
     rooms.start(room, 'p1');
     expect(room.frames.length).toBe(1);
     expect(() => rooms.replay(room)).toThrow(/ends/);
@@ -247,5 +248,14 @@ describe('last-second moves', () => {
     vi.advanceTimersByTime(1_100);
     expect(room.game!.phaseStartedAt).not.toBe(started);
     rooms.remove(room);
+  });
+});
+
+describe('points to win', () => {
+  it('never goes below 10 or above 20', () => {
+    expect(clampSettings({ pointsToWin: 3 }).pointsToWin).toBe(10);
+    expect(clampSettings({ mode: 'frontier', pointsToWin: 6 }).pointsToWin).toBe(10);
+    expect(clampSettings({ pointsToWin: 25 }).pointsToWin).toBe(20);
+    expect(clampSettings({ pointsToWin: 14 }).pointsToWin).toBe(14);
   });
 });
