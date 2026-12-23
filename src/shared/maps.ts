@@ -17,7 +17,7 @@ export interface MapDef {
    * the one above, so land tiles in neighbouring rows sit one character apart (see the maps below).
    * A letter from FIXED_TILES is a land tile whose terrain is always the same (no number yet).
    * Fog of war: `x` is a random tile that starts hidden in fog, and a capital letter (`G`) is a
-   * fixed tile in fog. A road on any edge of a fogged tile uncovers it.
+   * fixed tile in fog. A road that touches a fogged tile, by edge or corner, uncovers it.
    */
   layout: string[];
   /** Terrain for the `o` tiles (and `x` tiles, unless fogTerrain is given), shuffled each game. */

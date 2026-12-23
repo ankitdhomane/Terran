@@ -3,7 +3,7 @@
 // Hard also goes after the leader and won't hand them the cards they need. Bots only use what a
 // person at the table could see, except their own hand.
 
-import { FLAG_PHASES, applyAction, bankRate, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
+import { FLAG_PHASES, applyAction, bankRate, fogAtRoad, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
 import {
   defaultFrontierAction,
   guildBlocker,
@@ -108,7 +108,7 @@ function roadTowardsGoodSpot(s: GameState, id: string): number | null {
     const edge = s.board.edges[e];
     const score =
       Math.max(...[edge.a, edge.b].map((v) => (s.buildings[v] ? 0 : vertexValue(s, v)))) +
-      edge.tiles.filter((t) => s.fog?.includes(t)).length * 2; // exploring pays a card
+      fogAtRoad(s, e).length * 2; // exploring pays a card
     if (score > bestScore) (bestScore = score), (bestEdge = e);
   }
   return bestEdge;

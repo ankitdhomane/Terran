@@ -195,12 +195,18 @@ export function createGame(
 
 export const inFog = (s: GameState, tile: number) => !!s.fog?.includes(tile);
 
-/** A road uncovers the fogged tiles on either side of it. The builder gets one card from each new tile. */
+/** The fogged tiles a road on this edge would uncover: those beside it, then those that only touch one of its ends. */
+export function fogAtRoad(s: GameState, edge: number): number[] {
+  if (!s.fog?.length) return [];
+  const { a, b, tiles } = s.board.edges[edge];
+  const touching = new Set([...tiles, ...s.board.vertices[a].tiles, ...s.board.vertices[b].tiles]);
+  return [...touching].filter((t) => inFog(s, t));
+}
+
+/** A road uncovers every fogged tile it touches, by edge or corner. The builder gets one card from each new tile. */
 function uncoverFog(s: GameState, p: Player, edge: number, now: number) {
-  if (!s.fog?.length) return;
-  for (const t of s.board.edges[edge].tiles) {
-    if (!inFog(s, t)) continue;
-    s.fog = s.fog.filter((x) => x !== t);
+  for (const t of fogAtRoad(s, edge)) {
+    s.fog = s.fog!.filter((x) => x !== t);
     statsOf(s, p.id).uncovered = (statsOf(s, p.id).uncovered ?? 0) + 1;
     const tile = s.board.tiles[t];
     const r = TERRAIN_RESOURCE[tile.terrain];
@@ -827,6 +833,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       log(s, now, `${me.name} upgrades to a Town.`, me.id);
     },
     updateGrandRoute: () => updateGrandRoute(s, now),
+    uncoverFog: (edge: number) => uncoverFog(s, me, edge, now),
   });
 
   switch (action.type) {

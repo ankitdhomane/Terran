@@ -209,6 +209,7 @@ export interface CardCtx extends Ctx {
   roll: (dice: [number, number]) => void;
   upgradeToTown: (vertex: number) => void;
   updateGrandRoute: () => void;
+  uncoverFog: (edge: number) => void;
 }
 
 const byId = (s: GameState, id: string) => s.players.find((p) => p.id === id) ?? fail('No such player');
@@ -553,6 +554,7 @@ export function playGuildCard(s: GameState, action: Extract<Action, { type: 'pla
         if (rebuild === e || !c.legalRoadSpots().includes(rebuild)) fail('You cannot put the road there');
         s.roads[rebuild] = me.id;
         me.roadsLeft--;
+        c.uncoverFog(rebuild);
       }
       c.updateGrandRoute();
       return;
