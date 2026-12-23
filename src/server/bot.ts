@@ -114,19 +114,49 @@ function roadTowardsGoodSpot(s: GameState, id: string): number | null {
   return bestEdge;
 }
 
-/** One bank trade that moves the bot closer to a village or a town. */
+/** The resources a player's Villages and Towns can roll. Gold gives any card, but too few to count on. */
+function produces(s: GameState, id: string): Set<Resource> {
+  const out = new Set<Resource>();
+  for (const [v, b] of Object.entries(s.buildings)) {
+    if (b.owner !== id) continue;
+    for (const t of s.board.vertices[Number(v)].tiles) {
+      const r = TERRAIN_RESOURCE[s.board.tiles[t].terrain];
+      if (r && !s.fog?.includes(t)) out.add(r);
+    }
+  }
+  return out;
+}
+
+/** One bank trade that moves the bot closer to a village, a town, or a road when it has nowhere to build. */
 function usefulBankTrade(s: GameState, me: Player): Action | null {
-  const goals = [COSTS.town, COSTS.village];
-  for (const goal of goals) {
-    const missing = RESOURCES.filter((r) => me.hand[r] < (goal[r] ?? 0));
-    if (missing.length !== 1) continue;
-    const get = missing[0];
+  const missingOf = (goal: Partial<ResourceCounts>) => RESOURCES.filter((r) => me.hand[r] < (goal[r] ?? 0));
+  const tradeFor = (goal: Partial<ResourceCounts>, get: Resource): Action | null => {
+    if (s.bank[get] <= 0) return null;
     for (const give of RESOURCES) {
       if (give === get) continue;
       const spare = me.hand[give] - (goal[give] ?? 0);
-      if (spare >= bankRate(s, me.id, give) && s.bank[get] > 0) return { type: 'bankTrade', give, get };
+      if (spare >= bankRate(s, me.id, give)) return { type: 'bankTrade', give, get };
     }
+    return null;
+  };
+  for (const goal of [COSTS.town, COSTS.village]) {
+    const missing = missingOf(goal);
+    const trade = missing.length === 1 ? tradeFor(goal, missing[0]) : null;
+    if (trade) return trade;
   }
+  // Some cards will never come from the dice: on Mistwood everyone starts with only timber. Trade for
+  // those one at a time, for whatever the bot can build that needs the fewest more cards.
+  const goals: Partial<ResourceCounts>[] = [];
+  if (legalVillageSpots(s, me.id).length) goals.push(COSTS.village);
+  else if (me.villagesLeft > 0 && legalRoadSpots(s, me.id).length) goals.push(COSTS.road);
+  if (legalTownSpots(s, me.id).length) goals.push(COSTS.town);
+  const short = (goal: Partial<ResourceCounts>) => missingOf(goal).reduce((n, r) => n + (goal[r] ?? 0) - me.hand[r], 0);
+  const rolls = produces(s, me.id);
+  for (const goal of goals.sort((a, b) => short(a) - short(b)))
+    for (const get of missingOf(goal)) {
+      const trade = rolls.has(get) ? null : tradeFor(goal, get);
+      if (trade) return trade;
+    }
   return null;
 }
 

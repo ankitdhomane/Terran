@@ -28,6 +28,23 @@ describe('bots', () => {
     });
   }
 
+  // Everyone starts Mistwood with only timber, so bots must trade it for cards they can't roll yet.
+  for (const [players, level] of [
+    [2, 'normal'],
+    [3, 'hard'],
+    [4, 'easy'],
+  ] as const) {
+    it(`finish a ${players}-player game on Mistwood (${level})`, () => {
+      let s = createGame(people(players), { ...DEFAULT_SETTINGS, mapId: 'mistwood', maxPlayers: players }, players);
+      for (let step = 0; step < 6000 && s.phase !== 'ended'; step++) {
+        const actor = [...actingPlayers(s), ...s.players.map((p) => p.id)].find((id) => botAction(s, id, level));
+        const action = actor ? botAction(s, actor, level) : null;
+        s = actor && action ? applyAction(s, actor, action) : autoAct(s);
+      }
+      expect(s.phase).toBe('ended');
+    });
+  }
+
   for (const [players, seed] of [
     [3, 5],
     [4, 6],
