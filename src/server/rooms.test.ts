@@ -431,3 +431,67 @@ describe('guided first game', () => {
     rooms.remove(room);
   });
 });
+
+describe('running out of time while picking a Capital', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** The current player is in their main phase with 2 Towns, one level away from the Order Capital. */
+  const picking = () => {
+    const rooms = manager();
+    const room = rooms.create('p1', 'Host');
+    rooms.join(room, 'p2', 'Guest');
+    rooms.updateSettings(room, 'p1', { ...room.settings, mode: 'frontier', turnTimerSeconds: 60 });
+    rooms.start(room, 'p1');
+    for (let i = 0; i < 20 && room.game!.phase === 'setup'; i++) (rooms as any).timeout(room);
+    const g = room.game!;
+    g.phase = 'main';
+    g.hasRolled = true;
+    g.phaseStartedAt = Date.now();
+    const me = g.players[g.current];
+    for (const b of Object.values(g.buildings)) if (b.owner === me.id) b.kind = 'town';
+    me.frontier!.guilds.order = 3;
+    me.frontier!.goods.coin = 4;
+    (rooms as any).schedule(room);
+    const towns = Object.keys(g.buildings).map(Number).filter((v) => g.buildings[v].owner === me.id);
+    return { rooms, room, me: me.id, towns };
+  };
+  const order = (room: ReturnType<typeof picking>['room']) => room.game!.frontier!.capitals.order;
+
+  it('buys the level and uses a random Town, then ends the turn', () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 40 && seen.size < 2; i++) {
+      const { rooms, room, me, towns } = picking();
+      const turn = room.game!.turnNumber;
+      rooms.pickingCapital(room, me, 'order');
+      vi.advanceTimersByTime(59_000);
+      expect(order(room)).toBeNull();
+      vi.advanceTimersByTime(1_100);
+      expect(order(room)?.owner).toBe(me);
+      expect(towns).toContain(order(room)!.vertex);
+      expect(room.game!.players.find((p) => p.id === me)!.frontier!.goods.coin).toBe(0);
+      expect(room.game!.turnNumber).toBe(turn + 1);
+      seen.add(order(room)!.vertex);
+      rooms.remove(room);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  it('buys nothing after a cancel, for another player, or when the level earns no Capital', () => {
+    for (const set of [
+      (r: ReturnType<typeof picking>) => (r.rooms.pickingCapital(r.room, r.me, 'order'), r.rooms.pickingCapital(r.room, r.me, null)),
+      (r: ReturnType<typeof picking>) => r.rooms.pickingCapital(r.room, r.me === 'p1' ? 'p2' : 'p1', 'order'),
+      (r: ReturnType<typeof picking>) => r.rooms.pickingCapital(r.room, r.me, 'learning'),
+      (r: ReturnType<typeof picking>) => r.rooms.pickingCapital(r.room, r.me, 'nonsense' as never),
+    ]) {
+      const r = picking();
+      const turn = r.room.game!.turnNumber;
+      set(r);
+      vi.advanceTimersByTime(60_100);
+      expect(order(r.room)).toBeNull();
+      expect(r.room.game!.players.find((p) => p.id === r.me)!.frontier!.goods.coin).toBe(4);
+      expect(r.room.game!.turnNumber).toBe(turn + 1);
+      r.rooms.remove(r.room);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 // Messages between the browser and the server (socket.io).
 
 import type { GameView } from './engine';
-import type { Action, Card, GameSettings, GameState, Phase } from './types';
+import type { Action, Card, GameSettings, GameState, Phase, Guild } from './types';
 
 /** How well a bot plays (Ankit's ask). */
 export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const;
@@ -109,6 +109,8 @@ export interface ClientToServer {
   getReplay: (ack: Ack<{ frames: ReplayFrame[] }>) => void;
   /** Hold the dice while you look at a card before rolling (true), or let them roll again soon (false). */
   holdRoll: (on: boolean) => void;
+  /** Frontier: the guild whose Capital you are picking a Town for, or null once you stop. If your time runs out first, a random Town is used. */
+  pickingCapital: (guild: Guild | null) => void;
   /** Host only: pause or resume the game. */
   pause: (paused: boolean, ack: Ack) => void;
   react: (key: ReactionKey) => void;

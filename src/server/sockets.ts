@@ -226,6 +226,13 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }, undefined),
     );
 
+    socket.on('pickingCapital', (guild) =>
+      attempt(() => {
+        const [room, id] = seatedRoom();
+        rooms.pickingCapital(room, id, guild);
+      }, undefined),
+    );
+
     socket.on('pause', (paused, ack) =>
       attempt(() => {
         const [room, id] = seatedRoom();

@@ -141,6 +141,12 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
   }, [v, selected, me.id]);
 
+  // The server needs to know you are picking a Town for a Capital: if your time runs out, it picks one at random.
+  const capitalFor = capitalGuild(mode);
+  useEffect(() => {
+    socket.emit('pickingCapital', capitalFor);
+  }, [capitalFor]);
+
   // Looking at a card before you roll holds the dice, so the 8-second auto-roll doesn't beat you to it.
   const lookingBeforeRoll = v.phase === 'roll' && myTurn && (!!modal || !!cardModal);
   const held = useRef(false);
@@ -197,7 +203,6 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   // Defector: the victim taps the warden they give up, then the card's player taps where theirs goes.
   const choice = v.phase === 'cardChoice' && v.frontier?.cardChoice?.queue[0] === me.id ? v.frontier.cardChoice : null;
   const wardenChoice = !replay && (choice?.kind === 'defector' || choice?.kind === 'defectorPlace') ? choice.kind : null;
-  const capitalFor = capitalGuild(mode);
   const onVertex = (vertex: number) => {
     if (aim) return aimAt(vertex);
     if (wardenChoice) return act({ type: 'answerCard', vertex });
