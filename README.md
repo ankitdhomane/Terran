@@ -6,7 +6,7 @@ No accounts, no paywalls: one person creates a room and shares the link or the 5
 
 ## Features
 
-- 2 to 8 players, with three maps: **Small Isle** (2–4), **Twin Coast** (5–6) and **Great Archipelago** (7–8)
+- 2 to 8 players. Every map takes 2 or more; the most is set by its size, from 4 on **Small Isle** to 8 on **Great Archipelago**. Random and Best fit choose maps sized for your group
 - Automatic, fair board setup (6s and 8s never touch), harbors, snake-order opening placement
 - Dice, automatic resource payouts, the Raider, discarding on a 7, stealing
 - Fortune cards: Guard, Victory Point, Road Builder, Windfall, Monopoly

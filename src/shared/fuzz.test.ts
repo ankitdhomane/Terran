@@ -15,7 +15,7 @@ import {
   longestRoadFor,
   totalPoints,
 } from './engine';
-import { MAPS } from './maps';
+import { MAPS, mapsFor } from './maps';
 import { Rng } from './rng';
 import { DEFAULT_SETTINGS, RESOURCES, emptyCounts, type Action, type GameSettings, type GameState, type MapId } from './types';
 
@@ -169,7 +169,7 @@ describe('random games never break the rules or get stuck', () => {
     it(`${n} players`, { timeout: 600_000 }, () => {
       for (let g = 0; g < GAMES; g++) {
         const rng = new Rng(n * 100 + g);
-        // Only maps made for this many players.
+        // Only maps that take this many players.
         const sized = maps.filter((id) => !(id in MAPS) || (n >= MAPS[id as MapId].minPlayers && n <= MAPS[id as MapId].maxPlayers));
         const settings: GameSettings = {
           ...DEFAULT_SETTINGS,
@@ -198,5 +198,12 @@ describe('random games never break the rules or get stuck', () => {
       const outside = MAPS[mapId].maxPlayers + 1;
       if (outside <= 8) expect(() => createGame(Array.from({ length: outside }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), { ...DEFAULT_SETTINGS, mapId }, 1, 0)).toThrow(/players/);
     }
+  });
+
+  it('every map takes 2 and 3 players, but Random deals small groups small maps', () => {
+    for (const id of Object.keys(MAPS)) expect(MAPS[id as MapId].minPlayers, id).toBe(2);
+    for (const n of [2, 3]) expect(mapsFor(n)).toEqual(['smallIsle', 'crescentBay', 'longReach']);
+    expect(mapsFor(5)).toContain('desertCoves');
+    expect(mapsFor(5)).not.toContain('serpent');
   });
 });

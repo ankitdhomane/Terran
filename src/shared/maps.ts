@@ -9,6 +9,8 @@ export interface MapDef {
   blurb: string;
   minPlayers: number;
   maxPlayers: number;
+  /** The group size the map is built for. Smaller groups can pick it, but "Random" won't deal it to them. */
+  randomFrom?: number;
   /**
    * The island's shape, drawn as text: one string per row of hexes, `o` for a land tile and any
    * other character for sea. Each hex takes two characters, and each row is shifted half a hex from
@@ -73,7 +75,7 @@ const centred = (rows: number[]) => {
 
 // Tiles, numbers, harbors and decks depend only on the island's size, so every map of the same
 // size shares them. That keeps the game equally balanced whichever shape the host picks.
-type Contents = Omit<MapDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'layout'>;
+type Contents = Omit<MapDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'randomFrom' | 'layout'>;
 
 export const SMALL: Contents = {
   // 19 tiles, 2-4 players
@@ -103,8 +105,8 @@ export const LARGE: Contents = {
 };
 
 const small = { ...SMALL, minPlayers: 2, maxPlayers: 4 };
-const medium = { ...MEDIUM, minPlayers: 5, maxPlayers: 6 };
-const large = { ...LARGE, minPlayers: 7, maxPlayers: 8 };
+const medium = { ...MEDIUM, minPlayers: 2, randomFrom: 5, maxPlayers: 6 };
+const large = { ...LARGE, minPlayers: 2, randomFrom: 7, maxPlayers: 8 };
 
 export const MAPS: Record<MapId, MapDef> = {
   smallIsle: {
@@ -217,7 +219,8 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'mistwood',
     name: 'Mistwood',
     blurb: 'Fog of war. A great forest in plain view; build roads out into the mist to find everything else.',
-    minPlayers: 4,
+    minPlayers: 2,
+    randomFrom: 4,
     maxPlayers: 8,
     // A wide forest (f) round a lake with a little desert island (w). Everything else is fog (x),
     // including the six corners of the forest's outer ring.
@@ -248,7 +251,8 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'goldBasin',
     name: 'Gold Basin',
     blurb: 'Two green coasts, a wall of desert, and a misty basin of ore round a Gold tile.',
-    minPlayers: 5,
+    minPlayers: 2,
+    randomFrom: 5,
     maxPlayers: 8,
     // Green coasts (o) at both ends, a wall of desert (w), and a basin in fog (x) round a Gold tile
     // (g) that everyone can see. Ore is only found in the basin.
@@ -283,7 +287,8 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'desertCoves',
     name: 'Desert Coves',
     blurb: 'A ragged island wrapped round three deserts, with deep bays full of harbors.',
-    minPlayers: 5,
+    minPlayers: 2,
+    randomFrom: 5,
     maxPlayers: 8,
     layout: [
       '      o',
@@ -307,7 +312,8 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'goldRush',
     name: 'Gold Rush',
     blurb: 'Gold lies in the misty heart of the island. Build roads into the fog to find it.',
-    minPlayers: 4,
+    minPlayers: 2,
+    randomFrom: 4,
     maxPlayers: 6,
     // A patch of fog (x) in the middle hides the Gold tile on one of its 7 tiles; the desert (w) is in view.
     layout: [
@@ -347,10 +353,10 @@ export function tileCentres(def: MapDef): { x: number; y: number }[] {
   }));
 }
 
-/** Maps that "Random map" can pick for this many players, the classic one first. */
+/** Maps that "Random map" can pick: the ones built for this many players, the classic one first. */
 export function mapsFor(playerCount: number, mode: GameMode = 'classic'): MapId[] {
   return (Object.keys(MAPS) as MapId[]).filter(
-    (id) => playerCount >= MAPS[id].minPlayers && playerCount <= MAPS[id].maxPlayers && !MAPS[id].pickOnly && mapAllows(id, mode),
+    (id) => playerCount >= (MAPS[id].randomFrom ?? MAPS[id].minPlayers) && playerCount <= MAPS[id].maxPlayers && !MAPS[id].pickOnly && mapAllows(id, mode),
   );
 }
 
