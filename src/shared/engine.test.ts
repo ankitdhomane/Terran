@@ -3,6 +3,7 @@ import { buildGeometry, generateBoard, tileNeighbors } from './board';
 import {
   applyAction,
   autoAct,
+  bankCardsFor,
   createGame,
   nextTradeDeadline,
   tickTrades,
@@ -237,6 +238,44 @@ describe('building and awards', () => {
     me.hand.timber = 4;
     s = applyAction(s, me.id, { type: 'bankTrade', give: 'timber', get: 'ore' });
     expect(s.players[0].hand.ore).toBe(1);
+  });
+
+  it('trades several lots with the bank at once', () => {
+    let s = finishSetup(createGame(people(2), settings(), 3));
+    s = applyAction(s, s.players[0].id, { type: 'rollDice' });
+    while (s.phase !== 'main') s = autoAct(s, 1000);
+    const me = s.players[0];
+    for (const v of s.board.vertices) v.harbor = null;
+    const mine = Number(Object.entries(s.buildings).find(([, b]) => b.owner === me.id)![0]);
+    s.board.harbors[0].resource = 'timber';
+    s.board.vertices[mine].harbor = 0; // timber 2:1, the rest 4:1
+    me.hand = { timber: 5, clay: 4, wool: 0, grain: 0, ore: 0 };
+    s.bank = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
+    const c = (x: object) => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, ...x });
+    const swap = (give: object, get: object) => applyAction(s, me.id, { type: 'bankTradeMany', give: c(give), get: c(get) });
+
+    const a = swap({ timber: 4 }, { wool: 1, ore: 1 });
+    expect(a.players[0].hand).toEqual(c({ timber: 1, clay: 4, wool: 1, ore: 1 }));
+    expect(a.bank).toEqual({ timber: 9, clay: 5, wool: 4, grain: 5, ore: 4 });
+    expect(a.stats!.players[me.id]).toMatchObject({ bankTrades: 2, cardsToBank: 4 });
+    // Each card goes at its own rate, and two of the same card is fine.
+    expect(swap({ timber: 2, clay: 4 }, { ore: 2 }).players[0].hand).toEqual(c({ timber: 3, ore: 2 }));
+
+    expect(() => swap({ timber: 3 }, { ore: 1 })).toThrow(); // not a full lot
+    expect(() => swap({ timber: 4 }, { ore: 1 })).toThrow(); // would waste two cards
+    expect(() => swap({ timber: 2 }, { ore: 2 })).toThrow();
+    expect(() => swap({ timber: 2, clay: 2 }, { ore: 1 })).toThrow(); // lots can't be mixed
+    expect(() => swap({ timber: 6 }, { ore: 3 })).toThrow(); // more than held
+    expect(() => swap({ timber: 4 }, { timber: 1, ore: 1 })).toThrow();
+    expect(() => swap({}, {})).toThrow();
+    s.bank.ore = 1;
+    expect(() => swap({ timber: 4 }, { ore: 2 })).toThrow(/only 1 ore/);
+  });
+
+  it('counts bank cards from the rates of the given cards only', () => {
+    const rates: Record<string, number> = { timber: 2, clay: 4 }; // no rate for goods, as in the Classic trade window
+    expect(bankCardsFor({ timber: 4, clay: 4, wool: 0 }, (c) => rates[c])).toBe(3);
+    expect(bankCardsFor({ timber: 3 }, (c) => rates[c])).toBeNull();
   });
 
   it('swaps cards in a player trade', () => {

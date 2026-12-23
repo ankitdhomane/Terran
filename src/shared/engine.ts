@@ -347,6 +347,21 @@ export function tradeRate(s: GameState, id: string, c: Card): number {
   return isGood(c) ? goodRate(s, id, c) : Math.min(bankRate(s, id, c), cardRateBonus(s, id, c) ?? 4);
 }
 
+/**
+ * How many cards the bank hands back for these, each card at its own rate.
+ * Null when some card isn't given in full lots (say 3 timber at 2:1).
+ */
+export function bankCardsFor(give: Partial<Record<Card, number>>, rateOf: (c: Card) => number): number | null {
+  let n = 0;
+  for (const c of [...RESOURCES, ...GOODS]) {
+    if (!give[c]) continue; // Classic has no rate for goods
+    const lots = give[c] / rateOf(c);
+    if (!Number.isInteger(lots)) return null;
+    n += lots;
+  }
+  return n;
+}
+
 export function bankRate(s: GameState, id: string, r: Resource): number {
   let rate = 4;
   for (const [v, b] of Object.entries(s.buildings)) {
@@ -692,6 +707,42 @@ function checkTradeTerms(s: GameState, t: TradeTerms) {
   if (!(countTotal(t.give) + countGoods(giveGoods)) || !(countTotal(t.get) + countGoods(getGoods))) fail('A trade needs cards on both sides');
   if (RESOURCES.some((r) => t.give[r] > 0 && t.get[r] > 0) || GOODS.some((g) => giveGoods[g] > 0 && getGoods[g] > 0))
     fail("You can't give and get the same card in one trade");
+}
+
+/** Swaps cards with the bank at the player's rates. Every check comes before any card moves. */
+function tradeWithBank(s: GameState, me: Player, give: Partial<Record<Card, number>>, get: Partial<Record<Card, number>>, now: number) {
+  const all: Card[] = [...RESOURCES, ...GOODS];
+  const gives = all.filter((c) => give[c]);
+  const gets = all.filter((c) => get[c]);
+  if (!me.frontier && [...gives, ...gets].some(isGood)) fail('Goods are a Frontier rule');
+  for (const c of gives) {
+    const have = isGood(c) ? me.frontier!.goods[c] : me.hand[c];
+    if (have < give[c]!) fail(`You need ${give[c]} ${c}`);
+  }
+  const due = bankCardsFor(give, (c) => tradeRate(s, me.id, c));
+  if (due === null) fail(`The bank takes ${gives.map((c) => `${c} ${tradeRate(s, me.id, c)}:1`).join(', ')}`);
+  const wanted = gets.reduce((n, c) => n + get[c]!, 0);
+  if (due !== wanted) fail(`The bank gives ${due} card${due === 1 ? '' : 's'} for that`);
+  for (const c of gets) {
+    const left = isGood(c) ? s.frontier!.goodsBank[c] : s.bank[c];
+    if (left < get[c]!) fail(left ? `The bank has only ${left} ${c} left` : `The bank has no ${c} left`);
+  }
+  const move = (c: Card, n: number) => {
+    if (isGood(c)) {
+      me.frontier!.goods[c] += n;
+      s.frontier!.goodsBank[c] -= n;
+    } else {
+      me.hand[c] += n;
+      s.bank[c] -= n;
+    }
+  };
+  for (const c of gives) move(c, -give[c]!);
+  for (const c of gets) move(c, get[c]!);
+  // Each card taken counts as one trade, the same as making them one by one.
+  statsOf(s, me.id).bankTrades += wanted;
+  statsOf(s, me.id).cardsToBank += gives.reduce((n, c) => n + give[c]!, 0);
+  const list = (cs: Card[], n: Partial<Record<Card, number>>) => cs.map((c) => `${n[c]} ${c}`).join(' + ');
+  log(s, now, `${me.name} trades ${list(gives, give)} with the bank for ${list(gets, get)}.`, me.id);
 }
 
 /** After the dice (and any raid): discards and the Robber on a 7, production otherwise. */
@@ -1051,27 +1102,15 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
       requirePhase('main');
       requireTurn();
       if (action.give === action.get) fail('Pick two different cards');
-      const { give, get } = action;
-      if ((isGood(give) || isGood(get)) && !me.frontier) fail('Goods are a Frontier rule');
-      const rate = tradeRate(s, me.id, give);
-      const have = isGood(give) ? me.frontier!.goods[give] : me.hand[give];
-      if (have < rate) fail(`You need ${rate} ${give}`);
-      const left = isGood(get) ? s.frontier!.goodsBank[get] : s.bank[get];
-      if (left < 1) fail(`The bank has no ${get} left`);
-      if (isGood(give)) {
-        me.frontier!.goods[give] -= rate;
-        s.frontier!.goodsBank[give] += rate;
-      } else {
-        me.hand[give] -= rate;
-        s.bank[give] += rate;
-      }
-      if (isGood(get)) {
-        s.frontier!.goodsBank[get]--;
-        me.frontier!.goods[get]++;
-      } else fromBank(s, me, get, 1);
-      statsOf(s, me.id).bankTrades++;
-      statsOf(s, me.id).cardsToBank += rate;
-      log(s, now, `${me.name} trades ${rate} ${action.give} with the bank for 1 ${action.get}.`, me.id);
+      tradeWithBank(s, me, { [action.give]: tradeRate(s, me.id, action.give) }, { [action.get]: 1 }, now);
+      break;
+    }
+    case 'bankTradeMany': {
+      requirePhase('main');
+      requireTurn();
+      const terms = tradeTerms(action);
+      checkTradeTerms(s, terms);
+      tradeWithBank(s, me, { ...terms.give, ...terms.giveGoods }, { ...terms.get, ...terms.getGoods }, now);
       break;
     }
     case 'offerTrade': {
