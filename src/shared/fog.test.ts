@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tileNeighbors } from './board';
-import { applyAction, autoAct, createGame, legalRaiderTiles, legalVillageSpots, viewFor } from './engine';
+import { applyAction, autoAct, createGame, fogAtRoad, legalRaiderTiles, legalRoadSpots, legalVillageSpots, viewFor } from './engine';
+import { openRoads } from './guildCards';
 import { DEFAULT_SETTINGS, RESOURCES, TERRAIN_RESOURCE, countTotal, type GameSettings, type GameState } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
@@ -62,7 +63,7 @@ describe('Mistwood (fog of war)', () => {
     expect(Object.values(s.buildings)).toHaveLength(16);
   });
 
-  it('uncovers the tiles on either side of a new road and pays a card for each', () => {
+  it('uncovers the tiles a new road touches and pays a card for each', () => {
     let s = finishSetup(mistwood());
     const me = s.players[s.current];
     // Give the current player a village beside the fog and the cards for a road into it.
@@ -70,12 +71,66 @@ describe('Mistwood (fog of war)', () => {
     s = { ...s, phase: 'main', buildings: { ...s.buildings, [e.a]: { owner: me.id, kind: 'village' } } };
     s.players[s.current].hand = { ...s.players[s.current].hand, timber: 1, clay: 1 };
     const before = countTotal(s.players[s.current].hand) - 2;
-    const hidden = e.tiles.filter((t) => s.fog!.includes(t));
+    const hidden = fogAtRoad(s, e.id);
     s = applyAction(s, me.id, { type: 'buildRoad', edge: e.id }, 2000);
     for (const t of hidden) expect(s.fog).not.toContain(t);
     const paying = hidden.filter((t) => !['wasteland', 'gold'].includes(s.board.tiles[t].terrain)).length;
     expect(countTotal(s.players[s.current].hand)).toBe(before + paying);
     expect(s.log.some((l) => l.text.includes('uncovers'))).toBe(true);
+  });
+
+  it('uncovers a tile the road only touches at a corner, and pays a card for it', () => {
+    let s = finishSetup(mistwood());
+    const me = s.players[s.current];
+    // Every tile beside the road is in view; one of its ends points at a fogged tile.
+    const e = s.board.edges.find(
+      (x) =>
+        !s.roads[x.id] &&
+        [x.a, x.b].every((v) => !s.buildings[v]) &&
+        x.tiles.every((t) => !s.fog!.includes(t)) &&
+        [x.a, x.b].some((v) => s.board.vertices[v].tiles.some((t) => s.fog!.includes(t) && TERRAIN_RESOURCE[s.board.tiles[t].terrain])),
+    )!;
+    const corner = [e.a, e.b].flatMap((v) => s.board.vertices[v].tiles).filter((t) => s.fog!.includes(t));
+    const fogBefore = s.fog!.length;
+    s = { ...s, phase: 'main', buildings: { ...s.buildings, [e.a]: { owner: me.id, kind: 'village' } } };
+    s.players[s.current].hand = { timber: 1, clay: 1, wool: 0, grain: 0, ore: 0 };
+    s = applyAction(s, me.id, { type: 'buildRoad', edge: e.id }, 2000);
+    expect(s.fog).toHaveLength(fogBefore - corner.length);
+    for (const t of corner) expect(s.fog).not.toContain(t);
+    const paying = corner.filter((t) => TERRAIN_RESOURCE[s.board.tiles[t].terrain]).length;
+    expect(countTotal(s.players[s.current].hand)).toBe(paying);
+  });
+
+  it('uncovers both tiles when two fogged tiles share the corner a road reaches', () => {
+    let s = finishSetup(mistwood());
+    const me = s.players[s.current];
+    const foggedAt = (v: number) => s.board.vertices[v].tiles.filter((t) => s.fog!.includes(t));
+    // At least one end is a corner shared by two fogged tiles.
+    const e = s.board.edges.find(
+      (x) => !s.roads[x.id] && [x.a, x.b].every((v) => !s.buildings[v]) && [x.a, x.b].some((v) => foggedAt(v).length >= 2),
+    )!;
+    const both = [...new Set([...foggedAt(e.a), ...foggedAt(e.b)])];
+    expect(both.length).toBeGreaterThanOrEqual(2);
+    s = { ...s, phase: 'main', buildings: { ...s.buildings, [e.a]: { owner: me.id, kind: 'village' } } };
+    s.players[s.current].hand = { timber: 1, clay: 1, wool: 0, grain: 0, ore: 0 };
+    s = applyAction(s, me.id, { type: 'buildRoad', edge: e.id }, 2000);
+    for (const t of both) expect(s.fog).not.toContain(t);
+  });
+
+  it('uncovers fog when the Envoy moves a road there', () => {
+    let s = finishSetup(createGame(people(4), settings({ mapId: 'mistwood', mode: 'frontier', pointsToWin: 13 }), 3, 0));
+    const me = s.players[s.current];
+    s.phase = 'main';
+    s.hasRolled = true;
+    s.players[s.current].frontier!.cards!.push('envoy');
+    const from = openRoads(s).find((x) => s.roads[x] === me.id)!;
+    const v = s.board.vertices.find((x) => !s.buildings[x.id] && x.edges.every((n) => s.roads[n] === undefined) && x.edges.some((n) => fogAtRoad(s, n).length))!;
+    s = { ...s, buildings: { ...s.buildings, [v.id]: { owner: me.id, kind: 'village' } } };
+    const to = legalRoadSpots(s, me.id).find((x) => v.edges.includes(x) && fogAtRoad(s, x).length)!;
+    const hidden = fogAtRoad(s, to);
+    s = applyAction(s, me.id, { type: 'playGuildCard', card: 'envoy', edge: from, rebuild: to }, 2000);
+    expect(s.roads[to]).toBe(me.id);
+    for (const t of hidden) expect(s.fog).not.toContain(t);
   });
 
   it('fogged tiles produce nothing and the Raider cannot go there', () => {

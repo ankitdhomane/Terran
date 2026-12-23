@@ -333,7 +333,7 @@ export function MapMakerPage() {
         <div className="tool-hint">
           {tool.kind === 'terrain' && (tool.terrain === 'random' ? 'Random tiles are dealt a fair mix of the five resources each game. Drag to paint.' : `Drag to paint ${TERRAIN_NAMES[tool.terrain].toLowerCase()} tiles.`)}
           {tool.kind === 'sea' && 'Drag to turn land back into sea.'}
-          {tool.kind === 'fog' && 'Drag over tiles to hide them in fog, or to clear it. Roads uncover fogged tiles.'}
+          {tool.kind === 'fog' && 'Drag over tiles to hide them in fog, or to clear it. Roads uncover the fogged tiles they touch, even at a corner.'}
           {tool.kind === 'number' && (
             <span className="pill-row">
               <span>Tap a tile to give it:</span>

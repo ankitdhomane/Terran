@@ -416,7 +416,7 @@ export interface GameState {
   stats: GameStats;
   /** Frontier mode only. */
   frontier?: FrontierState;
-  /** Fog maps only: tiles still hidden in fog. A road on any of a tile's edges uncovers it. */
+  /** Fog maps only: tiles still hidden in fog. A road touching a tile's edge or corner uncovers it. */
   fog?: number[];
   /** Fog maps only: the tiles that were in fog when the game started. */
   startFog?: number[];
