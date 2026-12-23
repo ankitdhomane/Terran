@@ -114,7 +114,7 @@ export function createGame(
   if (mapId === 'custom' && (!custom || checkCustom(custom).length)) fail('That map code doesn’t work. Make it again in the map maker.');
   const def = mapId === 'custom' ? customDef(custom!) : MAPS[mapId];
   if (mapId !== 'custom' && !mapAllows(mapId, settings.mode)) fail(`${def.name} is for Classic games only`);
-  // Every map is only played by its own player range (Ankit: 8 players on a small map never ends).
+  // Any map takes small groups, but each has a most (8 players on a small map never ends).
   if (people.length < def.minPlayers || people.length > def.maxPlayers)
     fail(`${def.name} is for ${def.minPlayers} to ${def.maxPlayers} players`);
   // Replaying keeps the exact same tiles, numbers and harbors.

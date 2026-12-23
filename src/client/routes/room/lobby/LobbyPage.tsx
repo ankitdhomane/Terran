@@ -289,7 +289,7 @@ export function LobbyPage({ room }: { room: RoomInfo }) {
                 <MapThumb mapId={bestFit} mystery />
               </span>
               <b>Random</b>
-              <small>Any map that fits</small>
+              <small>Any map sized for {seated} players</small>
             </button>
             <button type="button" className={`choice maker-choice${s.mapId === 'custom' ? ' on' : ''}`} disabled={locked} onClick={() => setPasting((v) => !v)}>
               <span className="choice-art">
