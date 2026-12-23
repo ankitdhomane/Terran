@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actingPlayers, applyAction, autoAct, createGame, legalTownSpots, legalVillageSpots, longestRoadFor, totalPoints, viewFor } from './engine';
-import { canAct, defenceOf, discardLimitFor, guildBlocker, moveSpots, pushTargets, raidStrength, wardenSpots } from './frontier';
+import { canAct, defenceOf, discardLimitFor, capitalSpots, guildBlocker, moveSpots, pushTargets, raidStrength, wardenSpots } from './frontier';
 import { DEFAULT_SETTINGS, GOODS, RESOURCES, countGoods, countTotal, emptyCounts, type GameSettings, type GameState } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
@@ -155,18 +155,40 @@ describe('guilds and capitals', () => {
     rich(s, b);
     s.players.find((p) => p.id === a)!.frontier!.guilds.order = 3;
     s.players.find((p) => p.id === b)!.frontier!.guilds.order = 4;
-    s = applyAction(s, a, { type: 'buyGuildLevel', guild: 'order' });
+    s = applyAction(s, a, { type: 'buyGuildLevel', guild: 'order', vertex: capitalSpots(s, a)[0] });
     // b already had level 4 but was never given it here, so a (first to buy level 4) takes it.
     expect(s.frontier!.capitals.order?.owner).toBe(a);
     expect(totalPoints(s, a)).toBe(5);
     // b reaches 5 while a is at 4: b takes it.
     s.current = s.players.findIndex((p) => p.id === b);
-    s = applyAction(s, b, { type: 'buyGuildLevel', guild: 'order' });
+    s = applyAction(s, b, { type: 'buyGuildLevel', guild: 'order', vertex: capitalSpots(s, b)[0] });
     expect(s.frontier!.capitals.order?.owner).toBe(b);
     // Once at 5, nobody can take it.
     s.current = s.players.findIndex((p) => p.id === a);
     s = applyAction(s, a, { type: 'buyGuildLevel', guild: 'order' });
     expect(s.frontier!.capitals.order?.owner).toBe(b);
+  });
+
+  it('puts the capital on the Town the player picks, and charges nothing until they pick one', () => {
+    const s = toMain(ready(3));
+    const me = cur(s);
+    const rival = s.players.find((p) => p.id !== me.id)!;
+    const townsOf = (id: string) => Object.keys(s.buildings).map(Number).filter((v) => s.buildings[v].owner === id && s.buildings[v].kind === 'town');
+    for (const b of Object.values(s.buildings)) if (b.owner === me.id) b.kind = 'town';
+    rich(s, me.id);
+    me.frontier!.guilds.order = 3;
+    me.frontier!.guilds.learning = 3;
+    const [first, second] = townsOf(me.id);
+    const before = me.frontier!.goods.coin;
+    const buy = (vertex?: number) => applyAction(s, me.id, { type: 'buyGuildLevel', guild: 'order', vertex });
+    expect(() => buy()).toThrow(/Pick which/);
+    expect(() => buy(townsOf(rival.id)[0])).toThrow(/Pick which/);
+    expect(s.players[s.current].frontier!.goods.coin).toBe(before);
+    for (const v of [first, second]) expect(buy(v).frontier!.capitals.order).toEqual({ owner: me.id, vertex: v });
+    // A Town that is already a Capital can't take a second one.
+    const t = buy(first);
+    expect(() => applyAction(t, me.id, { type: 'buyGuildLevel', guild: 'learning', vertex: first })).toThrow(/Pick which/);
+    expect(applyAction(t, me.id, { type: 'buyGuildLevel', guild: 'learning', vertex: second }).frontier!.capitals.learning?.vertex).toBe(second);
   });
 
   it('gives Wellspring holders a free resource when a roll gives them nothing', () => {

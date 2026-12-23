@@ -241,7 +241,7 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       { type: 'chaseRobber', vertex: w },
       { type: 'relocateWarden', vertex: rng.next() < 0.2 ? null : wardenSpots(s, id).length ? pick(wardenSpots(s, id)) : anyV() },
       { type: 'buildRampart', vertex: rampartSpots(s, id).length ? pick(rampartSpots(s, id)) : anyV() },
-      { type: 'buyGuildLevel', guild: pick([...GUILDS]) },
+      { type: 'buyGuildLevel', guild: pick([...GUILDS]), ...(rng.next() < 0.7 && { vertex: losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() }) },
       { type: 'loseTown', vertex: losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() },
       { type: 'takeWellspring', resource: pick([...RESOURCES]) },
       ...me.frontier!.cards!.map(

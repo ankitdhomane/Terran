@@ -459,7 +459,7 @@ export type Action =
   | { type: 'chaseRobber'; vertex: number }
   | { type: 'relocateWarden'; vertex: number | null }
   | { type: 'buildRampart'; vertex: number }
-  | { type: 'buyGuildLevel'; guild: Guild }
+  | { type: 'buyGuildLevel'; guild: Guild; vertex?: number } // vertex: the Town that becomes the Capital, when this level earns one
   | { type: 'loseTown'; vertex: number }
   | { type: 'takeWellspring'; resource: Resource }
   | { type: 'takeGold'; resource: Resource }

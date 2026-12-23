@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import { legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, type GameView } from '@shared/engine';
-import { losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '@shared/frontier';
+import { capitalSpots, losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '@shared/frontier';
 import { COSTS, type Player } from '@shared/types';
 import type { Highlights } from './board/BoardView';
 import { affords, asState } from './state';
-import type { Mode } from './types';
+import { capitalGuild, type Mode } from './types';
 
 /** What the board should highlight, and so what a tap on it can do. */
 export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myBuildWindow: boolean, mode: Mode, selected: number | null = null): Highlights {
@@ -21,6 +21,7 @@ export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myB
     if (v.phase === 'pushRelocate') return v.frontier?.displaced?.owner === me.id ? { vertices: wardenSpots(s, me.id) } : {};
     if (myBuildWindow && mode === 'warden') return { vertices: wardenSpots(s, me.id) };
     if (myBuildWindow && mode === 'rampart') return { vertices: rampartSpots(s, me.id) };
+    if (myBuildWindow && capitalGuild(mode)) return { vertices: capitalSpots(s, me.id) };
     if (myBuildWindow && mode === 'moveWarden' && selected !== null) return { vertices: moveSpots(s, me.id, selected) };
     if (myBuildWindow && mode === 'pushWarden' && selected !== null) return { vertices: pushTargets(s, me.id, selected) };
     if (v.phase === 'setup' && myTurn)

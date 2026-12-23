@@ -26,7 +26,7 @@ import { asState } from './state';
 import { TradeOffers } from './trade/TradeOffer';
 import { TradePanel } from './trade/TradePanel';
 import { turnPrompt } from './turnPrompt';
-import type { Act, Mode, ModalKind } from './types';
+import { capitalGuild, type Act, type Mode, type ModalKind } from './types';
 import { useBoardHighlights } from './useBoardHighlights';
 import { FleetRail, FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
@@ -42,12 +42,12 @@ import { RulesCard } from './hud/RulesCard';
 import { Coach } from './hud/Coach';
 import { recordGame, type AchievementId } from '@client/lib/record';
 import { useScrollFade } from '@client/lib/useScrollFade';
-import { discardLimitFor } from '@shared/frontier';
+import { GOOD_NAMES, discardLimitFor, guildPrice } from '@shared/frontier';
 import { CardChoiceModal } from './frontier/CardChoiceModal';
 import { CardPickModal } from './frontier/CardPickModal';
 import { GuildDiscardModal } from './frontier/GuildDiscardModal';
 import { AIM_HINT, aimHighlights, type CardAim } from './frontier/cardPlay';
-import { GOODS, RESOURCES, type GuildCardId } from '@shared/types';
+import { GOODS, GUILD_GOOD, RESOURCES, type GuildCardId } from '@shared/types';
 
 // The results screen only shows when a game ends.
 const PostGame = lazy(() => import('./postgame/PostGame').then((m) => ({ default: m.PostGame })));
@@ -197,6 +197,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   // Defector: the victim taps the warden they give up, then the card's player taps where theirs goes.
   const choice = v.phase === 'cardChoice' && v.frontier?.cardChoice?.queue[0] === me.id ? v.frontier.cardChoice : null;
   const wardenChoice = !replay && (choice?.kind === 'defector' || choice?.kind === 'defectorPlace') ? choice.kind : null;
+  const capitalFor = capitalGuild(mode);
   const onVertex = (vertex: number) => {
     if (aim) return aimAt(vertex);
     if (wardenChoice) return act({ type: 'answerCard', vertex });
@@ -205,6 +206,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     if (v.phase === 'pushRelocate') return act({ type: 'relocateWarden', vertex });
     if (mode === 'warden') return act({ type: 'buildWarden', vertex }, () => setMode(null));
     if (mode === 'rampart') return act({ type: 'buildRampart', vertex }, () => setMode(null));
+    if (capitalFor) return act({ type: 'buyGuildLevel', guild: capitalFor, vertex }, () => setMode(null));
     if (mode === 'moveWarden' && selected !== null) return act({ type: 'moveWarden', from: selected, to: vertex }, () => (setMode(null), setSelected(vertex)));
     if (mode === 'pushWarden' && selected !== null) return act({ type: 'pushWarden', from: selected, target: vertex }, () => (setMode(null), setSelected(vertex)));
     if (mode === 'village') return act({ type: 'buildVillage', vertex }, () => setMode(null));
@@ -307,6 +309,15 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
               <button onClick={() => setAim(null)}>Cancel</button>
             </div>
           )}
+          {/* The level is only paid for once a Town is picked, so backing out costs nothing. */}
+          {capitalFor && !aim && !replay && (
+            <div className="aim-bar capital-bar">
+              <span>
+                Costs {guildPrice(asState(v), me.frontier!.guilds[capitalFor])} {GOOD_NAMES[GUILD_GOOD[capitalFor]]}
+              </span>
+              <button onClick={() => setMode(null)}>Cancel</button>
+            </div>
+          )}
           {wardenChoice === 'defectorPlace' && (
             <div className="aim-bar">
               <span>Tap where your new warden goes, or skip</span>
@@ -314,7 +325,8 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
             </div>
           )}
           {!replay && !error && v.frontier && <RobberNotice v={v} />}
-          {shown.frontier && <FrontierBar v={shown} />}
+          {/* On phones the fleet bar sits over the top of the board, where it could hide a Town you want to pick. */}
+          {shown.frontier && !capitalFor && <FrontierBar v={shown} />}
           {/* Timer on top, the dice under it, then the turn buttons. */}
           <div className="turn-box">
             <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />

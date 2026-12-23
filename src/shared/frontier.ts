@@ -253,23 +253,32 @@ export function guildBlocker(s: GameState, id: string, g: Guild): string | null 
   if (level >= 5) return 'Already at the top level';
   if (!ownsTown(s, id)) return 'You need a Town first';
   const next = level + 1;
-  if (next >= 4 && s.frontier!.capitals[g]?.owner !== id && !freeTownForCapital(s, id)) return 'You need a Town without a Capital';
+  if (next >= 4 && s.frontier!.capitals[g]?.owner !== id && !capitalSpots(s, id).length) return 'You need a Town without a Capital';
   const price = guildPrice(s, level);
   if (p.frontier.goods[GUILD_GOOD[g]] < price) return `You need ${price} ${GOOD_NAMES[GUILD_GOOD[g]]}`;
   return null;
 }
 
-function freeTownForCapital(s: GameState, id: string): number | null {
-  const towns = Object.entries(s.buildings)
-    .filter(([v, b]) => b.owner === id && b.kind === 'town' && !capitalAt(s, Number(v)))
-    .map(([v]) => Number(v));
-  if (!towns.length) return null;
+/** True when this player's next level in a guild raises its Capital, or takes it from a holder below level 5. */
+export function earnsCapital(s: GameState, id: string, g: Guild): boolean {
+  const levelOf = (who: string) => s.players.find((p) => p.id === who)?.frontier?.guilds[g] ?? 0;
+  const next = levelOf(id) + 1;
+  const cap = s.frontier?.capitals[g];
+  if (next !== 4 && next !== 5) return false;
+  return !cap || (cap.owner !== id && next === 5 && levelOf(cap.owner) < 5);
+}
+
+/** Towns that can become a Capital: any of the player's Towns that isn't one already. */
+export const capitalSpots = losableTowns;
+
+/** The Town bots turn into a Capital: the one on the best numbers. */
+export function bestCapitalSpot(s: GameState, id: string): number {
   const pips = (v: number) =>
     s.board.vertices[v].tiles.reduce((n, t) => {
       const num = s.board.tiles[t].number;
       return n + (num === null ? 0 : 6 - Math.abs(7 - num));
     }, 0);
-  return towns.reduce((a, b) => (pips(b) > pips(a) ? b : a));
+  return capitalSpots(s, id).reduce((a, b) => (pips(b) > pips(a) ? b : a));
 }
 
 /** Caravan or the Trader can make a card trade 2 for 1 this turn. */
@@ -649,6 +658,9 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       const g = action.guild;
       const why = guildBlocker(s, me.id, g);
       if (why) fail(why);
+      // The player picks the Town, so nothing is paid until they have.
+      const earns = earnsCapital(s, me.id, g);
+      if (earns && (action.vertex === undefined || !capitalSpots(s, me.id).includes(action.vertex))) fail('Pick which of your Towns becomes the Capital');
       const mine = pf(me);
       const cost = guildPrice(s, mine.guilds[g]);
       if (f.turnEffects?.scaffolding === 'ready') f.turnEffects.scaffolding = 'used';
@@ -657,12 +669,10 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       const level = ++mine.guilds[g];
       c.log(`${me.name} raises ${GUILD_NAMES[g]} to level ${level}.`, me.id);
       if (level === 3) c.log(`${me.name} unlocks ${PERK_NAMES[g]}.`, me.id);
-      const cap = f.capitals[g];
-      const holder = cap ? s.players.find((p) => p.id === cap.owner)! : null;
-      const earns = level >= 4 && (!cap || (cap.owner !== me.id && level === 5 && pf(holder!).guilds[g] < 5));
       if (earns) {
-        const v = freeTownForCapital(s, me.id)!;
-        f.capitals[g] = { owner: me.id, vertex: v };
+        const cap = f.capitals[g];
+        const holder = cap && s.players.find((p) => p.id === cap.owner);
+        f.capitals[g] = { owner: me.id, vertex: action.vertex! };
         c.log(holder ? `${me.name} takes the ${GUILD_NAMES[g]} Capital from ${holder.name}.` : `${me.name} raises the ${GUILD_NAMES[g]} Capital.`, me.id);
       }
       break;

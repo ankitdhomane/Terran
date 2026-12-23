@@ -846,6 +846,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .point-card { width: 34px; height: 48px; font-size: .8rem; }
   .robber-notice { font-size: .78rem; padding: 7px 12px; max-width: 86vw; }
   .aim-bar { bottom: 8px; font-size: .8rem; }
+  .aim-bar.capital-bar { left: 45%; }
 }
 /* With Guild cards in the row, let it scroll sideways rather than squeeze the resource cards under them. */
 .dock-cards:has(.guild-hand) .hand { flex-shrink: 0; }

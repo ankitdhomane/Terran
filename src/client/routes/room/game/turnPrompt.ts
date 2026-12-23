@@ -52,6 +52,9 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
     rampart: 'Tap one of your Towns to build a Rampart',
     moveWarden: 'Tap where your warden moves',
     pushWarden: 'Tap the rival warden to push',
+    'capital-learning': 'Pick a Town for your Learning Capital',
+    'capital-commerce': 'Pick a Town for your Commerce Capital',
+    'capital-order': 'Pick a Town for your Order Capital',
   };
   if (mode) return MODE_TEXT[mode];
   return myTurn ? 'Trade, build, or end your turn' : `${current.name}'s turn`;

@@ -181,7 +181,7 @@ export function parseAction(input: unknown): Action {
     case 'relocateWarden':
       return { type: a.type, vertex: a.vertex === null ? null : int(a.vertex, 'vertex') };
     case 'buyGuildLevel':
-      return { type: a.type, guild: guild(a.guild) };
+      return a.vertex == null ? { type: a.type, guild: guild(a.guild) } : { type: a.type, guild: guild(a.guild), vertex: int(a.vertex, 'vertex') };
     case 'takeWellspring':
     case 'takeGold':
       return { type: a.type, resource: resource(a.resource, 'resource') };
