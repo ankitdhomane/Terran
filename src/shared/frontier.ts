@@ -539,9 +539,16 @@ const FRONTIER_ACTIONS = new Set<Action['type']>([
   'relocateWarden',
   'buildRampart',
   'buyGuildLevel',
+  'placeCapital',
   'loseTown',
   'takeWellspring',
 ]);
+
+/** What a player may still do while they owe a Town for a Capital: only picks that are waiting on them anyway. */
+const WHILE_PLACING_CAPITAL: ReadonlySet<Action['type']> = new Set<Action['type']>(['placeCapital', 'takeWellspring', 'takeGold', 'discardGuildCard', 'cancelTrade']);
+
+export const mustPlaceCapitalFirst = (s: GameState, id: string, a: Action) =>
+  s.frontier?.pendingCapital?.player === id && !WHILE_PLACING_CAPITAL.has(a.type);
 
 export const isFrontierAction = (a: Action) => FRONTIER_ACTIONS.has(a.type);
 
@@ -658,9 +665,7 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       const g = action.guild;
       const why = guildBlocker(s, me.id, g);
       if (why) fail(why);
-      // The player picks the Town, so nothing is paid until they have.
       const earns = earnsCapital(s, me.id, g);
-      if (earns && (action.vertex === undefined || !capitalSpots(s, me.id).includes(action.vertex))) fail('Pick which of your Towns becomes the Capital');
       const mine = pf(me);
       const cost = guildPrice(s, mine.guilds[g]);
       if (f.turnEffects?.scaffolding === 'ready') f.turnEffects.scaffolding = 'used';
@@ -669,12 +674,18 @@ export function applyFrontierAction(s: GameState, action: Action, c: ActionCtx) 
       const level = ++mine.guilds[g];
       c.log(`${me.name} raises ${GUILD_NAMES[g]} to level ${level}.`, me.id);
       if (level === 3) c.log(`${me.name} unlocks ${PERK_NAMES[g]}.`, me.id);
-      if (earns) {
-        const cap = f.capitals[g];
-        const holder = cap && s.players.find((p) => p.id === cap.owner);
-        f.capitals[g] = { owner: me.id, vertex: action.vertex! };
-        c.log(holder ? `${me.name} takes the ${GUILD_NAMES[g]} Capital from ${holder.name}.` : `${me.name} raises the ${GUILD_NAMES[g]} Capital.`, me.id);
-      }
+      if (earns) f.pendingCapital = { player: me.id, guild: g };
+      break;
+    }
+    case 'placeCapital': {
+      if (f.pendingCapital?.player !== me.id) fail('You have no Capital to place');
+      const g = f.pendingCapital!.guild;
+      if (!capitalSpots(s, me.id).includes(action.vertex)) fail('Pick one of your Towns that is not a Capital yet');
+      const cap = f.capitals[g];
+      const holder = cap && s.players.find((p) => p.id === cap.owner);
+      f.capitals[g] = { owner: me.id, vertex: action.vertex };
+      f.pendingCapital = null;
+      c.log(holder ? `${me.name} takes the ${GUILD_NAMES[g]} Capital from ${holder.name}.` : `${me.name} raises the ${GUILD_NAMES[g]} Capital.`, me.id);
       break;
     }
     case 'loseTown': {
@@ -724,6 +735,7 @@ export function frontierActors(s: GameState): string[] | null {
 export function defaultFrontierAction(s: GameState, id: string): Action | null {
   const f = s.frontier;
   if (!f) return null;
+  if (f.pendingCapital?.player === id) return { type: 'placeCapital', vertex: bestCapitalSpot(s, id) };
   if (s.phase === 'raidLoss' && f.pendingLoss.includes(id)) {
     const towns = losableTowns(s, id);
     const value = (v: number) => (f.ramparts[v] ? 100 : 0) + s.board.vertices[v].tiles.length;

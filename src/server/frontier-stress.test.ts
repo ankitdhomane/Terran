@@ -58,6 +58,11 @@ function check(s: GameState, goodsTotal: number) {
     expect(s.buildings[+v]?.kind, `rampart not under a town at ${v}`).toBe('town');
     expect(s.buildings[+v]?.owner).toBe(owner);
   }
+  const owed = f.pendingCapital;
+  if (owed) {
+    expect(actingPlayers(s), 'only the player to act can owe a Capital').toEqual([owed.player]);
+    expect(losableTowns(s, owed.player).length).toBeGreaterThan(0);
+  }
   const capVertices = new Set<number>();
   for (const g of GUILDS) {
     const c = f.capitals[g];
@@ -80,7 +85,7 @@ function check(s: GameState, goodsTotal: number) {
   } else expect(f.pendingLoss).toEqual([]);
   for (const id of f.pendingWellspring) expect(s.players.find((p) => p.id === id)!.frontier!.guilds.learning).toBeGreaterThanOrEqual(3);
   if (s.phase === 'pushRelocate') expect(f.displaced).not.toBeNull();
-  else expect(f.displaced).toBeNull();
+  else if (s.phase !== 'ended') expect(f.displaced).toBeNull(); // a push can win the game, and then nobody moves the pushed warden
   // Every Guild card is in a deck or with a player: 18 per guild.
   for (const g of GUILDS) {
     const inHands = s.players.reduce((n, p) => n + [...p.frontier!.cards!, ...p.frontier!.pointCards!].filter((c) => CARD_GUILD[c] === g).length, 0);
@@ -241,7 +246,8 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       { type: 'chaseRobber', vertex: w },
       { type: 'relocateWarden', vertex: rng.next() < 0.2 ? null : wardenSpots(s, id).length ? pick(wardenSpots(s, id)) : anyV() },
       { type: 'buildRampart', vertex: rampartSpots(s, id).length ? pick(rampartSpots(s, id)) : anyV() },
-      { type: 'buyGuildLevel', guild: pick([...GUILDS]), ...(rng.next() < 0.7 && { vertex: losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() }) },
+      { type: 'buyGuildLevel', guild: pick([...GUILDS]) },
+      { type: 'placeCapital', vertex: rng.next() < 0.7 && losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() },
       { type: 'loseTown', vertex: losableTowns(s, id).length ? pick(losableTowns(s, id)) : anyV() },
       { type: 'takeWellspring', resource: pick([...RESOURCES]) },
       ...me.frontier!.cards!.map(

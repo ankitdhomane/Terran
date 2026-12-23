@@ -40,6 +40,8 @@ import {
 } from './types';
 import { parseAction } from './validate';
 import {
+  capitalSpots,
+  mustPlaceCapitalFirst,
   applyFrontierAction,
   blockedFor,
   cardPool,
@@ -759,6 +761,7 @@ export function applyAction(state: GameState, playerId: string, input: Action, n
   const s: GameState = structuredClone(state);
   const rng = new Rng(s.rng);
   const me = playerById(s, playerId) ?? fail('You are not in this game');
+  if (mustPlaceCapitalFirst(s, playerId, action)) fail('Pick a Town for your Capital first');
   s.trades ??= [];
   expireTrades(s, now);
   const isCurrent = currentPlayer(s).id === playerId;
@@ -1288,6 +1291,12 @@ export function autoAct(state: GameState, now = Date.now()): GameState {
   const rng = new Rng(s.rng ^ now);
   const pick = <T>(arr: T[]) => arr[rng.int(arr.length)];
   const cur = currentPlayer(s).id;
+  // Out of time with a Capital paid for but not placed: it goes on a random Town, and then the turn ends.
+  const owed = s.frontier?.pendingCapital;
+  if (owed) {
+    s = applyAction(s, owed.player, { type: 'placeCapital', vertex: pick(capitalSpots(s, owed.player)) }, now);
+    if (s.phase === 'ended') return s;
+  }
   switch (s.phase) {
     case 'setup':
       if (s.setupStep!.expect === 'village') s = applyAction(s, cur, { type: 'placeVillage', vertex: pick(legalVillageSpots(s, cur)) }, now);

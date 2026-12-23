@@ -98,6 +98,8 @@ export interface FrontierState {
   wardens: Record<number, Warden>; // vertex -> warden
   ramparts: Record<number, string>; // vertex (a town) -> owner
   capitals: Record<Guild, { owner: string; vertex: number } | null>;
+  /** A Capital just earned and paid for, waiting for its player to pick the Town. They do nothing else until then. */
+  pendingCapital?: { player: string; guild: Guild } | null;
   goodsBank: GoodsCounts;
   /** Players who must pick a town to lose after a failed defence. */
   pendingLoss: string[];
@@ -459,7 +461,8 @@ export type Action =
   | { type: 'chaseRobber'; vertex: number }
   | { type: 'relocateWarden'; vertex: number | null }
   | { type: 'buildRampart'; vertex: number }
-  | { type: 'buyGuildLevel'; guild: Guild; vertex?: number } // vertex: the Town that becomes the Capital, when this level earns one
+  | { type: 'buyGuildLevel'; guild: Guild }
+  | { type: 'placeCapital'; vertex: number } // the Town that becomes the Capital you just earned
   | { type: 'loseTown'; vertex: number }
   | { type: 'takeWellspring'; resource: Resource }
   | { type: 'takeGold'; resource: Resource }

@@ -4,13 +4,15 @@ import { capitalSpots, losableTowns, moveSpots, pushTargets, rampartSpots, warde
 import { COSTS, type Player } from '@shared/types';
 import type { Highlights } from './board/BoardView';
 import { affords, asState } from './state';
-import { capitalGuild, type Mode } from './types';
+import type { Mode } from './types';
 
 /** What the board should highlight, and so what a tap on it can do. */
 export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myBuildWindow: boolean, mode: Mode, selected: number | null = null): Highlights {
   return useMemo(() => {
     const s = asState(v);
     // Frontier choices that come to you even off your turn.
+    const owed = v.frontier?.pendingCapital;
+    if (owed) return owed.player === me.id ? { vertices: capitalSpots(s, me.id) } : {};
     if (v.phase === 'raidLoss') return v.frontier?.pendingLoss.includes(me.id) ? { vertices: losableTowns(s, me.id) } : {};
     const ch = v.frontier?.cardChoice;
     if (v.phase === 'cardChoice' && ch?.queue[0] === me.id) {
@@ -21,7 +23,6 @@ export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myB
     if (v.phase === 'pushRelocate') return v.frontier?.displaced?.owner === me.id ? { vertices: wardenSpots(s, me.id) } : {};
     if (myBuildWindow && mode === 'warden') return { vertices: wardenSpots(s, me.id) };
     if (myBuildWindow && mode === 'rampart') return { vertices: rampartSpots(s, me.id) };
-    if (myBuildWindow && capitalGuild(mode)) return { vertices: capitalSpots(s, me.id) };
     if (myBuildWindow && mode === 'moveWarden' && selected !== null) return { vertices: moveSpots(s, me.id, selected) };
     if (myBuildWindow && mode === 'pushWarden' && selected !== null) return { vertices: pushTargets(s, me.id, selected) };
     if (v.phase === 'setup' && myTurn)

@@ -1,4 +1,5 @@
 import type { GameView } from '@shared/engine';
+import { GUILD_NAMES } from '@shared/frontier';
 import type { Player } from '@shared/types';
 import type { Mode } from './types';
 
@@ -10,6 +11,8 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
   if (v.phase === 'ended') return `${nameOf(v.winner!)} wins!`;
   // Frontier: the second opening placement is a Town.
   const piece = v.frontier && v.setupStep?.round === 1 ? 'Town' : 'Village';
+  const owed = v.frontier?.pendingCapital;
+  if (owed) return owed.player === me.id ? `Pick a Town for your ${GUILD_NAMES[owed.guild]} Capital` : `${nameOf(owed.player)} is picking a Town for a Capital`;
   if (v.phase === 'raidLoss')
     return v.frontier?.pendingLoss.includes(me.id) ? 'The raiders won: tap the Town you will lose' : 'Waiting for players to give up a Town';
   if (v.phase === 'pushRelocate')
@@ -52,9 +55,6 @@ export function turnPrompt(v: GameView, me: Player, mode: Mode): string {
     rampart: 'Tap one of your Towns to build a Rampart',
     moveWarden: 'Tap where your warden moves',
     pushWarden: 'Tap the rival warden to push',
-    'capital-learning': 'Pick a Town for your Learning Capital',
-    'capital-commerce': 'Pick a Town for your Commerce Capital',
-    'capital-order': 'Pick a Town for your Order Capital',
   };
   if (mode) return MODE_TEXT[mode];
   return myTurn ? 'Trade, build, or end your turn' : `${current.name}'s turn`;

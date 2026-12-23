@@ -6,8 +6,6 @@
 import { FLAG_PHASES, applyAction, bankRate, fogAtRoad, legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, specialBuildOn } from '../shared/engine';
 import {
   defaultFrontierAction,
-  bestCapitalSpot,
-  earnsCapital,
   guildBlocker,
   isFrontier,
   promoteBlocker,
@@ -436,10 +434,7 @@ function frontierTries(s: GameState, me: Player): Action[] {
   }
   // Spend goods on the guild it holds the most goods for.
   const guilds = [...GUILDS].sort((a, b) => me.frontier!.goods[GUILD_GOOD[b]] - me.frontier!.goods[GUILD_GOOD[a]]);
-  for (const g of guilds) {
-    if (guildBlocker(s, me.id, g)) continue;
-    out.push({ type: 'buyGuildLevel', guild: g, ...(earnsCapital(s, me.id, g) && { vertex: bestCapitalSpot(s, me.id) }) });
-  }
+  for (const g of guilds) if (!guildBlocker(s, me.id, g)) out.push({ type: 'buyGuildLevel', guild: g });
   if (countTotal(me.hand) > s.settings.discardLimit - 1 && affords(me, FRONTIER_COSTS.rampart)) {
     const spots = rampartSpots(s, me.id);
     if (spots.length) out.push({ type: 'buildRampart', vertex: spots[0] });

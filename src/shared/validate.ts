@@ -173,6 +173,7 @@ export function parseAction(input: unknown): Action {
     case 'chaseRobber':
     case 'buildRampart':
     case 'loseTown':
+    case 'placeCapital':
       return { type: a.type, vertex: int(a.vertex, 'vertex') };
     case 'moveWarden':
       return { type: a.type, from: int(a.from, 'vertex'), to: int(a.to, 'vertex') };
@@ -181,7 +182,7 @@ export function parseAction(input: unknown): Action {
     case 'relocateWarden':
       return { type: a.type, vertex: a.vertex === null ? null : int(a.vertex, 'vertex') };
     case 'buyGuildLevel':
-      return a.vertex == null ? { type: a.type, guild: guild(a.guild) } : { type: a.type, guild: guild(a.guild), vertex: int(a.vertex, 'vertex') };
+      return { type: a.type, guild: guild(a.guild) };
     case 'takeWellspring':
     case 'takeGold':
       return { type: a.type, resource: resource(a.resource, 'resource') };

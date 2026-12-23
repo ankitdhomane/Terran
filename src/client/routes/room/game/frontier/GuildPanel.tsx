@@ -1,5 +1,5 @@
 import type { GameView } from '@shared/engine';
-import { GOOD_NAMES, GUILD_NAMES, PERK_NAMES, earnsCapital, guildBlocker, guildPrice, rampartCount, rampartSpots } from '@shared/frontier';
+import { GOOD_NAMES, GUILD_NAMES, PERK_NAMES, guildBlocker, guildPrice, rampartCount, rampartSpots } from '@shared/frontier';
 import { FRONTIER_COSTS, FRONTIER_LIMITS, GUILDS, GUILD_GOOD, type Guild, type Player } from '@shared/types';
 import { ResCard } from '@client/components/ResCard';
 import { GUILD_COLOR } from '@client/lib/resources';
@@ -48,13 +48,7 @@ export function GuildPanel(p: { v: GameView; me: Player; canBuild: boolean; act:
                 {holder ? ` Capital: ${holder.id === me.id ? 'yours' : holder.name}.` : ' Level 4 raises the Capital (+2).'}
               </small>
             </div>
-            <button className="primary guild-buy" disabled={!p.canBuild || !!why} title={why ?? undefined} onClick={() => {
-                // A level that earns the Capital first asks which Town it goes on.
-                if (!earnsCapital(s, me.id, g)) return act({ type: 'buyGuildLevel', guild: g });
-                p.setMode(`capital-${g}`);
-                p.close();
-              }}
-            >
+            <button className="primary guild-buy" disabled={!p.canBuild || !!why} title={why ?? undefined} onClick={() => act({ type: 'buyGuildLevel', guild: g })}>
               {level >= 5 ? 'Top' : `Level ${level + 1}`}
               {level < 5 && <small>{guildPrice(s, level)} {GOOD_NAMES[GUILD_GOOD[g]]}</small>}
             </button>

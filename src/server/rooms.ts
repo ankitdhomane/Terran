@@ -3,10 +3,10 @@
 import { GameError, actingPlayers, applyAction, autoAct, bankRate, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
 import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
-import { DEFAULT_SETTINGS, GOODS, GUILDS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type Guild, type MapId } from '../shared/types';
+import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
 import { MAPS, mapAllows } from '../shared/maps';
 import { decodeCustom } from '../shared/customMap';
-import { capitalSpots, earnsCapital, guildBlocker, isFrontier } from '../shared/frontier';
+import { isFrontier } from '../shared/frontier';
 import { redealFog } from '../shared/board';
 import { Rng } from '../shared/rng';
 
@@ -49,8 +49,6 @@ export interface Room {
   diceShoe?: number[];
   /** The board as it was dealt at the start of the current game, before any Surveyor swaps, for a same-map rematch. */
   startBoard?: GameState['board'];
-  /** Frontier: a player choosing the Town for a Capital, so running out of time can choose for them. */
-  capitalPick?: { player: string; guild: Guild; turn: number } | null;
   /** The player looking at a card before rolling holds the dice until `until`. */
   rollHold?: { phaseStartedAt: number; until: number } | null;
   /** When the host paused the game, or null while it runs. */
@@ -434,17 +432,6 @@ export class RoomManager {
     this.events.onGame(room);
   }
 
-  /** Remembers that a player is choosing the Town for a Capital (or, with null, that they stopped). */
-  pickingCapital(room: Room, playerId: string, guild: Guild | null) {
-    const g = room.game;
-    if (guild === null) {
-      if (room.capitalPick?.player === playerId) room.capitalPick = null;
-      return;
-    }
-    if (!g || !GUILDS.includes(guild) || !canBuyCapital(g, playerId, guild)) return;
-    room.capitalPick = { player: playerId, guild, turn: g.turnNumber };
-  }
-
   /** The host pauses or resumes the game. Timers stop while paused and pick up where they were. */
   pause(room: Room, playerId: string, paused: boolean) {
     // If the host is gone, anyone still at the table may resume, so a paused game is never stuck.
@@ -644,9 +631,7 @@ export class RoomManager {
   private timeout(room: Room) {
     if (!room.game || room.pausedAt) return;
     try {
-      const g = finishCapitalPick(room.game, room.capitalPick);
-      room.capitalPick = null;
-      room.game = g.phase === 'ended' ? g : autoAct(g);
+      room.game = autoAct(room.game);
     } catch (e) {
       console.error('autoAct failed', e);
       // Never leave a room frozen with no timer running: try again shortly.
@@ -677,19 +662,6 @@ export class RoomManager {
 const fail = (msg: string): never => {
   throw new GameError(msg);
 };
-
-/** True when this player may build now and their next level in this guild earns its Capital. */
-function canBuyCapital(g: GameState, id: string, guild: Guild) {
-  const builder = g.phase === 'main' ? g.current : g.phase === 'extraBuild' ? g.extraBuilder : null;
-  return builder !== null && g.players[builder].id === id && !guildBlocker(g, id, guild) && earnsCapital(g, id, guild);
-}
-
-/** Time ran out while a player was choosing the Town for a Capital: buy the level and put it on a random one. */
-function finishCapitalPick(g: GameState, pick: Room['capitalPick'], now = Date.now()): GameState {
-  if (!pick || pick.turn !== g.turnNumber || !canBuyCapital(g, pick.player, pick.guild)) return g;
-  const towns = capitalSpots(g, pick.player);
-  return applyAction(g, pick.player, { type: 'buyGuildLevel', guild: pick.guild, vertex: towns[new Rng(g.rng ^ now).int(towns.length)] }, now);
-}
 
 const humansOnline = (room: Room) => room.members.some((m) => !m.bot && m.connected);
 
