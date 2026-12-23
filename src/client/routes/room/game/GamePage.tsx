@@ -59,7 +59,9 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const current = v.players[v.current];
   const myTurn = current.id === v.you;
   const acting = actingPlayers(asState(v));
-  const myBuildWindow = (v.phase === 'main' && myTurn) || (v.phase === 'extraBuild' && v.extraBuilder !== null && v.players[v.extraBuilder].id === v.you);
+  /** Frontier: you bought a Capital and pick its Town now, before anything else. */
+  const placingCapital = v.phase !== 'ended' && v.frontier?.pendingCapital?.player === v.you;
+  const myBuildWindow = !placingCapital && ((v.phase === 'main' && myTurn) || (v.phase === 'extraBuild' && v.extraBuilder !== null && v.players[v.extraBuilder].id === v.you));
 
   const isHost = room.hostId === v.you;
   const cardsRow = useScrollFade<HTMLDivElement>();
@@ -136,6 +138,13 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     if (!(v.phase === 'main' && myTurn)) setAim(null);
     if (myCards.length <= 4) setCardDiscard(false);
   }, [v.phase, myTurn, myCards.length]);
+  // A Capital to place comes first: close whatever is open so your Towns are in view.
+  useEffect(() => {
+    if (!placingCapital) return;
+    setModal(null);
+    setCardModal(null);
+    setAim(null);
+  }, [placingCapital]);
   // Drop the picked warden if it is gone (pushed, or moved to another spot).
   useEffect(() => {
     if (selected !== null && v.frontier?.wardens[selected]?.owner !== me.id) setSelected(null);
@@ -198,6 +207,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   const choice = v.phase === 'cardChoice' && v.frontier?.cardChoice?.queue[0] === me.id ? v.frontier.cardChoice : null;
   const wardenChoice = !replay && (choice?.kind === 'defector' || choice?.kind === 'defectorPlace') ? choice.kind : null;
   const onVertex = (vertex: number) => {
+    if (placingCapital) return act({ type: 'placeCapital', vertex });
     if (aim) return aimAt(vertex);
     if (wardenChoice) return act({ type: 'answerCard', vertex });
     if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
@@ -237,7 +247,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
   // Rolling is done by tapping the dice themselves, which beat while it is your roll.
   const extras: RoomExtras = { series: room.series, wishes: update.wishes ?? [], skew };
   const primary: { label: string; action: () => void } | null =
-    v.phase === 'main' && myTurn
+    v.phase === 'main' && myTurn && !placingCapital
       ? { label: 'End turn', action: () => (myCards.length > 4 ? setCardDiscard(true) : act({ type: 'endTurn' }, closeModal)) }
       : v.phase === 'extraBuild' && myBuildWindow
         ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
@@ -314,7 +324,8 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
             </div>
           )}
           {!replay && !error && v.frontier && <RobberNotice v={v} />}
-          {shown.frontier && <FrontierBar v={shown} />}
+          {/* On phones the fleet bar sits over the top of the board, where it could hide a Town you want to pick. */}
+          {shown.frontier && !placingCapital && <FrontierBar v={shown} />}
           {/* Timer on top, the dice under it, then the turn buttons. */}
           <div className="turn-box">
             <Countdown deadline={update.deadline} serverNow={update.serverNow} mine={!replay && acting.includes(me.id)} />
@@ -374,7 +385,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           <ActionBar
             v={v}
             me={me}
-            myTurn={myTurn}
+            myTurn={myTurn && !placingCapital}
             myBuildWindow={myBuildWindow}
             mode={mode}
             setMode={(m) => (setMode(m), m === 'warden' && setSelected(null))}

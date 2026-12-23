@@ -173,6 +173,7 @@ export function parseAction(input: unknown): Action {
     case 'chaseRobber':
     case 'buildRampart':
     case 'loseTown':
+    case 'placeCapital':
       return { type: a.type, vertex: int(a.vertex, 'vertex') };
     case 'moveWarden':
       return { type: a.type, from: int(a.from, 'vertex'), to: int(a.to, 'vertex') };

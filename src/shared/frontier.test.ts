@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actingPlayers, applyAction, autoAct, createGame, legalTownSpots, legalVillageSpots, longestRoadFor, totalPoints, viewFor } from './engine';
-import { canAct, defenceOf, discardLimitFor, guildBlocker, moveSpots, pushTargets, raidStrength, wardenSpots } from './frontier';
+import { canAct, defenceOf, discardLimitFor, capitalSpots, guildBlocker, moveSpots, pushTargets, raidStrength, wardenSpots } from './frontier';
 import { DEFAULT_SETTINGS, GOODS, RESOURCES, countGoods, countTotal, emptyCounts, type GameSettings, type GameState } from './types';
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
@@ -156,17 +156,64 @@ describe('guilds and capitals', () => {
     s.players.find((p) => p.id === a)!.frontier!.guilds.order = 3;
     s.players.find((p) => p.id === b)!.frontier!.guilds.order = 4;
     s = applyAction(s, a, { type: 'buyGuildLevel', guild: 'order' });
+    s = applyAction(s, a, { type: 'placeCapital', vertex: capitalSpots(s, a)[0] });
     // b already had level 4 but was never given it here, so a (first to buy level 4) takes it.
     expect(s.frontier!.capitals.order?.owner).toBe(a);
     expect(totalPoints(s, a)).toBe(5);
     // b reaches 5 while a is at 4: b takes it.
     s.current = s.players.findIndex((p) => p.id === b);
     s = applyAction(s, b, { type: 'buyGuildLevel', guild: 'order' });
+    s = applyAction(s, b, { type: 'placeCapital', vertex: capitalSpots(s, b)[0] });
     expect(s.frontier!.capitals.order?.owner).toBe(b);
     // Once at 5, nobody can take it.
     s.current = s.players.findIndex((p) => p.id === a);
     s = applyAction(s, a, { type: 'buyGuildLevel', guild: 'order' });
     expect(s.frontier!.capitals.order?.owner).toBe(b);
+  });
+
+  /** The current player in their main phase, with 2 Towns and the goods for level 4 in Order. */
+  const beforeLevel4 = () => {
+    const s = toMain(ready(3));
+    const me = cur(s);
+    for (const b of Object.values(s.buildings)) if (b.owner === me.id) b.kind = 'town';
+    me.frontier!.goods.coin = 4;
+    me.frontier!.guilds.order = 3;
+    return { s, me: me.id, towns: capitalSpots(s, me.id) };
+  };
+
+  it('charges for level 4 at once, then waits for the player to pick the Town', () => {
+    const { s, me, towns } = beforeLevel4();
+    const rivalTown = capitalSpots(s, s.players.find((p) => p.id !== me)!.id)[0];
+    const bought = applyAction(s, me, { type: 'buyGuildLevel', guild: 'order' });
+    const p = cur(bought);
+    expect([p.frontier!.guilds.order, p.frontier!.goods.coin]).toEqual([4, 0]);
+    expect(bought.frontier!.capitals.order).toBeNull();
+    // Nothing else until the Town is picked.
+    expect(() => applyAction(bought, me, { type: 'endTurn' })).toThrow(/Pick a Town/);
+    expect(() => applyAction(bought, me, { type: 'placeCapital', vertex: rivalTown })).toThrow(/Pick one of your Towns/);
+    expect(towns).toHaveLength(2);
+    for (const vertex of towns) {
+      const t = applyAction(bought, me, { type: 'placeCapital', vertex });
+      expect(t.frontier!.capitals.order).toEqual({ owner: me, vertex });
+      expect(() => applyAction(t, me, { type: 'placeCapital', vertex })).toThrow(/no Capital/);
+      expect(applyAction(t, me, { type: 'endTurn' }).turnNumber).toBe(s.turnNumber + 1);
+    }
+  });
+
+  it('uses a random Town when time runs out after buying, and buys nothing when it runs out before', () => {
+    const { s, me, towns } = beforeLevel4();
+    const idle = autoAct(s, 5000);
+    expect(idle.frontier!.capitals.order).toBeNull();
+    expect(idle.players.find((p) => p.id === me)!.frontier!.goods.coin).toBe(4);
+    const bought = applyAction(s, me, { type: 'buyGuildLevel', guild: 'order' });
+    const used = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      const t = autoAct(bought, 5000 + i);
+      expect(t.frontier!.capitals.order?.owner).toBe(me);
+      expect(t.turnNumber).toBe(s.turnNumber + 1);
+      used.add(t.frontier!.capitals.order!.vertex);
+    }
+    expect([...used].sort()).toEqual([...towns].sort());
   });
 
   it('gives Wellspring holders a free resource when a roll gives them nothing', () => {
