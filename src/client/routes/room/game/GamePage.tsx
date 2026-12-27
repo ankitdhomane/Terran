@@ -25,6 +25,7 @@ import { SidePanel } from './sidebar/SidePanel';
 import { asState } from './state';
 import { TradeOffers } from './trade/TradeOffer';
 import { TradePanel } from './trade/TradePanel';
+import { TapGuard } from './tapGuard';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
 import { useBoardHighlights } from './useBoardHighlights';
@@ -165,14 +166,18 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     return () => clearTimeout(t);
   }, [error]);
 
-  const act: Act = (a, after) =>
+  const [taps] = useState(() => new TapGuard());
+  const act: Act = (a, after) => {
+    const settle = taps.move(Date.now());
     socket.emit('action', a, (r) => {
+      settle(r.ok, Date.now());
       if (!r.ok) setError(r.error);
       else {
         setError('');
         after?.();
       }
     });
+  };
 
   const boardHighlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
   const highlights = aim ? aimHighlights(v, me.id, aim) : boardHighlights;
@@ -252,10 +257,13 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
       : v.phase === 'extraBuild' && myBuildWindow
         ? { label: 'Done building', action: () => act({ type: 'passExtraBuild' }) }
         : null;
+  // End turn keeps its place for the whole of your turn, so the dice don't jump and put it under your finger.
+  const holdPlace = myTurn && !primary && !ended && !replay && v.phase !== 'setup';
 
   return (
     <RoomExtrasContext.Provider value={extras}>
-      <div className="game">
+      {/* Keyboard presses have no position (detail 0), so only real taps are checked for double taps. */}
+      <div className="game" onClickCapture={(e) => e.detail > 0 && !taps.tap(e.clientX, e.clientY, Date.now()) && e.stopPropagation()}>
         <Rail code={room.code} onLeave={() => setModal('leave')}>
           <button className={`rail-btn ${rulesOpen ? 'on' : ''}`} title="Rules at a glance" onClick={() => setRulesOpen(true)}>
             <Icon name="help" />
@@ -344,6 +352,11 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
               {primary && (
                 <button className="primary turn-btn" onClick={primary.action}>
                   {primary.label}
+                </button>
+              )}
+              {holdPlace && (
+                <button className="primary turn-btn placeholder" disabled aria-hidden>
+                  End turn
                 </button>
               )}
               {ended && resultsHidden && !replay && (

@@ -30,7 +30,8 @@ export interface MapDef {
   /** Terrain for the `x` (fog) tiles only, shuffled each game. */
   fogTerrain?: Partial<Record<TerrainType, number>>;
   numbers: number[];
-  harbors: (Resource | null)[]; // null = 3:1
+  /** null = 3:1. At most one 2:1 harbor per resource on a map, except Mistwood and Gold Basin, which are built around theirs (Ankit's rule). */
+  harbors: (Resource | null)[];
   resourceCardsEach: number;
   fortunes: Record<FortuneType, number>;
   /** Harbors on the coast of an inner lake, as opposed to the outer coast (`harbors`). */
@@ -77,6 +78,7 @@ const centred = (rows: number[]) => {
 // size shares them. That keeps the game equally balanced whichever shape the host picks.
 type Contents = Omit<MapDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'randomFrom' | 'layout'>;
 
+// One desert each (Ankit's rule): only Desert Coves, Mistwood and Gold Basin, which are built around theirs, have more.
 export const SMALL: Contents = {
   // 19 tiles, 2-4 players
   terrain: { forest: 4, pasture: 4, field: 4, hills: 3, mountain: 3, wasteland: 1 },
@@ -88,18 +90,18 @@ export const SMALL: Contents = {
 
 export const MEDIUM: Contents = {
   // 30 tiles, 5-6 players
-  terrain: { forest: 6, pasture: 6, field: 6, hills: 5, mountain: 5, wasteland: 2 },
-  numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3)],
-  harbors: [null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore', 'wool'],
+  terrain: { forest: 6, pasture: 6, field: 6, hills: 6, mountain: 5, wasteland: 1 },
+  numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3), 4],
+  harbors: [null, null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore'],
   resourceCardsEach: 24,
   fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
 };
 
 export const LARGE: Contents = {
   // 37 tiles, 7-8 players
-  terrain: { forest: 7, pasture: 7, field: 7, hills: 6, mountain: 7, wasteland: 3 },
-  numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9, 10], 4)],
-  harbors: [null, null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore', 'wool', 'grain'],
+  terrain: { forest: 7, pasture: 7, field: 8, hills: 7, mountain: 7, wasteland: 1 },
+  numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 4)],
+  harbors: [...repeat([null], 8), 'timber', 'clay', 'wool', 'grain', 'ore'],
   resourceCardsEach: 29,
   fortunes: { guard: 26, victoryPoint: 5, roadBuilder: 4, windfall: 4, monopoly: 4 },
 };
@@ -304,7 +306,7 @@ export const MAPS: Record<MapId, MapDef> = {
     ],
     terrain: { forest: 8, hills: 8, pasture: 8, field: 8, mountain: 7 },
     numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9], 5), ...repeat([10], 4)],
-    harbors: [null, null, 'timber', 'clay', 'clay', 'wool', 'wool', 'grain', 'grain', 'ore', 'ore'],
+    harbors: [...repeat([null], 6), 'timber', 'clay', 'wool', 'grain', 'ore'],
     resourceCardsEach: 25,
     fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
   },

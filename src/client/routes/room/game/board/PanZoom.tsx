@@ -58,7 +58,11 @@ export function PanZoom({ children }: { children: ReactNode }) {
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointers.current.set(e.pointerId, local(e));
-    if (pointers.current.size === 1) gesture.current = null;
+    if (pointers.current.size === 1) {
+      gesture.current = null;
+      // Touch screens often send no click after a drag, so a new touch always starts clean, or this tap would be lost.
+      swallowClick.current = false;
+    }
     begin();
   };
 
