@@ -269,6 +269,7 @@ function fuzzGame(seed: number, n: number, settings: GameSettings, maxSteps: num
       { type: 'answerCard', vertex: null },
       { type: 'answerCard', guild: pick([...GUILDS]) },
       { type: 'bankTrade', give: pick([...RESOURCES, ...GOODS]), get: pick([...RESOURCES, ...GOODS]) },
+      { type: 'bankTradeMany', give: { ...emptyCounts(), [pick([...RESOURCES])]: 2 + rng.int(7) }, get: emptyCounts(), getGoods: { ...emptyGoods(), [pick([...GOODS])]: 1 + rng.int(2) } },
       { type: 'discard', cards: emptyCounts(), goods: emptyGoods() },
       { type: 'moveRaider', tile: rng.int(s.board.tiles.length) },
       { type: 'steal', victim: pick(s.players).id },

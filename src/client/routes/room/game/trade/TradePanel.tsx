@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { tradeRate, type GameView } from '@shared/engine';
+import { bankCardsFor, tradeRate, type GameView } from '@shared/engine';
 import { GOODS, RESOURCES, isGood, type Card, type Player } from '@shared/types';
 import { splitCards } from './cards';
 import { Avatar } from '@client/components/Avatar';
@@ -22,17 +22,16 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
   const s = asState(v);
   const rate = Object.fromEntries(cards.map((c) => [c, tradeRate(s, me.id, c)])) as Record<Card, number>;
 
-  // A bank trade is "rate x one resource" for "1 x another".
   const giveKinds = cards.filter((r) => give[r] > 0);
-  const getKinds = cards.filter((r) => get[r] > 0);
-  const bankOk =
-    giveKinds.length === 1 &&
-    getKinds.length === 1 &&
-    giveKinds[0] !== getKinds[0] &&
-    give[giveKinds[0]] === rate[giveKinds[0]] &&
-    get[getKinds[0]] === 1 &&
-    bankHas(getKinds[0]) >= 1;
   const total = (c: Record<Card, number>) => cards.reduce((n, k) => n + c[k], 0);
+  // The bank takes full lots at each card's rate, and gives 1 card of your choice per lot.
+  const bankGives = bankCardsFor(give, (c) => rate[c]);
+  const bankOk = !!bankGives && bankGives === total(get) && !cards.some((r) => get[r] && (give[r] || bankHas(r) < get[r]));
+  const tradeBank = () => {
+    const g = splitCards(give);
+    const w = splitCards(get);
+    act({ type: 'bankTradeMany', give: g.res, get: w.res, ...(g.goods && { giveGoods: g.goods }), ...(w.goods && { getGoods: w.goods }) }, reset);
+  };
   const offerOk = total(give) > 0 && total(get) > 0 && to.length > 0 && !cards.some((r) => give[r] && get[r]);
   const offer = () => {
     const g = splitCards(give);
@@ -106,8 +105,8 @@ export function TradePanel({ v, me, act, close }: { v: GameView; me: Player; act
         <button
           className="bank-btn grow"
           disabled={!bankOk}
-          title="Give the bank its rate of one resource for 1 of another"
-          onClick={() => act({ type: 'bankTrade', give: giveKinds[0], get: getKinds[0] }, reset)}
+          title="Give the bank full sets at your rates and take 1 card for each set"
+          onClick={tradeBank}
         >
           <Icon name="bank" small /> Trade with bank{giveKinds.length === 1 ? ` (${rate[giveKinds[0]]}:1)` : ''}
         </button>

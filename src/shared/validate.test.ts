@@ -46,6 +46,8 @@ describe('parseAction', () => {
     { type: 'playMonopoly', resource: 'gold' },
     { type: 'bankTrade', give: 'ore', get: 'gold' },
     { type: 'bankTrade', give: 'toString', get: 'ore' },
+    { type: 'bankTradeMany', give: { ore: -4 }, get: { wool: 1 } },
+    { type: 'bankTradeMany', give: { ore: 4 }, get: { wool: 0.5 } },
     { type: 'offerTrade', give: {}, get: {}, to: 'b' },
     { type: 'respondTrade', response: 'maybe' },
     { type: 'confirmTrade', with: 42 },

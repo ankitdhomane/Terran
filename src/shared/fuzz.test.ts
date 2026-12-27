@@ -42,6 +42,7 @@ function candidates(s: GameState, id: string, rng: Rng): Action[] {
     { type: 'playWindfall', resources: [r(), r()] },
     { type: 'playMonopoly', resource: r() },
     { type: 'bankTrade', give: r(), get: r() },
+    { type: 'bankTradeMany', give: { ...emptyCounts(), [r()]: 2 + rng.int(7) }, get: randomCounts(rng, 1) },
     { type: 'offerTrade', give: randomCounts(rng, 2), get: randomCounts(rng, 2), to: rng.next() < 0.5 ? null : [pick(others)] },
     { type: 'counterTrade', trade: tradeId(), give: randomCounts(rng, 2), get: randomCounts(rng, 2) },
     { type: 'respondTrade', trade: tradeId(), response: rng.next() < 0.6 ? 'accept' : 'reject' },

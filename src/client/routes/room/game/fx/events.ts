@@ -127,7 +127,7 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
       if (victim) out.push({ type: 'steal', thief: p.id, victim: victim.id });
     } else if (rest.startsWith('buys a Fortune card')) out.push({ type: 'fortuneBuy', player: p.id });
     else if (rest.startsWith('plays ')) out.push({ type: 'fortunePlay', player: p.id });
-    else if (/^trades \d+ \w+ with the bank/.test(rest)) out.push({ type: 'bank', player: p.id });
+    else if (/^trades \d+ [\w +]+ with the bank/.test(rest)) out.push({ type: 'bank', player: p.id });
     else if (/^places a (Scout|Guard|Champion)/.test(rest)) out.push({ type: 'warden', player: p.id, kind: 'place' });
     else if (rest.startsWith('activates a ')) out.push({ type: 'warden', player: p.id, kind: 'activate' });
     else if (rest.startsWith('promotes a warden')) out.push({ type: 'warden', player: p.id, kind: 'promote' });

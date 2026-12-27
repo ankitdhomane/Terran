@@ -441,7 +441,8 @@ export type Action =
   | { type: 'playRoadBuilder' }
   | { type: 'playWindfall'; resources: [Resource, Resource] }
   | { type: 'playMonopoly'; resource: Resource }
-  | { type: 'bankTrade'; give: Card; get: Card }
+  | { type: 'bankTrade'; give: Card; get: Card } // one lot at your rate, for 1 card
+  | { type: 'bankTradeMany'; give: ResourceCounts; get: ResourceCounts; giveGoods?: GoodsCounts; getGoods?: GoodsCounts } // several lots at once
   | { type: 'offerTrade'; give: ResourceCounts; get: ResourceCounts; giveGoods?: GoodsCounts; getGoods?: GoodsCounts; to: string[] | null }
   | { type: 'respondTrade'; trade: number; response: 'accept' | 'reject' }
   | { type: 'counterTrade'; trade: number; give: ResourceCounts; get: ResourceCounts; giveGoods?: GoodsCounts; getGoods?: GoodsCounts } // give/get from the countering player's side

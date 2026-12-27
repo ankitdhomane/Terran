@@ -147,6 +147,8 @@ export function parseAction(input: unknown): Action {
       return { type: a.type, resource: resource(a.resource, 'resource') };
     case 'bankTrade':
       return { type: a.type, give: card(a.give, 'card'), get: card(a.get, 'card') };
+    case 'bankTradeMany':
+      return { type: a.type, give: counts(a.give), get: counts(a.get), ...tradeGoods(a) };
     case 'offerTrade': {
       let to: string[] | null = null;
       if (a.to != null) {

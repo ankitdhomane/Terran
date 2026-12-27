@@ -88,11 +88,13 @@ describe('diffViews log moments', () => {
     after.log.push(
       { t: 5000, player: me.id, text: `${me.name} buys a Fortune card.` },
       { t: 5001, player: me.id, text: `${me.name} trades 4 ore with the bank for 1 wool.` },
+      { t: 5001, player: other.id, text: `${other.name} trades 2 timber + 4 ore with the bank for 1 wool + 1 grain.` },
       { t: 5002, text: `${me.name} steals a card from ${other.name}.` },
     );
     const types = diffViews(before, viewFor(after, me.id));
     expect(types).toContainEqual({ type: 'fortuneBuy', player: me.id });
     expect(types).toContainEqual({ type: 'bank', player: me.id });
+    expect(types).toContainEqual({ type: 'bank', player: other.id });
     expect(types).toContainEqual({ type: 'steal', thief: me.id, victim: other.id });
   });
 

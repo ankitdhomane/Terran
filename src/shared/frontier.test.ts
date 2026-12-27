@@ -121,6 +121,11 @@ describe('dice, goods and production', () => {
     p.frontier!.guilds.commerce = 3;
     const u = applyAction(s, p.id, { type: 'bankTrade', give: 'cloth', get: 'coin' });
     expect(u.players[s.current].frontier!.goods).toMatchObject({ cloth: 0, coin: 1 });
+    // Goods and resources together: 2 cloth at 2:1 and 4 ore at 4:1.
+    p.hand = { ...emptyCounts(), ore: 4 };
+    const w = applyAction(s, p.id, { type: 'bankTradeMany', give: { ...emptyCounts(), ore: 4 }, giveGoods: { charts: 0, cloth: 2, coin: 0 }, get: { ...emptyCounts(), wool: 1 }, getGoods: { charts: 0, cloth: 0, coin: 1 } });
+    expect(w.players[s.current].hand).toEqual({ ...emptyCounts(), wool: 1 });
+    expect(w.players[s.current].frontier!.goods).toMatchObject({ cloth: 0, coin: 1 });
   });
 
   it('hides other players goods and counts them in hand sizes', () => {
