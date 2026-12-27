@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, clampSettings } from './rooms';
+import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, STEAL_MS, clampSettings } from './rooms';
 import { TRADE_ANSWER_MS, applyAction, autoAct, bankRate, legalRoadSpots } from '../shared/engine';
 import { countTotal, emptyCounts } from '../shared/types';
 import { WISH_MS } from '../shared/protocol';
@@ -188,7 +188,7 @@ describe('raider and trade timers', () => {
     return { rooms, room };
   };
 
-  it('moves the Raider for a player who takes more than 10 seconds, even with the turn timer off', () => {
+  it('moves the Raider for a player who runs out of time, even with the turn timer off', () => {
     const { rooms, room } = mainPhase();
     expect(room.game!.phase).toBe('main');
     const cur = room.game!.players[room.game!.current];
@@ -199,6 +199,24 @@ describe('raider and trade timers', () => {
     const before = room.game!.raiderTile;
     vi.advanceTimersByTime(RAIDER_MS + 50);
     expect(room.game!.raiderTile).not.toBe(before);
+    rooms.remove(room);
+  });
+
+  it('gives a fresh timer to pick whom to rob', () => {
+    const { rooms, room } = mainPhase();
+    const g = room.game!;
+    const me = g.players[g.current];
+    const [a, b] = g.players.filter((p) => p !== me);
+    const tile = g.board.tiles.find((t) => t.id !== g.raiderTile && t.vertices.every((v) => !g.buildings[v]))!;
+    g.buildings[tile.vertices[0]] = { owner: a.id, kind: 'village' };
+    g.buildings[tile.vertices[2]] = { owner: b.id, kind: 'village' };
+    a.hand.ore = b.hand.ore = 1;
+    me.fortunes = ['guard'];
+    rooms.act(room, me.id, { type: 'playGuard' });
+    vi.advanceTimersByTime(RAIDER_MS - 1000);
+    rooms.act(room, me.id, { type: 'moveRaider', tile: tile.id });
+    expect(room.game!.phase).toBe('steal');
+    expect(room.deadline).toBe(Date.now() + STEAL_MS);
     rooms.remove(room);
   });
 

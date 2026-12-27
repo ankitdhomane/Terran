@@ -17,8 +17,9 @@ export const AUTO_ROLL_MS = 8_000;
 export const ROLL_HOLD_MS = 30_000;
 /** Shortest gap between two quick reactions from one player. */
 const REACTION_GAP_MS = 1_500;
-/** Moving the Raider and picking whom to rob always has its own short timer, even with the turn timer off. */
-export const RAIDER_MS = 10_000;
+/** Moving the Raider, and then picking whom to rob, each have their own timer, even with the turn timer off. */
+export const RAIDER_MS = 30_000;
+export const STEAL_MS = 15_000;
 /** Any move made with less than this left on the turn timer tops it back up to this much. */
 export const LAST_MOVE_GRACE_MS = 10_000;
 /** How long a lobby seat is held after a dropped connection, so a page reload doesn't lose your room. */
@@ -613,7 +614,7 @@ export class RoomManager {
     const held = room.rollHold?.phaseStartedAt === g.phaseStartedAt ? room.rollHold.until : 0;
     if (autoRoll) deadline = Math.min(deadline ?? Infinity, Math.max(g.phaseStartedAt + AUTO_ROLL_MS, held));
     const raider = g.phase === 'moveRaider' || g.phase === 'steal';
-    if (raider) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + RAIDER_MS);
+    if (raider) deadline = Math.min(deadline ?? Infinity, g.phaseStartedAt + (g.phase === 'steal' ? STEAL_MS : RAIDER_MS));
     if (deadline === null) return;
     room.deadline = limit || autoRoll || raider ? deadline : null;
     room.timer = setTimeout(() => this.timeout(room), Math.max(0, deadline - Date.now()));

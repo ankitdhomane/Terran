@@ -30,7 +30,8 @@ export interface MapDef {
   /** Terrain for the `x` (fog) tiles only, shuffled each game. */
   fogTerrain?: Partial<Record<TerrainType, number>>;
   numbers: number[];
-  harbors: (Resource | null)[]; // null = 3:1
+  /** null = 3:1. At most one 2:1 harbor per resource on a map, lake shore included (Ankit's rule). */
+  harbors: (Resource | null)[];
   resourceCardsEach: number;
   fortunes: Record<FortuneType, number>;
   /** Harbors on the coast of an inner lake, as opposed to the outer coast (`harbors`). */
@@ -77,6 +78,7 @@ const centred = (rows: number[]) => {
 // size shares them. That keeps the game equally balanced whichever shape the host picks.
 type Contents = Omit<MapDef, 'id' | 'name' | 'blurb' | 'minPlayers' | 'maxPlayers' | 'randomFrom' | 'layout'>;
 
+// One desert each (Ankit's rule): only maps drawn round a desert, like Desert Coves, have more.
 export const SMALL: Contents = {
   // 19 tiles, 2-4 players
   terrain: { forest: 4, pasture: 4, field: 4, hills: 3, mountain: 3, wasteland: 1 },
@@ -88,18 +90,18 @@ export const SMALL: Contents = {
 
 export const MEDIUM: Contents = {
   // 30 tiles, 5-6 players
-  terrain: { forest: 6, pasture: 6, field: 6, hills: 5, mountain: 5, wasteland: 2 },
-  numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3)],
-  harbors: [null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore', 'wool'],
+  terrain: { forest: 6, pasture: 6, field: 6, hills: 6, mountain: 5, wasteland: 1 },
+  numbers: [...repeat([2, 12], 2), ...repeat([3, 4, 5, 6, 8, 9, 10, 11], 3), 4],
+  harbors: [null, null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore'],
   resourceCardsEach: 24,
   fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
 };
 
 export const LARGE: Contents = {
   // 37 tiles, 7-8 players
-  terrain: { forest: 7, pasture: 7, field: 7, hills: 6, mountain: 7, wasteland: 3 },
-  numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9, 10], 4)],
-  harbors: [null, null, null, null, null, null, 'timber', 'clay', 'wool', 'grain', 'ore', 'wool', 'grain'],
+  terrain: { forest: 7, pasture: 7, field: 8, hills: 7, mountain: 7, wasteland: 1 },
+  numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 4)],
+  harbors: [...repeat([null], 8), 'timber', 'clay', 'wool', 'grain', 'ore'],
   resourceCardsEach: 29,
   fortunes: { guard: 26, victoryPoint: 5, roadBuilder: 4, windfall: 4, monopoly: 4 },
 };
@@ -237,12 +239,13 @@ export const MAPS: Record<MapId, MapDef> = {
     ],
     // 30 tiles in fog, none of them forest: the 24 forests are all in view.
     // One Gold tile is hidden somewhere out there.
-    terrain: { hills: 7, pasture: 7, field: 7, mountain: 7, wasteland: 1, gold: 1 },
-    // 53 numbers for the 53 tiles that produce.
-    numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
+    // The only desert is the lake's island.
+    terrain: { hills: 8, pasture: 7, field: 7, mountain: 7, gold: 1 },
+    // 54 numbers for the 54 tiles that produce.
+    numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 4), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10, 11],
     harbors: [null, null, null, null, 'clay', 'wool', 'grain', 'ore'],
-    // Timber is all anyone has at first, so the lake shore trades it 2 for 1.
-    lakeHarbors: Array(6).fill('timber'),
+    // Timber is all anyone has at first, so the lake shore is full of harbors: one trades it 2 for 1.
+    lakeHarbors: [...repeat([null], 5), 'timber'],
     resourceCardsEach: 30, // 24 forests: a bigger bank so timber doesn't run dry
     fortunes: { guard: 20, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
     pickOnly: true,
@@ -269,8 +272,8 @@ export const MAPS: Record<MapId, MapDef> = {
     fogTerrain: { mountain: 16, forest: 5, hills: 5, pasture: 5, field: 5 },
     // 57 numbers: 20 coast tiles, 36 in the basin and the Gold tile.
     numbers: [...repeat([2, 12], 3), ...repeat([3, 11], 5), ...repeat([4, 5, 6, 8, 9, 10], 6), 3, 4, 5, 9, 10],
-    // Ore is all out in the basin, so the coasts trade for it 2 for 1.
-    harbors: [null, null, null, null, null, null, null, null, 'ore', 'ore', 'ore', 'ore'],
+    // Ore is all out in the basin, so the only 2:1 harbor trades it.
+    harbors: [...repeat([null], 11), 'ore'],
     harborsOnOpenCoast: true,
     // Like the reference: each coast gets one of each resource plus one extra, and the numbers
     // 4, 5, 9 and 10 plus a 6 or an 8, so the tiles you can see from the start are good ones.
@@ -304,7 +307,7 @@ export const MAPS: Record<MapId, MapDef> = {
     ],
     terrain: { forest: 8, hills: 8, pasture: 8, field: 8, mountain: 7 },
     numbers: [...repeat([2, 12], 2), ...repeat([3, 11], 3), ...repeat([4, 5, 6, 8, 9], 5), ...repeat([10], 4)],
-    harbors: [null, null, 'timber', 'clay', 'clay', 'wool', 'wool', 'grain', 'grain', 'ore', 'ore'],
+    harbors: [...repeat([null], 6), 'timber', 'clay', 'wool', 'grain', 'ore'],
     resourceCardsEach: 25,
     fortunes: { guard: 22, victoryPoint: 5, roadBuilder: 3, windfall: 3, monopoly: 3 },
   },
