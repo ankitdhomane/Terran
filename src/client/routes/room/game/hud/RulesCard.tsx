@@ -92,7 +92,7 @@ export function RulesCard({ v, close }: { v: GameView; close: () => void }) {
                     <b>{GUILD_NAMES[g]}</b> <span className="muted">pays in {GOOD_NAMES[GUILD_GOOD[g]]}</span>
                     <br />
                     <small>
-                      Level 3, {PERK_NAMES[g]}: {PERK_TEXT[g]} Level 4: the guild's Capital (2 points, safe from raids) if nobody has it; level 5 takes it from a holder below 5.
+                      Level 3, {PERK_NAMES[g]}: {PERK_TEXT[g]} Level 4: the guild's Capital on a Town you pick (2 points, safe from raids) if nobody has it; level 5 takes it from a holder below 5.
                     </small>
                   </li>
                 ))}

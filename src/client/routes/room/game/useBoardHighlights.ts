@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { legalRaiderTiles, legalRoadSpots, legalTownSpots, legalVillageSpots, type GameView } from '@shared/engine';
-import { losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '@shared/frontier';
+import { capitalSpots, losableTowns, moveSpots, pushTargets, rampartSpots, wardenSpots } from '@shared/frontier';
 import { COSTS, type Player } from '@shared/types';
 import type { Highlights } from './board/BoardView';
 import { affords, asState } from './state';
@@ -11,6 +11,8 @@ export function useBoardHighlights(v: GameView, me: Player, myTurn: boolean, myB
   return useMemo(() => {
     const s = asState(v);
     // Frontier choices that come to you even off your turn.
+    const owed = v.frontier?.pendingCapital;
+    if (owed) return owed.player === me.id ? { vertices: capitalSpots(s, me.id) } : {};
     if (v.phase === 'raidLoss') return v.frontier?.pendingLoss.includes(me.id) ? { vertices: losableTowns(s, me.id) } : {};
     const ch = v.frontier?.cardChoice;
     if (v.phase === 'cardChoice' && ch?.queue[0] === me.id) {
