@@ -36,7 +36,7 @@ describe('Mistwood (fog of war)', () => {
     // The hidden tiles hold a real mix, gold included.
     const hidden = s.fog!.map((t) => s.board.tiles[t].terrain);
     expect(hidden.filter((t) => t === 'gold')).toHaveLength(1);
-    expect(hidden.filter((t) => t === 'hills')).toHaveLength(8);
+    expect(hidden.filter((t) => t === 'hills')).toHaveLength(7);
     expect(hidden).not.toContain('forest');
     const ended = viewFor({ ...s, phase: 'ended' }, s.players[0].id);
     for (const t of s.fog!) expect(ended.board.tiles[t].terrain).toBe(s.board.tiles[t].terrain);

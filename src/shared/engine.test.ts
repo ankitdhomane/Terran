@@ -44,10 +44,12 @@ describe('maps', () => {
       expect(buildGeometry(def).tiles.length).toBe(tiles);
     });
 
-    it(`${def.name} has one desert, unless it is drawn round them, and one 2:1 harbor per resource at most`, () => {
-      const DESERTS: Partial<Record<MapId, number>> = { goldBasin: 14, desertCoves: 3 };
+    it(`${def.name} has one desert and one 2:1 harbor per resource at most, unless it is built around them`, () => {
+      const DESERTS: Partial<Record<MapId, number>> = { goldBasin: 14, desertCoves: 3, mistwood: 2 };
       const b = generateBoard(id, new Rng(1));
       expect(b.tiles.filter((t) => t.terrain === 'wasteland')).toHaveLength(DESERTS[id] ?? 1);
+      // Mistwood's lake trades timber and Gold Basin's coasts trade ore, on purpose.
+      if (id === 'mistwood' || id === 'goldBasin') return;
       const twoForOne = b.harbors.flatMap((h) => h.resource ?? []);
       expect(new Set(twoForOne).size).toBe(twoForOne.length);
     });
