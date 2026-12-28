@@ -1,6 +1,6 @@
-export function Modal(p: { title: string; close?: () => void; children: React.ReactNode }) {
+export function Modal(p: { title: string; className?: string; close?: () => void; children: React.ReactNode }) {
   return (
-    <div className="modal-back" onClick={p.close}>
+    <div className={`modal-back ${p.className ?? ''}`} onClick={p.close}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="row spread">
           <h3>{p.title}</h3>
