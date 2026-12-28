@@ -66,6 +66,8 @@ export interface Room {
   tutorial?: boolean;
   /** The turn whose roll the tutorial already set up. */
   coachedTurn?: number;
+  /** Tutorial gifts already handed out. Each comes once, so it never refills cards you just spent. */
+  coachGifts?: { trade?: boolean; road?: boolean };
 }
 
 /** Longest replay kept per game; a very long game keeps its first and latest moves. */
@@ -299,6 +301,7 @@ export class RoomManager {
       room.members.push({ id: `bot-${Math.random().toString(36).slice(2, 10)}`, name: botName(room.members.map((m) => m.name)), connected: true, bot: true, level: 'easy' });
     }
     room.tutorial = true;
+    room.coachGifts = {};
     let game: GameState;
     let seed = Math.floor(Math.random() * 2 ** 31);
     do game = createGame(room.members, room.settings, seed++, Date.now());
@@ -335,12 +338,16 @@ export class RoomManager {
       g.bank[r] -= give;
       p.hand[r] += give;
     };
+    const given = (room.coachGifts ??= {});
     if (!st.bankTrades) {
+      if (given.trade) return;
+      given.trade = true;
       // Enough of one card to try a bank trade at that card's rate (4:1, or less with a harbor).
       const most = RESOURCES.reduce((a, b) => (p.hand[b] > p.hand[a] ? b : a));
       const rate = bankRate(g, p.id, most);
       if (p.hand[most] < rate) gift(most, rate - p.hand[most]);
-    } else if (!st.roadsBuilt) {
+    } else if (!st.roadsBuilt && !given.road) {
+      given.road = true;
       // And what a road needs.
       if (!p.hand.timber) gift('timber', 1);
       if (!p.hand.clay) gift('clay', 1);

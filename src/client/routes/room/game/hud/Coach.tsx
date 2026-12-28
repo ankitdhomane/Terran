@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import type { GameView } from '@shared/engine';
-import { emptyPlayerStats } from '@shared/types';
+import { bankRate, type GameView } from '@shared/engine';
+import { COSTS, RESOURCES, emptyPlayerStats } from '@shared/types';
+import { affords, asState } from '../state';
 
 /** What the guided first game says right now, from the game state and what you have already done. */
 export function coachText(v: GameView): { text: string; done?: boolean } | null {
@@ -25,10 +26,14 @@ export function coachText(v: GameView): { text: string; done?: boolean } | null 
   if (v.phase === 'steal') return { text: 'Now pick whose card to take.' };
   if (v.phase === 'roadBuilding') return { text: 'Tap a glowing edge to lay the road.' };
   if (v.phase !== 'main') return null;
-  if (st.rolls === 1 && !st.bankTrades)
+  // Only suggest what your cards still allow: you may have spent them on something else first.
+  const me = v.players.find((p) => p.id === v.you);
+  const canTrade = !!me && RESOURCES.some((r) => me.hand[r] >= bankRate(asState(v), v.you, r));
+  const canRoad = !!me && affords(me, COSTS.road);
+  if (st.rolls === 1 && !st.bankTrades && canTrade)
     return { text: 'Your cards are in your hand below. Try a bank trade: tap Trade, pick 1 card under You get, then tap a card under You give as many times as its rate (4:1, less with a harbor), and Trade with bank.' };
-  if (st.rolls === 1 && !st.roadsBuilt) return { text: 'Build a road: tap Road (it costs timber and clay), then a glowing edge.' };
-  if (st.rolls === 1) return { text: 'Nice road! Tap End turn and watch the bots play.' };
+  if (st.rolls === 1 && !st.roadsBuilt && canRoad) return { text: 'Build a road: tap Road (it costs timber and clay), then a glowing edge.' };
+  if (st.rolls === 1) return { text: `${st.roadsBuilt ? 'Nice road! ' : ''}Tap End turn and watch the bots play.` };
   return {
     text: 'You know the basics! Villages are 1 point and Towns 2. Trade, build and race to 10 points. Tap Rules on the left any time.',
     done: true,
