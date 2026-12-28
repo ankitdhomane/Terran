@@ -25,6 +25,8 @@ export function BoardView(props: {
   onWarden?: (v: number) => void;
   tappableWardens?: number[];
   selectedWarden?: number | null;
+  /** An opening Village you tapped once: shown see-through until you tap it again. */
+  preview?: { vertex: number; color: string } | null;
 }) {
   const { view, highlights } = props;
   const { board } = view;
@@ -274,8 +276,13 @@ export function BoardView(props: {
         }
         if (hv.has(v.id))
           return (
-            <g key={v.id} className="spot" onClick={() => props.onVertex?.(v.id)}>
-              <circle cx={x} cy={y} r={16} className="bubble" />
+            <g key={v.id} data-spot={v.id} className="spot" onClick={() => props.onVertex?.(v.id)}>
+              {/* A finger is wider than the bubble. With no road spots in between there is room for a bigger target. */}
+              <circle cx={x} cy={y} r={he.size ? 16 : 27} fill="transparent" />
+              <circle cx={x} cy={y} r={props.preview?.vertex === v.id ? 24 : 16} className="bubble" />
+              {props.preview?.vertex === v.id && (
+                <path d="M-11,10 L-11,-2 L0,-13 L11,-2 L11,10 Z" transform={`translate(${x},${y})`} fill={props.preview.color} stroke="#1d1a14" strokeWidth={2.2} strokeLinejoin="round" opacity={0.8} />
+              )}
             </g>
           );
         return null;

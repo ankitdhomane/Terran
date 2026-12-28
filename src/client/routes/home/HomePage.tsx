@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { PublicRoom } from '@shared/protocol';
+import type { MyGame, PublicRoom } from '@shared/protocol';
 import { playerId, saveName, savedName, socket } from '@client/lib/socket';
 import { LogoMark } from '@client/components/ArtIcon';
 import { Icon } from '@client/components/Icon';
@@ -14,9 +14,13 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
   const [code, setCode] = useState(initialCode.toUpperCase());
   const [error, setError] = useState('');
   const [rooms, setRooms] = useState<PublicRoom[]>([]);
+  const [mine, setMine] = useState<MyGame | null>(null);
 
   useEffect(() => {
-    const load = () => socket.emit('listRooms', setRooms);
+    const load = () => {
+      socket.emit('listRooms', setRooms);
+      socket.emit('findMyGame', { playerId }, (r) => setMine(r.ok ? r.game : null));
+    };
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -60,6 +64,13 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
     });
   };
 
+  // Back to the seat you already have, so no name is needed.
+  const resume = () =>
+    mine &&
+    socket.emit('joinRoom', { code: mine.code, playerId, name }, (r) => {
+      if (!r.ok) setError(r.error);
+    });
+
   const join = (c = code) => {
     if (needName()) return;
     socket.emit('joinRoom', { code: c, playerId, name }, (r) => {
@@ -74,6 +85,19 @@ export function HomePage({ initialCode = '' }: { initialCode?: string }) {
         Terran
       </h1>
       <p className="tagline">Settle the island, trade, and build. Free for 2 to 8 players.</p>
+      {mine && (
+        <div className="card resume-card">
+          <div>
+            <b>Your game is still running</b>
+            <small>
+              Room {mine.code} with {mine.others.join(', ')}
+            </small>
+          </div>
+          <button className="primary" onClick={resume}>
+            Resume game
+          </button>
+        </div>
+      )}
       <div className="card">
         <label>
           Your name

@@ -28,6 +28,7 @@ import { TradePanel } from './trade/TradePanel';
 import { TapGuard } from './tapGuard';
 import { turnPrompt } from './turnPrompt';
 import type { Act, Mode, ModalKind } from './types';
+import { useWakeLock } from './useWakeLock';
 import { useBoardHighlights } from './useBoardHighlights';
 import { FleetRail, FrontierBar } from './frontier/FrontierBar';
 import { GuildPanel } from './frontier/GuildPanel';
@@ -95,6 +96,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
 
   // After the game: the results screen, and the replay built from the server's recorded moves.
   const ended = v.phase === 'ended';
+  useWakeLock(!ended && !update.paused);
   const [resultsHidden, setResultsHidden] = useState(false);
   const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
   const [replay, setReplay] = useState<ReplayState | null>(null);
@@ -180,6 +182,12 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     });
   };
 
+  // The opening Village can't be taken back and its spots are small under a finger, so on touch screens
+  // the first tap shows it there and a second tap on the same spot places it.
+  const openingVillage = v.phase === 'setup' && myTurn && v.setupStep?.expect === 'village';
+  const [preview, setPreview] = useState<number | null>(null);
+  useEffect(() => setPreview(null), [openingVillage, v.setupStep?.round]);
+
   const boardHighlights = useBoardHighlights(v, me, myTurn, myBuildWindow, mode, selected);
   const highlights = aim ? aimHighlights(v, me.id, aim) : boardHighlights;
 
@@ -216,7 +224,10 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
     if (placingCapital) return act({ type: 'placeCapital', vertex });
     if (aim) return aimAt(vertex);
     if (wardenChoice) return act({ type: 'answerCard', vertex });
-    if (v.phase === 'setup') return act({ type: 'placeVillage', vertex });
+    if (v.phase === 'setup') {
+      if (window.matchMedia('(pointer: coarse)').matches && preview !== vertex) return setPreview(vertex);
+      return act({ type: 'placeVillage', vertex });
+    }
     if (v.phase === 'raidLoss') return act({ type: 'loseTown', vertex });
     if (v.phase === 'pushRelocate') return act({ type: 'relocateWarden', vertex });
     if (mode === 'warden') return act({ type: 'buildWarden', vertex }, () => setMode(null));
@@ -291,6 +302,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
             <BoardView
               view={shown}
               highlights={replay ? {} : highlights}
+              preview={openingVillage && !replay && preview !== null ? { vertex: preview, color: me.color } : null}
               onVertex={onVertex}
               onEdge={onEdge}
               onTile={onTile}
@@ -306,7 +318,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
           {!replay && (
             <div className={`prompt ${acting.includes(me.id) ? 'mine' : ''}`} style={{ '--pc': promptPlayer.color } as React.CSSProperties}>
               <Avatar name={promptPlayer.name} color={promptPlayer.color} size={26} />
-              {turnPrompt(v, me, mode)}
+              {openingVillage && preview !== null ? 'Tap again to place it here' : turnPrompt(v, me, mode)}
             </div>
           )}
           {error && <div className="toast">{error}</div>}

@@ -90,3 +90,20 @@ describe('seats', () => {
     expect(aliceRoom.hostId).toBe(aliceSeat);
   });
 });
+
+describe('finding your running game', () => {
+  it('points a player back to their seat, and nobody else', async () => {
+    const host = await client();
+    const { code } = await call(host, 'createRoom', { playerId: 'resume-host', name: 'Host' });
+    await call(host, 'addBot');
+    expect(await call(host, 'findMyGame', { playerId: 'resume-host' })).toEqual({ ok: true, game: null }); // still a lobby
+    await call(host, 'startGame');
+    host.close();
+    const back = await client();
+    const found = await call(back, 'findMyGame', { playerId: 'resume-host' });
+    expect(found.game).toMatchObject({ code, others: [expect.stringContaining('(bot)')] });
+    expect(await call(back, 'findMyGame', { playerId: 'stranger' })).toEqual({ ok: true, game: null });
+    expect(await call(back, 'findMyGame', null)).toMatchObject({ ok: false });
+    expect(await call(back, 'joinRoom', { code, playerId: 'resume-host', name: '' })).toEqual({ ok: true });
+  });
+});
