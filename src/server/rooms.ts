@@ -1,7 +1,7 @@
 // Room and game bookkeeping, independent of socket.io so it can be tested directly.
 
 import { GameError, actingPlayers, applyAction, autoAct, bankRate, createGame, nextTradeDeadline, tickTrades, totalPoints, viewFor } from '../shared/engine';
-import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
+import { BOT_LEVELS, REACTIONS, type BotLevel, type GameUpdate, type Member, type MyGame, type PublicRoom, type Reaction, type ReactionKey, type ReplayFrame, type RoomInfo, type Series, type Wish, WISH_MS } from '../shared/protocol';
 import { botAction, botName, botWaiting } from './bot';
 import { DEFAULT_SETTINGS, GOODS, MODE_MAX_PLAYERS, POINTS_RANGE, RESOURCES, countTotal, type Card, type Action, type GameSettings, type GameState, type MapId } from '../shared/types';
 import { MAPS, mapAllows } from '../shared/maps';
@@ -499,6 +499,14 @@ export class RoomManager {
         players: r.members.length,
         maxPlayers: r.settings.maxPlayers,
       }));
+  }
+
+  /** The running game this player has a seat in; the latest one if there are several. */
+  gameOf(playerId: string): MyGame | null {
+    const room = [...this.rooms.values()]
+      .filter((r) => r.game && r.game.phase !== 'ended' && r.members.some((m) => m.id === playerId))
+      .sort((a, b) => b.lastActive - a.lastActive)[0];
+    return room ? { code: room.code, others: room.members.filter((m) => m.id !== playerId).map((m) => m.name) } : null;
   }
 
   /** "I need ore": shown over the player's picture for everyone, until it runs out or they clear it. */

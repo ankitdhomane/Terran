@@ -146,7 +146,7 @@ h1, h2, h3, h4 { margin: 0.2em 0; font-family: var(--display); letter-spacing: -
 .room-foot .error { margin: 0; }
 .waiting { margin: 6px 0; }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .lobby { height: auto; grid-template-columns: minmax(0, 1fr); padding: 12px 10px; }
   .seat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .room-settings { overflow: visible; }
@@ -204,7 +204,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .stage { grid-area: stage; position: relative; min-height: 0; min-width: 0; display: flex; }
 .board { width: 100%; height: 100%; touch-action: manipulation; padding: 52px 8px 8px; }
 .prompt {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 20px);
+  --px: -50%; position: absolute; top: 10px; left: 50%; transform: translateX(var(--px)); max-width: calc(100% - 20px);
   display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; border-radius: 999px;
   background: rgba(255,255,255,.97); font-family: var(--display); font-weight: 700; box-shadow: 0 6px 18px rgba(6,44,59,.35); border: 3px solid var(--pc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -429,7 +429,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .modal-back { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 12px; }
 .modal { background: var(--panel); box-shadow: var(--shadow-md); border-radius: 18px; padding: 16px; width: min(460px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 /* Who to rob: at the bottom on phones, so it doesn't open under the finger that just moved the Raider. */
-@media (max-width: 820px) { .steal-sheet { align-items: flex-end; padding-bottom: max(12px, env(safe-area-inset-bottom)); } }
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) { .steal-sheet { align-items: flex-end; padding-bottom: max(12px, env(safe-area-inset-bottom)); } }
 .modal ol { padding-left: 20px; }
 .modal p { margin: 0; line-height: 1.45; }
 
@@ -463,14 +463,14 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   .game { grid-template-columns: 64px minmax(0, 1fr) 280px; }
   .build { width: 60px; }
 }
-@media (max-width: 1000px) and (min-width: 821px) {
+@media (max-width: 1000px) and (min-width: 821px) and (min-height: 501px) {
   /* Not enough width for everything on one row: cards on top, buttons below. */
   .dock { flex-wrap: wrap; }
   .dock-cards { flex: 1 1 100%; }
   .actions { flex: 1; }
   .build, .build-slot { flex: 1; width: auto; }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   /* Phones: slim top bar with the bank, a strip of small player cards, then as much board as
      possible, then the build buttons and your cards. The log opens as a sheet. */
   .game {
@@ -605,11 +605,11 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 /* Your turn: the turn pill grows and pulses twice with an orange ring, instead of a banner over the board. */
 .prompt.fx-turn { animation: fx-turn 1.8s ease-in-out both; }
 @keyframes fx-turn {
-  0% { transform: translateX(-50%) scale(1); }
-  15% { transform: translateX(-50%) scale(1.3); box-shadow: 0 0 0 8px rgba(249,115,22,.55), 0 10px 26px rgba(6,44,59,.4); }
-  35% { transform: translateX(-50%) scale(1.12); }
-  55% { transform: translateX(-50%) scale(1.25); box-shadow: 0 0 0 8px rgba(249,115,22,.45), 0 10px 26px rgba(6,44,59,.4); }
-  100% { transform: translateX(-50%) scale(1); }
+  0% { transform: translateX(var(--px)) scale(1); }
+  15% { transform: translateX(var(--px)) scale(1.3); box-shadow: 0 0 0 8px rgba(249,115,22,.55), 0 10px 26px rgba(6,44,59,.4); }
+  35% { transform: translateX(var(--px)) scale(1.12); }
+  55% { transform: translateX(var(--px)) scale(1.25); box-shadow: 0 0 0 8px rgba(249,115,22,.45), 0 10px 26px rgba(6,44,59,.4); }
+  100% { transform: translateX(var(--px)) scale(1); }
 }
 .trade-offer { animation: fx-slide .35s cubic-bezier(.3,1.3,.5,1); }
 @keyframes fx-slide { from { transform: translateX(40px); opacity: 0; } }
@@ -675,7 +675,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .replay-bar input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; border: 0; }
 .replay-caption { font-size: .9rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .postgame-back { padding: 0; align-items: stretch; }
   .postgame { border-radius: 0; max-height: 100dvh; height: 100dvh; }
   .pg-head { padding: 12px 14px 4px; }
@@ -746,7 +746,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .pg-log .log-line { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: .9rem; }
 .pg-log .log-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .award-pop b { white-space: nowrap; }
-@media (max-width: 820px) { .award-pop { top: 64px; } }
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) { .award-pop { top: 64px; } }
 
 /* ----- Frontier mode ----- */
 .hand-goods { display: flex; gap: 8px; padding-left: 10px; margin-left: 2px; border-left: 2px solid var(--line); }
@@ -765,7 +765,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .dice-pair .omen.ship { background: #f8fafc; border-color: #cbd5e1; }
 .dice-pair .omen.learning, .dice-pair .omen.commerce, .dice-pair .omen.order { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gc) 70%, #fff), var(--gc) 70%); }
 .dice.can-roll .omen { filter: drop-shadow(0 0 3px #fb923c) drop-shadow(0 0 7px rgba(251,146,60,.8)); }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .dice-pair .omen { width: 30px; height: 30px; border-radius: 7px; font-size: 1rem; }
   .dice-pair .omen svg { width: 22px; height: 22px; }
 }
@@ -804,7 +804,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .warden-sel { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 5 4; filter: drop-shadow(0 1px 2px rgba(15,23,42,.5)); }
 .warden.spot { cursor: pointer; }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .frontier-bar { top: 58px; right: 50%; transform: translateX(50%); padding: 4px 10px 4px 4px; gap: 8px; }
   .omen { width: 32px; height: 32px; }
   .fleet-dot { width: 10px; height: 10px; }
@@ -818,7 +818,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .robber-notice { position: absolute; pointer-events: none; top: 64px; left: 50%; transform: translateX(-50%); z-index: 25; display: flex; align-items: center; gap: 8px; max-width: min(92vw, 560px); background: #0f172aee; color: #fff; padding: 9px 16px; border-radius: 12px; font-size: .9rem; box-shadow: var(--shadow-sm); animation: notice-in .25s ease-out; }
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .robber-notice { animation: none; } }
-@media (max-width: 820px) { .robber-notice { top: 40px; } }
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) { .robber-notice { top: 40px; } }
 
 /* Frontier: Guild cards */
 .mini-card.guild { background: linear-gradient(135deg, #0f9b8e 0 33%, #c98a14 33% 66%, #3b6fd8 66%); }
@@ -852,7 +852,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .guild-card small { font-size: .52rem; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .guild-hand { flex-shrink: 0; }
 .guild-hand .guild-card { flex-shrink: 0; }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .guild-hand .guild-card { width: 50px; min-width: 50px; height: 66px; gap: 2px; }
   .guild-hand .guild-card .f-icon { width: 62%; }
   .guild-hand .guild-card small { display: block; font-size: .46rem; }
@@ -879,7 +879,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .gt-cards { min-width: 14px; height: 15px; padding: 0 2px; border-radius: 3px; font-size: .62rem; font-weight: 700; line-height: 15px; text-align: center; color: color-mix(in srgb, var(--gc) 60%, #64748b); background: #fff; border: 1.5px solid color-mix(in srgb, var(--gc) 40%, #fff); }
 .gt-cards.has { color: #fff; background: var(--gc); border-color: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--gc) 50%, #000); }
 .pcard.big .gt-cells i { width: 15px; height: 7px; }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .pcard { grid-template-areas: 'who name' 'stats stats' 'track track'; }
   .guild-track { grid-area: track; margin: 1px 0 0; justify-content: space-between; align-items: center; gap: 2px; }
   .gt-col { flex-direction: row; gap: 2px; }
@@ -904,19 +904,19 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .fr-score b { display: block; font-size: 1.15rem; line-height: 1.05; }
 .fr-score .bad { color: #c2410c; }
 .fr-score .good { color: #15803d; }
-@media (min-width: 821px) {
+@media (min-width: 821px) and (min-height: 501px) {
   .stage .frontier-bar, .frontier-bar { display: none; }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .fleet-rail { display: none; }
 }
-@media (min-width: 821px) and (max-height: 760px) {
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 760px) {
   .fr-track { gap: 4px; }
   .fr-track .fleet-dot { width: 14px; height: 14px; }
   .fr-track .fleet-dot .ship { width: 30px; height: 30px; }
   .fleet-rail .omen { width: 34px; height: 34px; }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .pbadges { left: -7px; top: -6px; }
   .pbadge, .pcard.big .pbadge { width: 13px; height: 17px; border-width: 1px; border-radius: 2px; }
   .pbadge + .pbadge { margin-left: -5px; }
@@ -941,7 +941,7 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
   80% { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -140%); }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .react-menu { left: 0; top: calc(100% + 6px); }
 }
 
@@ -1004,8 +1004,8 @@ button.rescard:hover:not(:disabled) { transform: translateY(-3px); border-color:
 .coach b { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #fdba74; }
 .coach p { margin: 0; line-height: 1.4; font-size: .92rem; }
 .coach button { pointer-events: auto; align-self: flex-end; min-height: 32px; padding: 4px 14px; }
-@media (max-width: 820px) { .coach { top: auto; bottom: 200px; } }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) { .coach { top: auto; bottom: 200px; } }
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   /* Sits under the trade panel and dialogs, and stays small so the board stays usable. */
   .coach { z-index: 12; bottom: 190px; padding: 8px 12px; }
   .coach p { font-size: .82rem; }
@@ -1087,7 +1087,7 @@ button.link { border: 0; background: none; padding: 0; min-height: 0; color: var
 .maker-from { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .saved-maps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .saved-maps li { display: flex; justify-content: space-between; align-items: center; }
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   .maker { padding: 8px; gap: 8px; }
   .maker-main { grid-template-columns: 1fr; }
   .maker-head h1 { font-size: 1.15rem; }
@@ -1111,3 +1111,61 @@ button.link { border: 0; background: none; padding: 0; min-height: 0; color: var
 .pg-guild { display: inline-flex; width: 26px; height: 26px; }
 .pg-guild .fortune-svg { width: 100%; height: 100%; }
 .pg-cards td:first-child { white-space: nowrap; }
+
+/* A game you left running: the way back from the home page. */
+.resume-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; border: 2px solid var(--accent); }
+.resume-card > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.resume-card small { color: var(--muted); overflow-wrap: anywhere; }
+.resume-card button { flex: none; }
+
+/* Phones held sideways: the phone styles above, with menu and players in slim columns on the left so the
+   board gets the full height, and the cards and build buttons on one row below it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .game {
+    grid-template-columns: 48px 150px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'rail side stage' 'rail side dock';
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  .rail { flex-direction: column; padding: 6px 4px; gap: 5px; }
+  .bank-panel.rail-bank { display: none; }
+  .rail-code { margin-top: auto; font-size: .62rem; letter-spacing: 0; }
+  .side { max-height: none; padding: 6px 2px 6px 0; gap: 10px; }
+  .bank-panel.side-bank { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 3px; padding: 7px 4px 4px; flex: none; }
+  .side-bank .bank-label { display: none; }
+  .side-bank .rescard.small { width: 20px; height: 27px; border-width: 1.5px; border-radius: 4px; }
+  .side-bank .rc-count { min-width: 15px; height: 14px; font-size: .54rem; top: -6px; right: -4px; border-width: 1px; padding: 0 2px; }
+  .players { grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; align-content: start; padding: 2px; }
+  .players .pcard.me { order: -1; } /* your own card first: a full table scrolls */
+  .side.log-open .log-sheet { left: auto; right: 8px; top: 8px; bottom: 8px; width: 320px; height: auto; }
+
+  .board { padding: 4px 90px 4px 60px; }
+  .prompt { --px: 0px; left: 6px; top: 6px; max-width: 150px; white-space: normal; border-radius: 16px; font-size: .74rem; line-height: 1.2; transform-origin: 0 0; }
+  .frontier-bar { top: 6px; right: 6px; transform: none; }
+
+  .dock { flex-direction: row; align-items: center; padding: 4px 6px; }
+  .dock-cards { min-height: 0; padding: 8px 8px 2px 0; }
+  .rescard, .fortune { width: 38px; height: 52px; }
+  .actions { flex: none; }
+  .build, .build-slot { flex: none; }
+  .build { width: 50px; }
+
+  .trade-panel { position: fixed; bottom: 4px; max-height: calc(100dvh - 8px); overflow-y: auto; gap: 6px; z-index: 27; }
+  .trade-panel .tp-cell { padding-top: 4px; }
+  .trade-panel .tp-cell .rescard { max-width: 38px; }
+  .tp-to { flex: none; flex-wrap: nowrap; overflow-x: auto; }
+  .tp-to .chip { flex: none; }
+  .tp-actions { flex-direction: row; position: sticky; bottom: 0; background: #fff; }
+  .trade-offers { top: 6px; width: 270px; max-height: calc(100% - 12px); }
+  .react-menu { left: calc(100% + 8px); top: auto; bottom: -60px; }
+  /* Beside the board and above the dice, so it hides neither. */
+  .coach { left: auto; right: 6px; top: 6px; bottom: auto; width: 180px; padding: 7px 10px; transform: none; animation: none; }
+  .coach p { font-size: .74rem; line-height: 1.3; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) {
+  /* The smallest phones: slimmer players and buttons leave more room for the cards. */
+  .game { grid-template-columns: 48px 122px minmax(0, 1fr); }
+  .actions { gap: 4px; }
+  .build { width: 42px; }
+  .fleet-score .muted { display: none; }
+}

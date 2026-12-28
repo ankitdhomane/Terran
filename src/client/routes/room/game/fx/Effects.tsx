@@ -117,6 +117,8 @@ function run(events: FxEvent[], view: GameView, layer: HTMLElement, showAward: (
       case 'yourTurn':
         later(soundAt + 200, () => {
           play('yourTurn');
+          // A short buzz on phones that can (Android; iPhone browsers don't support it).
+          navigator.vibrate?.(150);
           // The turn pill at the top grows and pulses instead of a big banner over the board.
           flash(document.querySelector('.prompt'), 'fx-turn', 1800);
         });

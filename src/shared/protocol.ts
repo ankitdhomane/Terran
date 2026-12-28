@@ -72,6 +72,13 @@ export interface PublicRoom {
   maxPlayers: number;
 }
 
+/** A running game you have a seat in, so the home page can take you back to it. */
+export interface MyGame {
+  code: string;
+  /** The other players' names. */
+  others: string[];
+}
+
 /** One step of a finished game's replay: the public board and scores right after a move. */
 export interface ReplayFrame {
   t: number; // ms timestamp
@@ -96,6 +103,8 @@ export interface ClientToServer {
   joinRoom: (p: { code: string; playerId: string; name: string }, ack: Ack) => void;
   leaveRoom: () => void;
   listRooms: (ack: (rooms: PublicRoom[]) => void) => void;
+  /** The running game this player still has a seat in, if any. */
+  findMyGame: (p: { playerId: string }, ack: Ack<{ game: MyGame | null }>) => void;
   updateSettings: (settings: GameSettings, ack: Ack) => void;
   startGame: (ack: Ack) => void;
   addBot: (ack: Ack) => void;

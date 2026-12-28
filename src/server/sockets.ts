@@ -149,6 +149,8 @@ export function attachGameServer(io: Server<ClientToServer, ServerToClient>): Ro
       }
     });
 
+    socket.on('findMyGame', (payload, ack) => attempt(() => ({ game: rooms.gameOf(playerOf(payload)) }), ack));
+
     socket.on('updateSettings', (settings, ack) =>
       attempt(() => {
         const [room, id] = seatedRoom();
