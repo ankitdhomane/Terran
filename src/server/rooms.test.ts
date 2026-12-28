@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_ROLL_MS, ROLL_HOLD_MS, LAST_MOVE_GRACE_MS, LOBBY_GRACE_MS, RAIDER_MS, RoomManager, STEAL_MS, clampSettings } from './rooms';
-import { TRADE_ANSWER_MS, applyAction, autoAct, bankRate, legalRoadSpots } from '../shared/engine';
+import { TRADE_ANSWER_MS, applyAction, autoAct, bankRate, legalRoadSpots, legalTownSpots, legalVillageSpots } from '../shared/engine';
 import { countTotal, emptyCounts } from '../shared/types';
 import { WISH_MS } from '../shared/protocol';
 
@@ -446,6 +446,34 @@ describe('guided first game', () => {
     room.game = { ...g(), phase: 'ended', winner: 'me' };
     rooms.rematch(room, 'me', false);
     expect(rooms.info(room).tutorial).toBeUndefined();
+    rooms.remove(room);
+  });
+
+  it('never refills cards you spend on your first turn', () => {
+    const rooms = manager();
+    const room = rooms.create('me', 'Ankit');
+    rooms.startTutorial(room, 'me');
+    const g = () => room.game!;
+    while (g().phase === 'setup') {
+      room.game = autoAct(g());
+      (rooms as any).changed(room);
+    }
+    rooms.act(room, 'me', { type: 'rollDice' });
+    // A 2:1 ore harbor used to top the ore back up to 2, so a Town looked like it cost 2 ore.
+    const vertex = legalTownSpots(g(), 'me')[0];
+    g().board.vertices[vertex].harbor = g().board.harbors.findIndex((h) => h.resource === 'ore');
+    expect(bankRate(g(), 'me', 'ore')).toBe(2);
+    g().players[0].hand = { ...emptyCounts(), grain: 2, ore: 4 };
+    rooms.act(room, 'me', { type: 'buildTown', vertex });
+    expect(g().players[0].hand).toEqual({ ...emptyCounts(), ore: 1 });
+    // The road gift after a bank trade comes once too.
+    g().players[0].hand = { ...emptyCounts(), ore: 2 };
+    rooms.act(room, 'me', { type: 'bankTrade', give: 'ore', get: 'wool' });
+    expect(g().players[0].hand).toEqual({ ...emptyCounts(), timber: 1, clay: 1, wool: 1 });
+    g().players[0].hand.grain = 1;
+    while (!legalVillageSpots(g(), 'me').length) g().roads[legalRoadSpots(g(), 'me')[0]] = 'me';
+    rooms.act(room, 'me', { type: 'buildVillage', vertex: legalVillageSpots(g(), 'me')[0] });
+    expect(g().players[0].hand).toEqual(emptyCounts());
     rooms.remove(room);
   });
 });
