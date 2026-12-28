@@ -39,6 +39,7 @@ import { GuildHand } from './frontier/GuildHand';
 import { GuildCardModal } from './frontier/GuildCardModal';
 import { ReactionButton, ReactionLayer } from './hud/Reactions';
 import { RoomExtrasContext, type RoomExtras } from './roomContext';
+import { StealNotice } from './hud/StealNotice';
 import { RulesCard } from './hud/RulesCard';
 import { Coach } from './hud/Coach';
 import { recordGame, type AchievementId } from '@client/lib/record';
@@ -332,6 +333,7 @@ export function GamePage({ room, update }: { room: RoomInfo; update: GameUpdate 
             </div>
           )}
           {!replay && !error && v.frontier && <RobberNotice v={v} />}
+          {!replay && <StealNotice v={v} />}
           {/* On phones the fleet bar sits over the top of the board, where it could hide a Town you want to pick. */}
           {shown.frontier && !placingCapital && <FrontierBar v={shown} />}
           {/* Timer on top, the dice under it, then the turn buttons. */}
